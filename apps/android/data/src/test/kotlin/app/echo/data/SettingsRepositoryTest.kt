@@ -115,4 +115,16 @@ class SettingsRepositoryTest {
         assertEquals("threehentai", repo.settings.first().lastSourceId)
         scope.cancel()
     }
+
+    @Test
+    fun `catalogue mode is stored, and clearing goes back to the default`() = runTest {
+        val scope = CoroutineScope(UnconfinedTestDispatcher(testScheduler) + SupervisorJob())
+        val repo = DataStoreSettingsRepository(store(File(tmp.root, "c.preferences_pb"), scope))
+        assertEquals(app.echo.data.model.CatalogMode.DEFAULT, repo.settings.first().catalogMode)
+        repo.setCatalogMode(app.echo.data.model.CatalogMode.REAL)
+        assertEquals(app.echo.data.model.CatalogMode.REAL, repo.settings.first().catalogMode)
+        repo.clear()
+        assertEquals(app.echo.data.model.CatalogMode.DEFAULT, repo.settings.first().catalogMode)
+        scope.cancel()
+    }
 }

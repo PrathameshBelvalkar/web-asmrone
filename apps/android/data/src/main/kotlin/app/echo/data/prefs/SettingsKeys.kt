@@ -64,6 +64,9 @@ internal object SettingsKeys {
 
     // Shell
     val lastSource = stringPreferencesKey("lastSource")
+
+    // Debug (S.11)
+    val catalogMode = stringPreferencesKey("debug.catalogMode")
 }
 
 /** DataStore keys of the `profile` store. */

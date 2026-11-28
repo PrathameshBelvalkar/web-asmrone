@@ -38,6 +38,9 @@ data class Track(
     val artist: String,
     val coverUrl: String? = null,
     val durationMs: Long,
+    /** A chapter inside one long file (jasmr, jnet): where it starts and ends in that file. */
+    val startMs: Long? = null,
+    val endMs: Long? = null,
 )
 
 enum class PlaylistPrivacy { PRIVATE, PUBLIC }

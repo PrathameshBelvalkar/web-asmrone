@@ -62,9 +62,19 @@ data class Gallery(
     val parodies: List<String> = emptyList(),
     val characters: List<String> = emptyList(),
     val groups: List<String> = emptyList(),
+    /** The page images, when the source lists them with the gallery (3hentai does); else [MangaRepository.pages]. */
+    val pages: List<PageImage> = emptyList(),
 )
 
+/** One page of a gallery (2.6 reader, 2.9 thumbnails). Sizes are in pixels, when the source gives them. */
+data class PageImage(val number: Int, val url: String, val thumbUrl: String, val width: Int? = null, val height: Int? = null)
+
 data class Tag(val id: String, val name: String, val count: Int)
+
+/** The 2.3 / 2.11 index pages: which names, in which order, from which letter. */
+enum class TagKind { TAG, ARTIST, CHARACTER, PARODY, GROUP }
+
+enum class TagSort { AZ, POPULAR }
 
 // JAV -----------------------------------------------------------------------------------------------------------
 
@@ -89,7 +99,15 @@ data class Movie(
     val rating: Float = 0f,
     /** The stream 3.7 plays (HLS or a progressive file); null when there's nothing to watch yet (upcoming). */
     val videoUrl: String? = null,
-)
+    /** The movie's address on the source (`savr-1268`); with [kind] it opens the movie again. */
+    val slug: String = id,
+    /** `SAVR-1268`; uncensored movies have none. jav.guru streams are looked up by it. */
+    val dvdId: String? = code.ifBlank { null },
+) {
+    val kind: MovieKind get() = if (censored) MovieKind.CENSORED else MovieKind.UNCENSORED
+}
+
+enum class MovieKind { CENSORED, UNCENSORED }
 
 data class Idol(
     val id: String,
@@ -99,6 +117,20 @@ data class Idol(
     val debutYear: Int = 2021,
     val active: Boolean = true,
     val agency: String = "Agency A",
+    /** Cup size (`g`), for the 3.8 filter; null when the source doesn't say. */
+    val cup: String? = null,
+)
+
+/** 3.8 idol filters, as the source's facets (javdatabase: content type, age group, cup, body, hair). */
+enum class IdolFacet { CONTENT_TYPE, AGE_GROUP, CUP_SIZE, BODY_TYPE, HAIR_LENGTH, HAIR_COLOR }
+
+enum class IdolOrder { POPULAR, NEWEST, AZ, TOP_RATED, DEBUT }
+
+/** What 3.8 asks for: an order, facet values (any of each facet's values), and debut years (both ends included). */
+data class IdolFilter(
+    val order: IdolOrder = IdolOrder.POPULAR,
+    val facets: Map<IdolFacet, Set<String>> = emptyMap(),
+    val debutYears: IntRange? = null,
 )
 
 /** A 3.10 genre group ("Format", "Story" …) and its genres. */
@@ -165,6 +197,40 @@ data class HentaiTitle(
     val frames: Int = 14,
     /** H.3 "Trending": views per day. */
     val trending: Int = 0,
+    /** H.8: the sprite the Preview frames are cut from; null until [HentaiRepository.details] reads it. */
+    val storyboard: Storyboard? = null,
+)
+
+/** A sprite of [columns] × [rows] frames, the first [tiles] used (H.8 storyboard). */
+data class Storyboard(val url: String, val columns: Int, val rows: Int, val tiles: Int)
+
+/** What only the title's page on the site has (H.7 badges and other names, H.8 storyboard). */
+data class HentaiDetails(
+    val durationMs: Long? = null,
+    /** `FHD 1080p`, `23 min`, `Sub EN`, `Dub JP`. */
+    val badges: List<String> = emptyList(),
+    val altNames: List<String> = emptyList(),
+    val synopsis: List<String> = emptyList(),
+    val storyboard: Storyboard? = null,
+)
+
+enum class HentaiOrder { UPLOADED, RELEASED, VIEWS, LIKES, RATING, DOWNLOADS, TRENDING, NAME, RELEVANCE }
+
+/** H.3 / H.4 / H.6: the catalogue query the source answers (tags and/or, exclusions, studios, years, sort). */
+data class HentaiFilter(
+    val query: String? = null,
+    val includeTags: Set<String> = emptySet(),
+    /** Included tags must all match (true) or any of them (false). */
+    val matchAll: Boolean = true,
+    val excludeTags: Set<String> = emptySet(),
+    val studios: Set<String> = emptySet(),
+    /** null: both; true: uncensored only; false: censored only. */
+    val uncensored: Boolean? = null,
+    val years: IntRange? = null,
+    /** H.7 series grouping ("More from <series>"). */
+    val series: String? = null,
+    val order: HentaiOrder = HentaiOrder.UPLOADED,
+    val descending: Boolean = true,
 )
 
 data class Episode(
@@ -185,3 +251,12 @@ data class HentaiTag(val name: String, val category: HentaiTagCategory, val coun
 
 /** A titled row of items on a home screen ("Continue listening", "Trending this week"…). */
 data class Shelf<T>(val title: String, val items: List<T>)
+
+/** One page of a longer list. [page] starts at 1; [lastPage] and [total] when the source says. */
+data class Paged<T>(val items: List<T>, val page: Int, val hasMore: Boolean, val lastPage: Int? = null, val total: Int? = null)
+
+/**
+ * A video or audio stream and what the player needs to open it (headers such as a Referer; for one chapter of a long
+ * file, where it starts and ends). [expiresAtMs]: ask again after this (jav.guru links expire).
+ */
+data class VideoStream(val request: app.echo.core.model.music.StreamRequest, val expiresAtMs: Long? = null)

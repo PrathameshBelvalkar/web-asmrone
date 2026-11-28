@@ -17,6 +17,15 @@ import app.echo.data.model.NewsPost
 import app.echo.data.model.Shelf
 import app.echo.data.model.Tag
 import app.echo.data.model.Work
+import app.echo.core.model.music.StreamRequest
+import app.echo.data.model.HentaiDetails
+import app.echo.data.model.HentaiFilter
+import app.echo.data.model.IdolFilter
+import app.echo.data.model.PageImage
+import app.echo.data.model.Paged
+import app.echo.data.model.TagKind
+import app.echo.data.model.TagSort
+import app.echo.data.model.VideoStream
 import kotlinx.coroutines.flow.Flow
 
 /*
@@ -40,6 +49,8 @@ interface AsmrRepository {
     fun lyrics(trackId: String): Flow<List<Lyric>>
     /** 1.5 "More like this". */
     fun similar(workId: String): Flow<Load<List<Work>>>
+    /** What the player opens for a track (resolved lazily, one item ahead; PLAN.md §10.3). */
+    fun stream(trackId: String): Flow<Load<StreamRequest>>
 }
 
 interface MangaRepository {
@@ -50,6 +61,10 @@ interface MangaRepository {
     fun byTag(tagId: String): Flow<Load<List<Gallery>>>
     fun byArtist(name: String): Flow<Load<List<Gallery>>>
     fun artists(): Flow<Load<List<Tag>>>
+    /** 2.6 reader / 2.9 thumbnails: the gallery's page images. */
+    fun pages(galleryId: String): Flow<Load<List<PageImage>>>
+    /** 2.3 / 2.11 index pages: names of one [kind], from [letter] (`a`–`z`, `#`; null for all). [page] starts at 1. */
+    fun tagIndex(kind: TagKind, letter: Char?, sort: TagSort, page: Int): Flow<Load<Paged<Tag>>>
 }
 
 interface JavRepository {
@@ -68,6 +83,10 @@ interface JavRepository {
      */
     fun movieList(filter: String): Flow<Load<MovieList>>
     fun search(query: String): Flow<Load<List<Movie>>>
+    /** 3.8 with the filter sheet: one page of idols. [page] starts at 1. */
+    fun idols(filter: IdolFilter, page: Int): Flow<Load<Paged<Idol>>>
+    /** 3.7 Theater: the full-movie stream. Resolved only when Watch is pressed. */
+    fun stream(movieId: String): Flow<Load<VideoStream>>
 }
 
 interface HentaiRepository {
@@ -82,4 +101,10 @@ interface HentaiRepository {
     fun tags(): Flow<Load<List<HentaiTag>>>
     /** H.2 "Studios & brands", H.6 STUDIOS: studio names with title counts. */
     fun studios(): Flow<Load<List<Tag>>>
+    /** H.7 / H.8: what only the title's page has (storyboard, other names, badges). */
+    fun details(id: String): Flow<Load<HentaiDetails>>
+    /** H.3 / H.4 / H.6: one page of the catalogue, filtered and sorted by the source. [page] starts at 1. */
+    fun filtered(filter: HentaiFilter, page: Int): Flow<Load<Paged<HentaiTitle>>>
+    /** H.11 Theater: an episode's video. [episode] starts at 1. */
+    fun stream(id: String, episode: Int): Flow<Load<VideoStream>>
 }

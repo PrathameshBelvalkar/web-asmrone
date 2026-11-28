@@ -107,6 +107,7 @@ object FakeCatalog {
             Idol(
                 "i${i + 1}", name, movieCount = 40 + i * 7, debutYear = 2016 + i * 2 % 9, active = i != 4,
                 agency = listOf("Agency A", "Agency B", "Agency C")[i % 3],
+                cup = listOf("g", "e", "f", "h", "d", "g")[i],
             )
         }
 

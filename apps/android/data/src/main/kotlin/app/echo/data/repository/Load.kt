@@ -23,6 +23,9 @@ enum class ErrorKind {
 
     /** H.10 "No video for this title". */
     NO_VIDEO,
+
+    /** The source doesn't offer this (Node's 501): screens hide the tab or shelf instead of showing an error. */
+    UNSUPPORTED,
 }
 
 /** Maps the content of a [Load]; loading, empty and error pass through unchanged. */

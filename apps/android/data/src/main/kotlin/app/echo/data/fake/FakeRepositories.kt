@@ -16,6 +16,18 @@ import app.echo.data.repository.HentaiRepository
 import app.echo.data.repository.JavRepository
 import app.echo.data.repository.Load
 import app.echo.data.repository.MangaRepository
+import app.echo.core.model.music.StreamRequest
+import app.echo.data.model.HentaiDetails
+import app.echo.data.model.HentaiFilter
+import app.echo.data.model.HentaiOrder
+import app.echo.data.model.IdolFacet
+import app.echo.data.model.IdolFilter
+import app.echo.data.model.IdolOrder
+import app.echo.data.model.PageImage
+import app.echo.data.model.Paged
+import app.echo.data.model.TagKind
+import app.echo.data.model.TagSort
+import app.echo.data.model.VideoStream
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -40,6 +52,7 @@ internal fun <T> FakeConfig.serve(value: () -> T?): Flow<Load<T>> = flow {
                     v == null -> Load.Error(ErrorKind.NOT_FOUND)
                     v is Collection<*> && v.isEmpty() -> Load.Empty
                     v is AsmrSearchResults && v.isEmpty -> Load.Empty
+                    v is Paged<*> && v.items.isEmpty() -> Load.Empty
                     else -> Load.Content(v)
                 },
             )
@@ -97,6 +110,12 @@ class FakeAsmrRepository(private val config: FakeConfig) : AsmrRepository {
         val work = c.works.firstOrNull { it.id == workId } ?: return@serve null
         c.works.filter { it.id != workId && it.tags.any { t -> t in work.tags } }.ifEmpty { c.works.filter { it.id != workId }.take(4) }
     }
+    /** The stand-in HLS stream (it has an audio track), with the track's chapter offsets when it has them. */
+    override fun stream(trackId: String) = config.serve {
+        c.works.flatMap { it.tracks }.firstOrNull { it.id == trackId }?.let { t ->
+            StreamRequest(FakeCatalog.SAMPLE_VIDEO_URL, type = StreamRequest.Type.HLS, startMs = t.startMs, endMs = t.endMs)
+        }
+    }
 }
 
 class FakeMangaRepository(private val config: FakeConfig) : MangaRepository {
@@ -108,6 +127,31 @@ class FakeMangaRepository(private val config: FakeConfig) : MangaRepository {
     override fun byTag(tagId: String) = config.serve { c.galleries.filterIndexed { i, _ -> i % 2 == tagId.length % 2 } }
     override fun byArtist(name: String) = config.serve { c.galleries.filter { it.artist == name } }
     override fun artists() = config.serve { c.mangaArtists }
+
+    /** No images in the fake catalogue: blank addresses, which the reader draws as page placeholders. */
+    override fun pages(galleryId: String) = config.serve {
+        c.galleries.firstOrNull { it.id == galleryId }?.let { g -> (1..g.pageCount).map { PageImage(it, url = "", thumbUrl = "") } }
+    }
+
+    override fun tagIndex(kind: TagKind, letter: Char?, sort: TagSort, page: Int) = config.serve {
+        val names = if (kind == TagKind.ARTIST) c.mangaArtists else c.tags
+        names.filter { letter == null || it.name.indexLetter() == letter.lowercaseChar() }
+            .let { if (sort == TagSort.AZ) it.sortedBy { t -> t.name.lowercase() } else it.sortedByDescending { t -> t.count } }
+            .page(page, INDEX_PAGE)
+    }
+
+    private companion object {
+        const val INDEX_PAGE = 30
+    }
+}
+
+/** `a`–`z`, or `#` for a name that starts with anything else (3hentai's index letters). */
+private fun String.indexLetter(): Char = firstOrNull()?.lowercaseChar()?.takeIf { it in 'a'..'z' } ?: '#'
+
+/** Page [page] (from 1) of [size]. A page past the end has no items, which [serve] turns into Empty. */
+private fun <T> List<T>.page(page: Int, size: Int): Paged<T> {
+    val last = maxOf(1, (this.size + size - 1) / size)
+    return Paged(drop((page - 1) * size).take(size), page, hasMore = page < last, lastPage = last, total = this.size)
 }
 
 class FakeJavRepository(private val config: FakeConfig) : JavRepository {
@@ -138,7 +182,29 @@ class FakeJavRepository(private val config: FakeConfig) : JavRepository {
     }
     override fun search(query: String) = config.serve { c.movies.filter { it.code.matches(query) || it.title.matches(query) } }
 
+    /** Debut years and cup sizes filter; the fake idols have no data for the other facets, so those don't. */
+    override fun idols(filter: IdolFilter, page: Int) = config.serve {
+        val cups = filter.facets[IdolFacet.CUP_SIZE].orEmpty()
+        c.idols.filter { (filter.debutYears == null || it.debutYear in filter.debutYears) && (cups.isEmpty() || it.cup in cups) }
+            .let {
+                when (filter.order) {
+                    IdolOrder.POPULAR, IdolOrder.TOP_RATED -> it.sortedByDescending { i -> i.movieCount }
+                    IdolOrder.NEWEST, IdolOrder.DEBUT -> it.sortedByDescending { i -> i.debutYear }
+                    IdolOrder.AZ -> it.sortedBy { i -> i.name }
+                }
+            }
+            .page(page, IDOL_PAGE)
+    }
+
+    /** The movie's stand-in stream; an upcoming movie has none yet. */
+    override fun stream(movieId: String): Flow<Load<VideoStream>> {
+        val movie = c.movies.firstOrNull { it.id == movieId } ?: return config.serve { null }
+        val url = movie.videoUrl ?: return flowOf(Load.Loading, Load.Error(ErrorKind.NO_VIDEO))
+        return config.serve { VideoStream(videoRequest(url)) }
+    }
+
     private companion object {
+        const val IDOL_PAGE = 24
         const val PAGE = 20
         const val STUDIO = "studio:"
         const val DIRECTOR = "director:"
@@ -157,12 +223,8 @@ class FakeHentaiRepository(private val config: FakeConfig) : HentaiRepository {
     override fun titles(page: Int) = config.serve { c.hentaiTitles.drop(page * 12).take(12) }
 
     /** H.10: "blocked", "busy" and "novideo" show the three title states. */
-    override fun title(id: String): Flow<Load<HentaiTitle>> = when (id) {
-        BLOCKED -> flowOf(Load.Error(ErrorKind.BLOCKED))
-        BUSY -> flowOf(Load.Error(ErrorKind.BUSY))
-        NO_VIDEO -> flowOf(Load.Error(ErrorKind.NO_VIDEO))
-        else -> config.serve { c.hentaiTitles.firstOrNull { it.id == id } }
-    }
+    override fun title(id: String): Flow<Load<HentaiTitle>> = specialState(id)?.let { flowOf(it) }
+        ?: config.serve { c.hentaiTitles.firstOrNull { it.id == id } }
 
     override fun search(query: String) = config.serve {
         c.hentaiTitles.filter { it.title.matches(query) || it.studio.matches(query) || it.series.orEmpty().matches(query) }
@@ -176,9 +238,71 @@ class FakeHentaiRepository(private val config: FakeConfig) : HentaiRepository {
     override fun tags() = config.serve { c.hentaiTags }
     override fun studios() = config.serve { c.hentaiStudioTags }
 
+    override fun details(id: String): Flow<Load<HentaiDetails>> = special(id) ?: config.serve {
+        c.hentaiTitles.firstOrNull { it.id == id }?.let { t ->
+            val duration = t.episodes.firstOrNull()?.durationMs
+            HentaiDetails(
+                durationMs = duration,
+                badges = listOfNotNull(t.quality, duration?.let { "${it / 60_000} min" }, t.subtitles?.let { "Sub $it" }, t.dub?.let { "Dub $it" }),
+                altNames = t.altNames,
+                synopsis = t.synopsis.split("\n\n").filter { it.isNotBlank() },
+            )
+        }
+    }
+
+    override fun filtered(filter: HentaiFilter, page: Int) = config.serve {
+        c.hentaiTitles.filter { filter.matches(it) }.sortedBy(filter).page(page, TITLES_PAGE)
+    }
+
+    override fun stream(id: String, episode: Int): Flow<Load<VideoStream>> = special(id) ?: run {
+        val title = c.hentaiTitles.firstOrNull { it.id == id } ?: return config.serve { null }
+        val url = title.episodes.firstOrNull { it.number == episode }?.videoUrl
+            ?: return flowOf(Load.Loading, Load.Error(ErrorKind.NO_VIDEO))
+        config.serve { VideoStream(videoRequest(url)) }
+    }
+
+    /** The H.10 sample ids, which fail the same way on every call. */
+    private fun special(id: String): Flow<Load<Nothing>>? = specialState(id)?.let { flowOf(it) }
+
     companion object {
         const val BLOCKED = "blocked"
         const val BUSY = "busy"
         const val NO_VIDEO = "novideo"
+        private const val TITLES_PAGE = 24
+
+        private fun specialState(id: String): Load.Error? = when (id) {
+            BLOCKED -> Load.Error(ErrorKind.BLOCKED)
+            BUSY -> Load.Error(ErrorKind.BUSY)
+            NO_VIDEO -> Load.Error(ErrorKind.NO_VIDEO)
+            else -> null
+        }
     }
 }
+
+private fun HentaiFilter.matches(t: HentaiTitle): Boolean {
+    val tagsOk = includeTags.isEmpty() || if (matchAll) includeTags.all { it in t.tags } else includeTags.any { it in t.tags }
+    return tagsOk && excludeTags.none { it in t.tags } &&
+        (studios.isEmpty() || t.studio in studios) &&
+        (uncensored == null || t.uncensored == uncensored) &&
+        (years == null || t.year in years) &&
+        (series == null || t.series == series) &&
+        (query.isNullOrBlank() || (listOf(t.title, t.studio, t.series.orEmpty()) + t.altNames).any { it.matches(query) })
+}
+
+private fun List<HentaiTitle>.sortedBy(f: HentaiFilter): List<HentaiTitle> {
+    val sorted = when (f.order) {
+        HentaiOrder.UPLOADED -> sortedBy { it.added }
+        HentaiOrder.RELEASED -> sortedBy { it.released }
+        HentaiOrder.VIEWS -> sortedBy { it.views }
+        HentaiOrder.LIKES -> sortedBy { it.likes }
+        HentaiOrder.RATING -> sortedBy { it.rating }
+        HentaiOrder.DOWNLOADS -> sortedBy { it.downloads }
+        HentaiOrder.TRENDING -> sortedBy { it.trending }
+        HentaiOrder.NAME, HentaiOrder.RELEVANCE -> sortedBy { it.title.lowercase() }
+    }
+    return if (f.descending) sorted.reversed() else sorted
+}
+
+/** HLS when the address is a playlist, else a progressive file. */
+private fun videoRequest(url: String) =
+    StreamRequest(url, type = if (url.substringBefore('?').endsWith(".m3u8")) StreamRequest.Type.HLS else StreamRequest.Type.PROGRESSIVE)

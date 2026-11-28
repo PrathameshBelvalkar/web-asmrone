@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import app.echo.data.model.AiSubtitleSettings
+import app.echo.data.model.CatalogMode
 import app.echo.data.model.AsmrSettings
 import app.echo.data.model.JavSettings
 import app.echo.data.model.PlaybackSettings
@@ -118,6 +119,10 @@ class DataStoreSettingsRepository(private val store: DataStore<Preferences>) : S
         store.edit { it[K.lastSource] = sourceId }
     }
 
+    override suspend fun setCatalogMode(mode: CatalogMode) {
+        store.edit { it[K.catalogMode] = mode.name }
+    }
+
     override suspend fun clear() {
         store.edit { it.clear() }
     }
@@ -181,6 +186,7 @@ internal fun Preferences.toSettings(): Settings {
             model = this[K.aiModel] ?: d.aiSubtitles.model,
         ),
         lastSourceId = this[K.lastSource] ?: d.lastSourceId,
+        catalogMode = this[K.catalogMode]?.let { v -> CatalogMode.entries.firstOrNull { it.name == v } } ?: d.catalogMode,
     )
 }
 

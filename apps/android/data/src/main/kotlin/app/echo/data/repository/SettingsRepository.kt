@@ -2,6 +2,7 @@ package app.echo.data.repository
 
 import app.echo.data.model.AiSubtitleSettings
 import app.echo.data.model.AsmrSettings
+import app.echo.data.model.CatalogMode
 import app.echo.data.model.JavSettings
 import app.echo.data.model.PlaybackSettings
 import app.echo.data.model.Profile
@@ -27,6 +28,9 @@ interface SettingsRepository {
     suspend fun updateUpdates(transform: UpdateSettings.() -> UpdateSettings)
     suspend fun updateAiSubtitles(transform: AiSubtitleSettings.() -> AiSubtitleSettings)
     suspend fun setLastSource(sourceId: String)
+
+    /** S.11 debug: which catalogue the app reads. Takes effect when the shell restarts. */
+    suspend fun setCatalogMode(mode: CatalogMode)
 
     /** S.7 Clear all data. */
     suspend fun clear()

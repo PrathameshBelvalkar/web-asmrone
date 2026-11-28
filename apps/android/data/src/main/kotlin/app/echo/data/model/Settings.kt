@@ -94,4 +94,24 @@ data class Settings(
     val aiSubtitles: AiSubtitleSettings = AiSubtitleSettings(),
     /** The source picked last in 0.1; the app starts on its section's Home. */
     val lastSourceId: String = Sources.asmrOne.id,
+    /** S.11 debug: fake or real catalogue. */
+    val catalogMode: CatalogMode = CatalogMode.DEFAULT,
 )
+
+/**
+ * Where the catalogue comes from: [FAKE] serves FakeCatalog (Figma placeholders, no network); [REAL] runs the Kotlin
+ * scrapers against the sites. Tests always use FAKE (the `echo.catalog=fake` system property).
+ */
+enum class CatalogMode {
+    FAKE,
+    REAL,
+    ;
+
+    companion object {
+        /** FAKE until every section reads its site (docs/android/coding.md Phase 7). */
+        val DEFAULT: CatalogMode = FAKE
+
+        /** Set by the test setups: `echo.catalog=fake` (or `real`) wins over the stored choice. */
+        fun forced(): CatalogMode? = System.getProperty("echo.catalog")?.let { v -> entries.firstOrNull { it.name.equals(v, ignoreCase = true) } }
+    }
+}
