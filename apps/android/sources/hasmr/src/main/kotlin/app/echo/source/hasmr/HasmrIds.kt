@@ -43,5 +43,5 @@ public object HasmrIds {
     internal fun resolve(base: String, href: String): HttpUrl? = base.toHttpUrlOrNull()?.resolve(href)
 
     private val STREAM_ID = Regex("^hasmr:m:([A-Za-z0-9_-]+)$")
-    private val MP3_PATH = Regex("^/mf/\\d+/\\d+\\.mp3$")
+    private val MP3_PATH = Regex("^/mf/\\d+/(?:\\d+|output)\\.mp3$")
 }

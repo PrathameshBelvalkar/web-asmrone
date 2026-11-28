@@ -18,7 +18,11 @@ export interface HasmrListing {
   readonly nextUrl: string | null;
 }
 
-const WORK_HREF = /\/(rj\d+)\.html$/i;
+/**
+ * A work's address: `/rj01742594.html`, or since 2026-11 `/rj01433986-<title>.html` (the old form redirects to it).
+ * The RJ code is the work's id either way. `/video-…` items (anime videos, not audio) are left out.
+ */
+const WORK_HREF = /\/(rj\d+)(?:-[^/]*)?\.html$/i;
 
 /**
  * The works on a listing page (`article.loop-video` cards) and the link to the next page.
@@ -40,7 +44,8 @@ export function parseListing(html: string, pageUrl: string): HasmrListing {
     const img = card.find('img').first();
     const alt = img.attr('alt') ?? '';
     const title =
-      (link.attr('title') ?? '').trim() ||
+      // Since 2026-11 link titles start with the code: "RJ01433986 – Title".
+      (link.attr('title') ?? '').replace(/^RJ\d+\s*[–-]\s*/i, '').trim() ||
       alt.replace(/^\[RJ\d+\]\s*-?\s*/i, '').trim() ||
       slug.toUpperCase();
     cards.push({

@@ -98,6 +98,34 @@ describe('hentaiasmr.moe parsers', () => {
   });
 });
 
+describe('hentaiasmr.moe pages since 2026-11', () => {
+  it('reads works from the new addresses (/rjNNN-<title>.html) and leaves out the video items', () => {
+    const listing = parseListing(fixture('home-2026-11.html'), SITE);
+    expect(listing.cards).toHaveLength(8);
+    expect(listing.cards.every((c) => /^rj\d+$/.test(c.slug))).toBe(true);
+    expect(listing.cards[0]?.slug).toBe('rj01433986');
+    expect(listing.cards.some((c) => /^RJ\d+/i.test(c.title))).toBe(false);
+    expect(listing.nextUrl).toBe(`${SITE}/page/2`);
+  });
+
+  it('reads the title without the repeated code, and durations with a day part', () => {
+    const work = parseWork(fixture('work-rj01433986.html'), `${SITE}/rj01433986.html`);
+    expect(work.title).toMatch(/^やれやれ系事務的クールなメイドさん/);
+    expect(work.tracks.map((t) => t.number)).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(parseWork(fixture('work-rj01678993.html'), SITE).durationSec).toBe(16 * 60 + 53);
+    expect(parseIsoDuration('P1DT0H0M5S')).toBe(86_405);
+  });
+
+  it('plays a work whose audio is one output.mp3 as track 1', () => {
+    const work = parseWork(fixture('work-rj01025237-output.html'), SITE);
+    expect(work.tracks).toEqual([
+      { number: 1, url: 'https://cdn.hentaiasmr.moe/mf/85896/output.mp3' },
+    ]);
+    const url = 'https://cdn.hentaiasmr.moe/mf/85896/output.mp3';
+    expect(decodeStreamId(streamId(url))).toBe(url);
+  });
+});
+
 describe('hentaiasmr.moe address allow-list and streams', () => {
   it('requests only catalogue pages, never the trap or anything off-site', () => {
     expect(isAllowedAddress(new URL('/', SITE))).toBe(true);

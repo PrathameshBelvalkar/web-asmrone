@@ -16,7 +16,7 @@ class ProfileRulesTest {
         assertFalse(p.adultAllowed)
         assertEquals(listOf(Section.ASMR, Section.MANGA), p.visibleSections)
         val ids = p.visibleSources().map { it.id }
-        assertEquals(listOf("asmrone", "jnet", "jasmr"), ids)
+        assertEquals(listOf("asmrone", "jasmr", "jnet"), ids)
     }
 
     @Test

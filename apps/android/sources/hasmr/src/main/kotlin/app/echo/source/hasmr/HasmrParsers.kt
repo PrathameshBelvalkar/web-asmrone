@@ -97,12 +97,13 @@ public object HasmrParsers {
         return parts.fold(0.0) { total, part -> total * 60 + part!! }
     }
 
-    /** An ISO 8601 duration like `PT01H27M01S` → seconds, or null. */
+    /** An ISO 8601 duration like `PT01H27M01S` or `P0DT0H16M53S` → seconds, or null. */
     public fun parseIsoDuration(text: String?): Double? {
         val m = ISO_DURATION.matchEntire(text ?: "") ?: return null
-        val (h, min, s) = m.destructured
+        val (d, h, min, s) = m.destructured
         if (h.isEmpty() && min.isEmpty() && s.isEmpty()) return null
-        return (h.toDoubleOrNull() ?: 0.0) * 3600 + (min.toDoubleOrNull() ?: 0.0) * 60 + (s.toDoubleOrNull() ?: 0.0)
+        return (d.toDoubleOrNull() ?: 0.0) * 86400 + (h.toDoubleOrNull() ?: 0.0) * 3600 +
+            (min.toDoubleOrNull() ?: 0.0) * 60 + (s.toDoubleOrNull() ?: 0.0)
     }
 
     /**
@@ -121,7 +122,8 @@ public object HasmrParsers {
             if (!seen.add(slug)) continue
             val img = card.selectFirst("img")
             val alt = img?.attr("alt").orEmpty()
-            val title = link?.attr("title").orEmpty().trim().ifEmpty { alt.replace(ALT_PREFIX, "").trim() }
+            // Since 2026-11 link titles start with the code: "RJ01433986 – Title".
+            val title = link?.attr("title").orEmpty().replace(RJ_REPEATED, "").trim().ifEmpty { alt.replace(ALT_PREFIX, "").trim() }
                 .ifEmpty { slug.uppercase() }
             cards += HasmrCard(
                 slug = slug,
@@ -182,7 +184,7 @@ public object HasmrParsers {
             val parsed = TRACK_URL.matchEntire(match.value) ?: continue
             if (postId == null) postId = parsed.groupValues[1]
             if (parsed.groupValues[1] != postId) continue
-            val number = parsed.groupValues[2].toInt()
+            val number = if (parsed.groupValues[2] == "output") 1 else parsed.groupValues[2].toInt()
             if (number !in tracks) tracks[number] = match.value
         }
 
@@ -207,7 +209,8 @@ public object HasmrParsers {
         }
 
         val rawTitle = doc.selectFirst("title")?.text().orEmpty()
-        val title = rawTitle.replace(SITE_SUFFIX, "").replace(RJ_PREFIX, "").trim()
+        // Since 2026-11 the code is repeated: "[RJ01433986] RJ01433986 – Title".
+        val title = rawTitle.replace(SITE_SUFFIX, "").replace(RJ_PREFIX, "").replace(RJ_REPEATED, "").trim()
         val ogImage = doc.selectFirst("meta[itemprop=thumbnailUrl]")?.attrOrNull("content")
             ?: doc.selectFirst("meta[property=og:image]")?.attrOrNull("content")
         val postFromAttr = doc.selectFirst("article[data-post-id]")?.attr("data-post-id")
@@ -230,15 +233,22 @@ public object HasmrParsers {
     private fun org.jsoup.nodes.Element.attrOrNull(name: String): String? = if (hasAttr(name)) attr(name) else null
 
     private val COUNT = Regex("^([\\d.]+)\\s*([KkMm]?)$")
-    private val ISO_DURATION = Regex("^PT(?:(\\d+(?:\\.\\d+)?)H)?(?:(\\d+(?:\\.\\d+)?)M)?(?:(\\d+(?:\\.\\d+)?)S)?$")
-    private val WORK_HREF = Regex("/(rj\\d+)\\.html$", RegexOption.IGNORE_CASE)
+    private val ISO_DURATION = Regex("^P(?:(\\d+)D)?T(?:(\\d+(?:\\.\\d+)?)H)?(?:(\\d+(?:\\.\\d+)?)M)?(?:(\\d+(?:\\.\\d+)?)S)?$")
+
+    /**
+     * A work's address: `/rj01742594.html`, or since 2026-11 `/rj01433986-<title>.html` (the old form redirects to
+     * it). The RJ code is the work's id either way. `/video-…` items (anime videos, not audio) are left out.
+     */
+    private val WORK_HREF = Regex("/(rj\\d+)(?:-[^/]*)?\\.html$", RegexOption.IGNORE_CASE)
     private val ALT_PREFIX = Regex("^\\[RJ\\d+]\\s*-?\\s*", RegexOption.IGNORE_CASE)
     private val SPACES = Regex("\\s+")
     private val FONT_SIZE = Regex("font-size:\\s*([\\d.]+)px")
     private val CIRCLE = Regex("Circle\\s*:\\s*(.+?)\\s*Release\\s*:")
     private val VOICE = Regex("Voice\\s*:\\s*(.+?)\\s*Age Ratings\\s*:")
-    private val TRACK_ANY = Regex("https://cdn\\.hentaiasmr\\.moe/mf/\\d+/\\d+\\.mp3")
-    private val TRACK_URL = Regex("^https://cdn\\.hentaiasmr\\.moe/mf/(\\d+)/(\\d+)\\.mp3$")
+    /** Numbered files (`1.mp3`, `2.mp3`) or, on some works, one `output.mp3` (track 1). */
+    private val TRACK_ANY = Regex("https://cdn\\.hentaiasmr\\.moe/mf/\\d+/(?:\\d+|output)\\.mp3")
+    private val TRACK_URL = Regex("^https://cdn\\.hentaiasmr\\.moe/mf/(\\d+)/(\\d+|output)\\.mp3$")
     private val SITE_SUFFIX = Regex("\\s+-\\s+Hentai ASMR\\s*$", RegexOption.IGNORE_CASE)
     private val RJ_PREFIX = Regex("^\\[RJ\\d+]\\s*", RegexOption.IGNORE_CASE)
+    private val RJ_REPEATED = Regex("^RJ\\d+\\s*[–-]\\s*", RegexOption.IGNORE_CASE)
 }

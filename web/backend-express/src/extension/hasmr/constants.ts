@@ -32,7 +32,7 @@ export function decodeStreamId(id: string): string | null {
   const ok =
     parsed.protocol === 'https:' &&
     parsed.hostname === HASMR_AUDIO_HOST &&
-    /^\/mf\/\d+\/\d+\.mp3$/.test(parsed.pathname);
+    /^\/mf\/\d+\/(?:\d+|output)\.mp3$/.test(parsed.pathname);
   return ok ? url : null;
 }
 

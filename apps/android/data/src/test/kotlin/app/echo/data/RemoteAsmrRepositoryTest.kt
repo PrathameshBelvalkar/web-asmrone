@@ -193,6 +193,13 @@ class RemoteAsmrRepositoryTest {
     }
 
     @Test
+    fun `a work whose tracks have no length shows the work's length`() = runTest {
+        hasmr.albums["hasmr:rj1"] = Album(id = "hasmr:rj1", title = "W", duration = 2_508_000)
+        hasmr.trackLists["hasmr:rj1"] = listOf(Track(id = "hasmr:rj1#1", title = "Track 1"))
+        assertEquals(2_508_000L, repo.work("hasmr:rj1").result().value().totalDurationMs)
+    }
+
+    @Test
     fun `similar works are the Related row`() = runTest {
         jasmr.albums["jasmr:2"] = Album(id = "jasmr:2", title = "Other")
         assertEquals(listOf("jasmr:2"), repo.similar(jasmrWork.id).result().value().map { it.id })

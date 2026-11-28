@@ -24,8 +24,11 @@ export interface HasmrWork {
   readonly tracks: HasmrTrack[];
 }
 
-/** The audio files of a work: exactly the site's audio host and folder layout. */
-const TRACK_URL = /^https:\/\/cdn\.hentaiasmr\.moe\/mf\/(\d+)\/(\d+)\.mp3$/;
+/**
+ * The audio files of a work: exactly the site's audio host and folder layout, numbered (`1.mp3`, `2.mp3`) or, on
+ * some works, one `output.mp3` (track 1).
+ */
+const TRACK_URL = /^https:\/\/cdn\.hentaiasmr\.moe\/mf\/(\d+)\/(\d+|output)\.mp3$/;
 
 /**
  * One work page. Only the work's own metadata is read: the header text, its tag and category
@@ -44,12 +47,14 @@ export function parseWork(html: string, pageUrl: string): HasmrWork {
 
   const tracks = new Map<number, string>();
   let postId: string | null = null;
-  for (const match of html.matchAll(/https:\/\/cdn\.hentaiasmr\.moe\/mf\/\d+\/\d+\.mp3/g)) {
+  for (const match of html.matchAll(
+    /https:\/\/cdn\.hentaiasmr\.moe\/mf\/\d+\/(?:\d+|output)\.mp3/g,
+  )) {
     const parsed = TRACK_URL.exec(match[0]);
     if (!parsed) continue;
     postId ??= parsed[1] ?? null;
     if (parsed[1] !== postId) continue;
-    const number = Number(parsed[2]);
+    const number = parsed[2] === 'output' ? 1 : Number(parsed[2]);
     if (!tracks.has(number)) tracks.set(number, match[0]);
   }
 
@@ -77,6 +82,8 @@ export function parseWork(html: string, pageUrl: string): HasmrWork {
   const title = rawTitle
     .replace(/\s+-\s+Hentai ASMR\s*$/i, '')
     .replace(/^\[RJ\d+\]\s*/i, '')
+    // Since 2026-11 the code is repeated: "[RJ01433986] RJ01433986 – Title".
+    .replace(/^RJ\d+\s*[–-]\s*/i, '')
     .trim();
 
   const ogImage =

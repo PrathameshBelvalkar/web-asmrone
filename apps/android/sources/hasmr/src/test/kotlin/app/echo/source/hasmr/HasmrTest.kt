@@ -111,6 +111,42 @@ class HasmrTest {
         Goldens.assertMatches("hasmr", "voice-actors.html", "parseActorList", EchoJson.encodeToJsonElement(ListSerializer(NamedLink.serializer()), HasmrParsers.parseActorList(fixture("voice-actors.html"))))
     }
 
+    // --- pages since 2026-11 ---
+
+    @Test
+    fun `reads works from the new addresses and leaves out the video items`() {
+        val listing = HasmrParsers.parseListing(fixture("home-2026-11.html"), site)
+        assertEquals(8, listing.cards.size)
+        assertTrue(listing.cards.all { Regex("^rj\\d+$").matches(it.slug) })
+        assertEquals("rj01433986", listing.cards[0].slug)
+        assertTrue(listing.cards.none { Regex("^RJ\\d+", RegexOption.IGNORE_CASE).containsMatchIn(it.title) })
+        assertEquals("$site/page/2", listing.nextUrl)
+    }
+
+    @Test
+    fun `reads the title without the repeated code, and durations with a day part`() {
+        val work = HasmrParsers.parseWork(fixture("work-rj01433986.html"), "$site/rj01433986.html")
+        assertTrue(work.title!!.startsWith("やれやれ系事務的クールなメイドさん"))
+        assertEquals(listOf(1, 2, 3, 4, 5, 6), work.tracks.map { it.number })
+        assertEquals(16 * 60 + 53.0, HasmrParsers.parseWork(fixture("work-rj01678993.html"), site).durationSec)
+        assertEquals(86_405.0, HasmrParsers.parseIsoDuration("P1DT0H0M5S"))
+    }
+
+    @Test
+    fun `plays a work whose audio is one output mp3 as track 1`() {
+        val url = "https://cdn.hentaiasmr.moe/mf/85896/output.mp3"
+        assertEquals(listOf(HasmrTrack(1, url)), HasmrParsers.parseWork(fixture("work-rj01025237-output.html"), site).tracks)
+        assertEquals(url, HasmrIds.decodeStreamId(HasmrIds.streamId(url)))
+    }
+
+    @Test
+    fun `the new pages match the TypeScript goldens`() {
+        Goldens.assertMatches("hasmr", "home-2026-11.html", "parseListing", EchoJson.encodeToJsonElement(HasmrListing.serializer(), HasmrParsers.parseListing(fixture("home-2026-11.html"), site)))
+        listOf("work-rj01433986.html" to "rj01433986", "work-rj01678993.html" to "rj01678993", "work-rj01025237-output.html" to "rj01025237").forEach { (f, slug) ->
+            Goldens.assertMatches("hasmr", f, "parseWork", EchoJson.encodeToJsonElement(HasmrWork.serializer(), HasmrParsers.parseWork(fixture(f), "$site/$slug.html")))
+        }
+    }
+
     // --- address allow-list and streams ---
 
     @Test

@@ -57,12 +57,18 @@ export function parseClock(text: string | null | undefined): number | null {
   return parts.reduce((total, part) => total * 60 + part, 0);
 }
 
-/** An ISO 8601 duration like `PT01H27M01S` → seconds, or null. */
+/** An ISO 8601 duration like `PT01H27M01S` or `P0DT0H16M53S` → seconds, or null. */
 export function parseIsoDuration(text: string | null | undefined): number | null {
-  const match = /^PT(?:(\d+(?:\.\d+)?)H)?(?:(\d+(?:\.\d+)?)M)?(?:(\d+(?:\.\d+)?)S)?$/.exec(
-    text ?? '',
-  );
-  if (!match || (match[1] === undefined && match[2] === undefined && match[3] === undefined))
+  const match =
+    /^P(?:(\d+)D)?T(?:(\d+(?:\.\d+)?)H)?(?:(\d+(?:\.\d+)?)M)?(?:(\d+(?:\.\d+)?)S)?$/.exec(
+      text ?? '',
+    );
+  if (!match || (match[2] === undefined && match[3] === undefined && match[4] === undefined))
     return null;
-  return Number(match[1] ?? 0) * 3600 + Number(match[2] ?? 0) * 60 + Number(match[3] ?? 0);
+  return (
+    Number(match[1] ?? 0) * 86400 +
+    Number(match[2] ?? 0) * 3600 +
+    Number(match[3] ?? 0) * 60 +
+    Number(match[4] ?? 0)
+  );
 }

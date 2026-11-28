@@ -241,6 +241,7 @@ class RemoteAsmrRepository(
             else -> emptyList()
         }
         val code = album.extras["rjCode"] ?: album.extras["slug"]?.uppercase()?.takeIf { it.startsWith("RJ") }
+        val uiTracks = list.map { toTrack(it, album, owner, cover) }
         return Work(
             id = album.id,
             title = album.title,
@@ -250,7 +251,9 @@ class RemoteAsmrRepository(
             coverUrl = cover,
             tags = tags,
             description = album.description,
-            tracks = list.map { toTrack(it, album, owner, cover) },
+            tracks = uiTracks,
+            // hentaiasmr.moe gives the work's length but not each MP3's: use the work's when the tracks don't add up.
+            totalDurationMs = uiTracks.sumOf { it.durationMs }.takeIf { it > 0 } ?: album.duration ?: 0,
             circleId = circleArtist?.id,
             voiceActorIds = cast.map { it.first },
         )
