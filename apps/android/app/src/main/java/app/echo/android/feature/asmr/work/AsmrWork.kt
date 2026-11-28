@@ -221,7 +221,7 @@ private fun WorkContent(
                 artist = work.circle,
                 meta = listOf(stringResource(R.string.work_meta, work.code.orEmpty(), work.tracks.size, total)),
                 cover = work.coverUrl,
-                onArtistClick = { onArtist(work.circle) },
+                onArtistClick = { onArtist(work.circleId ?: work.circle) },
                 coverKey = CoverKeys.work(work.id),
             )
         }
@@ -229,7 +229,7 @@ private fun WorkContent(
             val chips = work.voiceActors.map { ChipSpec(it, EchoIcons.Person) } + work.tags.map { ChipSpec(it, EchoIcons.Tune) }
             ChipRow(
                 chips = chips, style = ChipStyle.Assist,
-                onClick = { i -> if (i < work.voiceActors.size) onArtist(work.voiceActors[i]) else onTag(work.tags[i - work.voiceActors.size]) },
+                onClick = { i -> if (i < work.voiceActors.size) onArtist(work.voiceActorIds.getOrNull(i) ?: work.voiceActors[i]) else onTag(work.tags[i - work.voiceActors.size]) },
                 modifier = Modifier.padding(vertical = EchoSpacing.m),
             )
         }

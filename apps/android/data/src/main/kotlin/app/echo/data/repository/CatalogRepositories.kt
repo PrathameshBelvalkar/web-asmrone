@@ -16,6 +16,7 @@ import app.echo.data.model.NewsCategory
 import app.echo.data.model.NewsPost
 import app.echo.data.model.Shelf
 import app.echo.data.model.Tag
+import app.echo.data.model.Track
 import app.echo.data.model.Work
 import app.echo.core.model.music.StreamRequest
 import app.echo.data.model.HentaiDetails
@@ -46,11 +47,14 @@ interface AsmrRepository {
     /** 1.4 Feed: tab 1 Popular · 2 New · 3 Recommended, over [period]. */
     fun feed(tab: Int, period: FeedPeriod): Flow<Load<List<Work>>>
     /** 1.10 synced lyrics of a track; empty when it has none. */
-    fun lyrics(trackId: String): Flow<List<Lyric>>
+    fun lyrics(track: Track): Flow<List<Lyric>>
     /** 1.5 "More like this". */
     fun similar(workId: String): Flow<Load<List<Work>>>
-    /** What the player opens for a track (resolved lazily, one item ahead; PLAN.md §10.3). */
-    fun stream(trackId: String): Flow<Load<StreamRequest>>
+    /**
+     * What the player opens for a track (resolved lazily, one item ahead; PLAN.md §10.3). The whole [track], so a
+     * track saved in a playlist can be found again through its work.
+     */
+    fun stream(track: Track): Flow<Load<StreamRequest>>
 }
 
 interface MangaRepository {

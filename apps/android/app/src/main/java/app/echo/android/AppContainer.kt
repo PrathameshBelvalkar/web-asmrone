@@ -11,6 +11,8 @@ import androidx.media3.exoplayer.mediacodec.MediaCodecUtil
 import app.echo.core.SourceId
 import app.echo.core.http.EchoHttp
 import app.echo.core.http.ImageHeaders
+import app.echo.services.AsmrService
+import timber.log.Timber
 import app.echo.data.DataModule
 import app.echo.data.fake.FakeAsmrRepository
 import app.echo.data.model.CatalogMode
@@ -80,6 +82,9 @@ class AppContainer(context: Context) {
 
     // Catalogue ----------------------------------------------------------------------------------------------------
 
+    /** The four ASMR sites (built on first use; FAKE mode never builds them). */
+    val asmrService: AsmrService by lazy { AsmrService.create(http) { message, e -> Timber.w(e, message) } }
+
     /**
      * FAKE or REAL, read once at start (a few ms from DataStore) so the first screen already uses the right one.
      * Tests pin it with the `echo.catalog` system property. [setCatalogMode] switches it; screens built after that
@@ -94,7 +99,12 @@ class AppContainer(context: Context) {
         FakeAsmrRepository(fakeConfig), FakeMangaRepository(fakeConfig), FakeJavRepository(fakeConfig), FakeHentaiRepository(fakeConfig),
     )
     private val real by lazy {
-        Catalog(RemoteAsmrRepository(settings), RemoteMangaRepository(), RemoteJavRepository(), RemoteHentaiRepository())
+        Catalog(
+            RemoteAsmrRepository(settings, asmrService, imageHeaders) { Timber.w(it, "ASMR source") },
+            RemoteMangaRepository(),
+            RemoteJavRepository(),
+            RemoteHentaiRepository(),
+        )
     }
     private val catalog: Catalog get() = if (catalogMode == CatalogMode.REAL) real else fake
 

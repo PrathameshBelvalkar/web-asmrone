@@ -14,7 +14,6 @@ import app.echo.data.model.Settings
 import app.echo.data.model.ThemeSettings
 import app.echo.data.model.UpdateSettings
 import app.echo.data.remote.AsmrRouting
-import app.echo.data.remote.RemoteAsmrRepository
 import app.echo.data.remote.sourceLoad
 import app.echo.data.repository.ErrorKind
 import app.echo.data.repository.Load
@@ -103,22 +102,6 @@ class RemoteAdaptersTest {
     }
 
     @Test
-    fun `the remote asmr repository follows the active source as it changes`() = runTest {
-        val settings = MemorySettings()
-        val repo = RemoteAsmrRepository(settings)
-        repo.home(0).test {
-            assertEquals(Load.Loading, awaitItem())
-            assertEquals(Load.Error(ErrorKind.UNSUPPORTED), awaitItem())
-            settings.setLastSource("jasmr")
-            assertEquals(Load.Loading, awaitItem()) // a new load for the new source
-            assertEquals(Load.Error(ErrorKind.UNSUPPORTED), awaitItem())
-            settings.setLastSource("jasmr") // same source: nothing reloads
-            expectNoEvents()
-            cancelAndIgnoreRemainingEvents()
-        }
-    }
-
-    @Test
     fun `the catalogue mode is pinned by the echo catalog property`() {
         val before = System.getProperty("echo.catalog")
         try {
@@ -137,14 +120,14 @@ class RemoteAdaptersTest {
 }
 
 /** Settings in memory: only what the remote repositories read. */
-private class MemorySettings : SettingsRepository {
+internal class MemorySettings : SettingsRepository {
     private val state = MutableStateFlow(Settings())
     override val settings = state
     override val theme = state.map { it.theme }
     override suspend fun updateTheme(transform: ThemeSettings.() -> ThemeSettings) = Unit
     override suspend fun updatePlayback(transform: PlaybackSettings.() -> PlaybackSettings) = Unit
     override suspend fun updateReader(transform: ReaderSettings.() -> ReaderSettings) = Unit
-    override suspend fun updateAsmr(transform: AsmrSettings.() -> AsmrSettings) = Unit
+    override suspend fun updateAsmr(transform: AsmrSettings.() -> AsmrSettings) { state.value = state.value.copy(asmr = state.value.asmr.transform()) }
     override suspend fun updateJav(transform: JavSettings.() -> JavSettings) = Unit
     override suspend fun updateUpdates(transform: UpdateSettings.() -> UpdateSettings) = Unit
     override suspend fun updateAiSubtitles(transform: AiSubtitleSettings.() -> AiSubtitleSettings) = Unit

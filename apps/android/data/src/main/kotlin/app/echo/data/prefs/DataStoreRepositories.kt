@@ -93,6 +93,7 @@ class DataStoreSettingsRepository(private val store: DataStore<Preferences>) : S
         this[K.mirror] = a.mirror
         this[K.translationLanguage] = a.translationLanguage
         this[K.homeTags] = a.homeTags
+        this[K.translateTitles] = a.translateTitles
     }
 
     override suspend fun updateJav(transform: JavSettings.() -> JavSettings) = edit { s ->
@@ -171,6 +172,7 @@ internal fun Preferences.toSettings(): Settings {
             mirror = this[K.mirror] ?: d.asmr.mirror,
             translationLanguage = this[K.translationLanguage] ?: d.asmr.translationLanguage,
             homeTags = this[K.homeTags] ?: d.asmr.homeTags,
+            translateTitles = this[K.translateTitles] ?: d.asmr.translateTitles,
         ),
         jav = JavSettings(hideUpcoming = this[K.hideUpcoming] ?: d.jav.hideUpcoming),
         updates = UpdateSettings(

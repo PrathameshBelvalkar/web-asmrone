@@ -267,6 +267,10 @@ fun AsmrPreferencesScreen(
                     trailing = { ValueTrailing(asmr.translationLanguage) },
                 )
             }
+            item {
+                // japaneseasmr.com, jasmr.net and hentaiasmr.moe: their titles are Japanese (asmr.one always translates).
+                SwitchListItem(stringResource(R.string.settings_translate_titles), asmr.translateTitles, { on -> onAsmr { copy(translateTitles = on) } })
+            }
         }
         GroupLabel(stringResource(R.string.settings_home_tags, asmr.homeTags.size))
         FlowRow(

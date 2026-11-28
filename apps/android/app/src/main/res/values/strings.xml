@@ -372,6 +372,7 @@
     <string name="settings_group_source">Source</string>
     <string name="settings_mirror">Site mirror</string>
     <string name="settings_translation">Translation language</string>
+    <string name="settings_translate_titles">Translate Japanese titles</string>
     <string name="settings_home_tags">Show tags on home page · %1$d selected</string>
 
     <string name="settings_ai_subtitle">Subtitles for tracks that have none</string>

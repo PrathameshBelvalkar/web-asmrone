@@ -41,7 +41,10 @@ class PlayerViewModel(
     val state: StateFlow<PlayerUiState> = combine(
         controller.state,
         currentId.flatMapLatest { id -> if (id == null) flowOf(false) else playlists.isLiked(id) },
-        currentId.flatMapLatest { id -> if (id == null) flowOf(emptyList()) else asmr.lyrics(id) },
+        currentId.flatMapLatest { id ->
+            val track = controller.state.value.current?.takeIf { it.id == id }
+            if (track == null) flowOf(emptyList()) else asmr.lyrics(track)
+        },
         playlists.playlists,
     ) { p, liked, lyrics, lists -> PlayerUiState(p, liked, lyrics, lists) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, PlayerUiState())

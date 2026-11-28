@@ -10,6 +10,7 @@ import app.echo.data.model.AsmrSearchResults
 import app.echo.data.model.HentaiTitle
 import app.echo.data.model.NewsCategory
 import app.echo.data.model.Shelf
+import app.echo.data.model.Track
 import app.echo.data.repository.AsmrRepository
 import app.echo.data.repository.ErrorKind
 import app.echo.data.repository.HentaiRepository
@@ -103,7 +104,7 @@ class FakeAsmrRepository(private val config: FakeConfig) : AsmrRepository {
         val shift = (tab + period.ordinal) % c.works.size
         (c.works.drop(shift) + c.works.take(shift)).let { it + it.reversed() }.distinctBy { it.id }.let { it + it.map { w -> w.copy(id = w.id + "b") } }
     }
-    override fun lyrics(trackId: String) = flowOf(
+    override fun lyrics(track: Track) = flowOf(
         FakeCatalog.lyricLines.mapIndexed { i, (text, original) -> Lyric(i * 12_000L, text, original) },
     )
     override fun similar(workId: String) = config.serve {
@@ -111,8 +112,8 @@ class FakeAsmrRepository(private val config: FakeConfig) : AsmrRepository {
         c.works.filter { it.id != workId && it.tags.any { t -> t in work.tags } }.ifEmpty { c.works.filter { it.id != workId }.take(4) }
     }
     /** The stand-in HLS stream (it has an audio track), with the track's chapter offsets when it has them. */
-    override fun stream(trackId: String) = config.serve {
-        c.works.flatMap { it.tracks }.firstOrNull { it.id == trackId }?.let { t ->
+    override fun stream(track: Track) = config.serve {
+        c.works.flatMap { it.tracks }.firstOrNull { it.id == track.id }?.let { t ->
             StreamRequest(FakeCatalog.SAMPLE_VIDEO_URL, type = StreamRequest.Type.HLS, startMs = t.startMs, endMs = t.endMs)
         }
     }

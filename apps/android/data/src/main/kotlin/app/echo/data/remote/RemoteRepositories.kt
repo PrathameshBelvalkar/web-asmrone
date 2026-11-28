@@ -1,11 +1,5 @@
 package app.echo.data.remote
 
-import app.echo.core.SourceId
-import app.echo.core.model.music.StreamRequest
-import app.echo.data.model.ArtistPage
-import app.echo.data.model.AsmrHome
-import app.echo.data.model.AsmrSearchResults
-import app.echo.data.model.FeedPeriod
 import app.echo.data.model.Gallery
 import app.echo.data.model.GenreGroup
 import app.echo.data.model.HentaiDetails
@@ -14,7 +8,6 @@ import app.echo.data.model.HentaiTag
 import app.echo.data.model.HentaiTitle
 import app.echo.data.model.Idol
 import app.echo.data.model.IdolFilter
-import app.echo.data.model.Lyric
 import app.echo.data.model.Movie
 import app.echo.data.model.MovieList
 import app.echo.data.model.NewsCategory
@@ -26,47 +19,17 @@ import app.echo.data.model.Tag
 import app.echo.data.model.TagKind
 import app.echo.data.model.TagSort
 import app.echo.data.model.VideoStream
-import app.echo.data.model.Work
-import app.echo.data.repository.AsmrRepository
 import app.echo.data.repository.HentaiRepository
 import app.echo.data.repository.JavRepository
 import app.echo.data.repository.Load
 import app.echo.data.repository.MangaRepository
-import app.echo.data.repository.SettingsRepository
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.map
 
 /*
  * The real catalogue (CatalogMode.REAL): adapters from the :services scrapers to the UI models, so ViewModels and
  * screens keep their shape. Each section is filled in its phase of docs/android/coding.md (ASMR 3, Manga 4, JAV 5,
- * Hentai 6); until then a call reports UNSUPPORTED, which screens show as "not available from this source".
+ * Hentai 6; ASMR is RemoteAsmrRepository); until then a call reports UNSUPPORTED, which screens show as "not available from this source".
  */
-
-/** ASMR: asmr.one, japaneseasmr.com, jasmr.net and hentaiasmr.moe, routed by [AsmrRouting]. */
-@OptIn(ExperimentalCoroutinesApi::class)
-class RemoteAsmrRepository(settings: SettingsRepository) : AsmrRepository {
-    /** The source feeds come from: the one picked last in 0.1. */
-    private val active: Flow<SourceId> = settings.settings.map { AsmrRouting.active(it.lastSourceId) }.distinctUntilChanged()
-
-    private fun <T> byActive(operation: String): Flow<Load<T>> = active.flatMapLatest { unsupported<T>("$operation on ${it.id}") }
-
-    private fun <T> byOwner(id: String, operation: String): Flow<Load<T>> = unsupported("$operation on ${AsmrRouting.ownerOf(id).id}")
-
-    override fun home(tab: Int): Flow<Load<AsmrHome>> = byActive("home")
-    override fun search(query: String): Flow<Load<AsmrSearchResults>> = byActive("search")
-    override fun trendingSearches(): Flow<List<String>> = flowOf(emptyList())
-    override fun suggestions(query: String): Flow<List<String>> = flowOf(emptyList())
-    override fun feed(tab: Int, period: FeedPeriod): Flow<Load<List<Work>>> = byActive("feed")
-    override fun work(id: String): Flow<Load<Work>> = byOwner(id, "work")
-    override fun artist(id: String): Flow<Load<ArtistPage>> = byOwner(id, "artist")
-    override fun lyrics(trackId: String): Flow<List<Lyric>> = flowOf(emptyList())
-    override fun similar(workId: String): Flow<Load<List<Work>>> = byOwner(workId, "similar")
-    override fun stream(trackId: String): Flow<Load<StreamRequest>> = byOwner(trackId, "stream")
-}
 
 /** Manga: 3hentai. */
 class RemoteMangaRepository : MangaRepository {

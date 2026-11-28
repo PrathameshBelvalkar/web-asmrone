@@ -46,6 +46,7 @@ internal object SettingsKeys {
     val mirror = stringPreferencesKey("mirror")
     val translationLanguage = stringPreferencesKey("translationLanguage")
     val homeTags = stringSetPreferencesKey("homeTags")
+    val translateTitles = booleanPreferencesKey("translateTitles")
 
     // JAV
     val hideUpcoming = booleanPreferencesKey("hideUpcoming")

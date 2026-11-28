@@ -18,6 +18,9 @@ data class Work(
     val description: String? = null,
     val tracks: List<Track> = emptyList(),
     val totalDurationMs: Long = tracks.sumOf { it.durationMs },
+    /** The circle's and voice actors' artist ids, when the source has them (1.6 opens by id); else names are used. */
+    val circleId: String? = null,
+    val voiceActorIds: List<String> = emptyList(),
 )
 
 enum class ArtistKind { VOICE_ACTOR, CIRCLE }

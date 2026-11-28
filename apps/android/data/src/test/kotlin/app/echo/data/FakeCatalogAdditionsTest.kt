@@ -43,9 +43,10 @@ class FakeCatalogAdditionsTest {
 
     @Test
     fun `asmr streams are the stand-in HLS stream`() = runTest {
-        val stream = FakeAsmrRepository(config).stream("w1-t1").result().value()
+        val track = FakeCatalog.works.first().tracks.first()
+        val stream = FakeAsmrRepository(config).stream(track).result().value()
         assertEquals(StreamRequest(FakeCatalog.SAMPLE_VIDEO_URL, type = StreamRequest.Type.HLS), stream)
-        assertEquals(Load.Error(ErrorKind.NOT_FOUND), FakeAsmrRepository(config).stream("nope").result())
+        assertEquals(Load.Error(ErrorKind.NOT_FOUND), FakeAsmrRepository(config).stream(track.copy(id = "nope")).result())
     }
 
     @Test

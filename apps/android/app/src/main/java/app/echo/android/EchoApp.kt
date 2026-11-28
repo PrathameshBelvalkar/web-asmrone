@@ -2,6 +2,7 @@ package app.echo.android
 
 import android.app.Application
 import android.content.Context
+import app.echo.core.text.Collation
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
@@ -16,6 +17,9 @@ class EchoApp : Application(), SingletonImageLoader.Factory {
     override fun onCreate() {
         super.onCreate()
         if (BuildConfig.DEBUG) Timber.plant(Timber.DebugTree())
+        // Locale order as Node's localeCompare (ICU), for the sources' sorting (app.echo.core.text.Collation).
+        val collator = android.icu.text.Collator.getInstance(android.icu.util.ULocale.ENGLISH)
+        Collation.use { a, b -> collator.compare(a, b) }
         container = AppContainer(this)
         if (BuildConfig.DEBUG) container.seedFakeData()
     }

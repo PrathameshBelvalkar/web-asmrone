@@ -63,6 +63,8 @@ data class AsmrSettings(
     val mirror: String = "asmr-100",
     val translationLanguage: String = "English",
     val homeTags: Set<String> = emptySet(),
+    /** Translate work and chapter titles and descriptions of the Japanese sites into [translationLanguage]. */
+    val translateTitles: Boolean = true,
 )
 
 /** S.5 JAV. */
