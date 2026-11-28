@@ -472,6 +472,7 @@ private fun Context.findActivity(): Activity? = when (this) {
  * can't play. [player] and [previewPlayer] are null in previews and until there's a stream.
  */
 @Composable
+@OptIn(UnstableApi::class)
 fun TheaterScreen(
     state: TheaterState,
     player: Player?,
@@ -625,6 +626,7 @@ private val PreviewHeight = 99.dp
  * theater (the page is the non-fullscreen view).
  */
 @Composable
+@OptIn(UnstableApi::class)
 private fun SeekRow(
     state: TheaterState,
     previewPlayer: Player?,
