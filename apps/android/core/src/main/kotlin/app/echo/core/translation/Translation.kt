@@ -15,6 +15,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
+import okhttp3.Protocol
 
 // Translation of titles and descriptions (`extension/asmrone/translation/*`, `extension/jasmr/translation.ts`):
 // Google's "gtx" endpoint, the same one the original Kotlin extension (translator-1.1.2) uses.
@@ -30,7 +31,13 @@ public class TranslationPaused(public val until: Long) : TranslationError("Trans
  * Google answering 429 (or its "unusual traffic" page) is a block like any site's: translation pauses (15 min,
  * doubling to 2 h, [BlockBackoff]) and nothing is sent until the pause ends. It never tries another endpoint.
  */
-public class GtxTranslator(private val http: OkHttpClient, clock: Clock = Clock.System) {
+public class GtxTranslator(http: OkHttpClient, clock: Clock = Clock.System) {
+    /**
+     * HTTP/1.1 only. The gtx endpoint answers HTTP/2 requests with 429 and its "unusual traffic" page, and HTTP/1.1
+     * requests normally; Node's undici (the desktop app) and the original Kotlin extension speak HTTP/1.1, OkHttp
+     * would negotiate HTTP/2.
+     */
+    private val http: OkHttpClient = http.newBuilder().protocols(listOf(Protocol.HTTP_1_1)).build()
     private val backoff = BlockBackoff(clock)
 
     /** True while Google's block pauses translation. */
