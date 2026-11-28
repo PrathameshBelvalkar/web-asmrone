@@ -9,8 +9,15 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.mediacodec.MediaCodecUtil
 import app.echo.core.SourceId
+import app.echo.core.http.EchoHttp
+import app.echo.core.http.ImageHeaders
 import app.echo.data.DataModule
 import app.echo.data.fake.FakeAsmrRepository
+import app.echo.data.model.CatalogMode
+import app.echo.data.remote.RemoteAsmrRepository
+import app.echo.data.remote.RemoteHentaiRepository
+import app.echo.data.remote.RemoteJavRepository
+import app.echo.data.remote.RemoteMangaRepository
 import app.echo.data.fake.FakeConfig
 import app.echo.data.fake.FakeHentaiRepository
 import app.echo.data.fake.FakeJavRepository
@@ -29,12 +36,18 @@ import app.echo.data.repository.SettingsRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import okhttp3.Cache
+import okhttp3.OkHttpClient
+import java.io.File
 
 /**
  * Hand-made DI (design.md §5.4): builds the long-lived objects once and hands them to ViewModels.
- * Device data (settings, profile, library, playlists) is real; the catalogue and the player are fakes until the
- * real services plug in behind the same interfaces.
+ * Device data (settings, profile, library, playlists) is real. The catalogue is FakeCatalog or the Kotlin scrapers,
+ * by [catalogMode]; the player is a fake until the Media3 service (docs/android/coding.md Phase 3).
  */
 class AppContainer(context: Context) {
     private val appContext = context.applicationContext
@@ -51,12 +64,54 @@ class AppContainer(context: Context) {
     val playlists: PlaylistRepository = data.playlists
     val readerPrefs: ReaderPrefsRepository = data.readerPrefs
 
+    // Network ----------------------------------------------------------------------------------------------------
+
+    /** OkHttp's disk cache for site answers (S.6 "Source caches" clears it). Images have Coil's own cache. */
+    val httpCache = Cache(File(appContext.cacheDir, HTTP_CACHE_DIR), HTTP_CACHE_BYTES)
+
+    /** The one client every source copies (one connection pool; honest User-Agent). */
+    val http: OkHttpClient = EchoHttp.shared(httpCache)
+
+    /** Headers some image hosts need; each source registers its hosts. */
+    val imageHeaders = ImageHeaders()
+
+    /** Coil's client: the shared pool, the image hosts' headers, and no OkHttp cache (Coil caches images itself). */
+    val imageHttp: OkHttpClient = http.newBuilder().cache(null).addInterceptor(imageHeaders.interceptor).build()
+
+    // Catalogue ----------------------------------------------------------------------------------------------------
+
+    /**
+     * FAKE or REAL, read once at start (a few ms from DataStore) so the first screen already uses the right one.
+     * Tests pin it with the `echo.catalog` system property. [setCatalogMode] switches it; screens built after that
+     * (the shell restarts) get the other repositories.
+     */
+    @Volatile
+    var catalogMode: CatalogMode = CatalogMode.forced() ?: runBlocking { settings.settings.first().catalogMode }
+        private set
+
     val fakeConfig = FakeConfig()
-    val asmr: AsmrRepository = FakeAsmrRepository(fakeConfig)
-    val manga: MangaRepository = FakeMangaRepository(fakeConfig)
-    val jav: JavRepository = FakeJavRepository(fakeConfig)
-    val hentai: HentaiRepository = FakeHentaiRepository(fakeConfig)
+    private val fake = Catalog(
+        FakeAsmrRepository(fakeConfig), FakeMangaRepository(fakeConfig), FakeJavRepository(fakeConfig), FakeHentaiRepository(fakeConfig),
+    )
+    private val real by lazy {
+        Catalog(RemoteAsmrRepository(settings), RemoteMangaRepository(), RemoteJavRepository(), RemoteHentaiRepository())
+    }
+    private val catalog: Catalog get() = if (catalogMode == CatalogMode.REAL) real else fake
+
+    val asmr: AsmrRepository get() = catalog.asmr
+    val manga: MangaRepository get() = catalog.manga
+    val jav: JavRepository get() = catalog.jav
+    val hentai: HentaiRepository get() = catalog.hentai
+
     val player: PlayerController = FakePlayerController(appScope)
+
+    /** S.11 debug: stores [mode] and uses it from now on. The caller restarts the shell so every screen reloads. */
+    suspend fun setCatalogMode(mode: CatalogMode) {
+        settings.setCatalogMode(mode)
+        if (CatalogMode.forced() == null) catalogMode = mode
+    }
+
+    private class Catalog(val asmr: AsmrRepository, val manga: MangaRepository, val jav: JavRepository, val hentai: HentaiRepository)
 
     /**
      * A video player for 3.7 / H.11 Theater. Its owner releases it. It takes audio focus as a movie (pausing other
@@ -81,11 +136,20 @@ class AppContainer(context: Context) {
         .setHandleAudioBecomingNoisy(true)
         .build()
 
-    /** S.7 Clear all data: Room, settings and profile. The caller restarts at O.1. */
-    suspend fun clearAllData() = data.clearAllData()
+    /** S.7 Clear all data: Room, settings, profile and the site cache. The caller restarts at O.1. */
+    suspend fun clearAllData() {
+        data.clearAllData()
+        withContext(Dispatchers.IO) { httpCache.evictAll() }
+        if (CatalogMode.forced() == null) catalogMode = CatalogMode.DEFAULT
+    }
 
     /** Debug builds: fill Room with the Figma rows on a fresh install. */
     fun seedFakeData() {
         appScope.launch { data.seedFakeData() }
+    }
+
+    private companion object {
+        const val HTTP_CACHE_DIR = "http"
+        const val HTTP_CACHE_BYTES = 50L * 1024 * 1024
     }
 }

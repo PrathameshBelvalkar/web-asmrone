@@ -26,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -33,11 +34,14 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import app.echo.android.BuildConfig
 import app.echo.android.R
+import app.echo.android.container
 import app.echo.android.navigation.Route
 import app.echo.android.navigation.ShellActions
 import app.echo.android.ui.echoViewModel
 import app.echo.data.fake.FakeUpdates
+import app.echo.data.model.CatalogMode
 import app.echo.designsystem.component.m3e.ButtonStyle
 import app.echo.designsystem.component.m3e.ComponentSize
 import app.echo.designsystem.component.m3e.EchoButton
@@ -51,6 +55,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import okhttp3.Cache
 import java.io.File
 
 // S.6 Storage + S.7 Clear all data -----------------------------------------------------------------------------------
@@ -60,9 +65,9 @@ data class CacheSizes(val images: Long = 0, val sources: Long = 0)
 
 /**
  * The caches on this device: Coil's image cache (covers and pages), and everything else in the app's cache folder
- * (feeds and search results). Sizes are measured on the IO dispatcher.
+ * (OkHttp's cache of site answers, feeds and search results). Sizes are measured on the IO dispatcher.
  */
-class StorageViewModel(context: Context) : ViewModel() {
+class StorageViewModel(context: Context, private val httpCache: Cache) : ViewModel() {
     private val app = context.applicationContext
     private val _sizes = MutableStateFlow(CacheSizes())
     val sizes: StateFlow<CacheSizes> = _sizes
@@ -88,18 +93,21 @@ class StorageViewModel(context: Context) : ViewModel() {
     }
 
     fun clearSources() = viewModelScope.launch {
-        withContext(Dispatchers.IO) {
-            val imageDir = imageDir()
-            app.cacheDir.listFiles().orEmpty().filter { it != imageDir }.forEach { it.deleteRecursively() }
-        }
+        withContext(Dispatchers.IO) { clearSiteCaches(except = imageDir()) }
         refresh()
     }
 
     /** S.7 also empties both caches. */
     fun clearCaches() = viewModelScope.launch {
         SingletonImageLoader.get(app).memoryCache?.clear()
-        withContext(Dispatchers.IO) { app.cacheDir.listFiles().orEmpty().forEach { it.deleteRecursively() } }
+        withContext(Dispatchers.IO) { clearSiteCaches(except = null) }
         refresh()
+    }
+
+    /** OkHttp's cache is emptied through OkHttp (it has the folder open); the rest of the cache folder is deleted. */
+    private fun clearSiteCaches(except: File?) {
+        httpCache.evictAll()
+        app.cacheDir.listFiles().orEmpty().filter { it != except && it != httpCache.directory }.forEach { it.deleteRecursively() }
     }
 
     private fun sizeOf(file: File): Long = file.walkBottomUp().filter { it.isFile }.sumOf { it.length() }
@@ -108,7 +116,7 @@ class StorageViewModel(context: Context) : ViewModel() {
 @Composable
 fun StorageRoute(shell: ShellActions, onClearAll: () -> Unit) {
     val context = LocalContext.current
-    val vm = echoViewModel { StorageViewModel(context) }
+    val vm = echoViewModel { StorageViewModel(context, it.httpCache) }
     val sizes by vm.sizes.collectAsStateWithLifecycle()
     StorageScreen(
         sizes = sizes,
@@ -194,11 +202,25 @@ private const val ECHO_REPO = "https://github.com/brahmkshatriya/echo"
 private const val MIHON_REPO = "https://github.com/mihonapp/mihon"
 
 @Composable
-fun AboutRoute(shell: ShellActions) = AboutScreen(onBack = shell::back, onOpen = shell::open)
+fun AboutRoute(shell: ShellActions) {
+    val container = LocalContext.current.container
+    AboutScreen(
+        onBack = shell::back,
+        onOpen = shell::open,
+        // Debug builds only: switch between FakeCatalog and the real sites.
+        catalogMode = if (BuildConfig.DEBUG) container.catalogMode else null,
+        onCatalogMode = shell::switchCatalog,
+    )
+}
 
 /** Figma S.11 About (29:29387). */
 @Composable
-fun AboutScreen(onBack: () -> Unit, onOpen: (Route) -> Unit) {
+fun AboutScreen(
+    onBack: () -> Unit,
+    onOpen: (Route) -> Unit,
+    catalogMode: CatalogMode? = null,
+    onCatalogMode: (CatalogMode) -> Unit = {},
+) {
     val uri = LocalUriHandler.current
     val update = FakeUpdates.available
     SettingsFrame("S.11", stringResource(R.string.settings_about), onBack, subtitle = stringResource(R.string.settings_about_subtitle)) {
@@ -274,5 +296,21 @@ fun AboutScreen(onBack: () -> Unit, onOpen: (Route) -> Unit) {
                 )
             }
         }
+        if (catalogMode != null) {
+            GroupLabel(stringResource(R.string.settings_group_debug))
+            val other = if (catalogMode == CatalogMode.FAKE) CatalogMode.REAL else CatalogMode.FAKE
+            SegmentedListItem(
+                headline = stringResource(R.string.settings_catalog),
+                supporting = stringResource(R.string.settings_catalog_summary),
+                onClick = { onCatalogMode(other) },
+                trailing = { ValueTrailing(stringResource(catalogMode.label())) },
+                modifier = Modifier.padding(horizontal = EchoSpacing.screenMargin).testTag("about:catalog"),
+            )
+        }
     }
+}
+
+private fun CatalogMode.label() = when (this) {
+    CatalogMode.FAKE -> R.string.settings_catalog_fake
+    CatalogMode.REAL -> R.string.settings_catalog_real
 }

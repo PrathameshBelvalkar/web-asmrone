@@ -59,6 +59,8 @@
     <string name="state_busy_body">Try again in a little while.</string>
     <string name="state_no_video_title">No video for this title</string>
     <string name="state_no_video_body">There’s nothing to play yet.</string>
+    <string name="state_unsupported_title">Not available here</string>
+    <string name="state_unsupported_body">This source doesn’t offer this.</string>
     <string name="theater_error_title">Can’t play this video</string>
     <string name="theater_error_body">The stream didn’t load. Check your connection and try again.</string>
     <string name="theater_portrait">Switch to portrait</string>
@@ -443,6 +445,12 @@
     <string name="settings_credit_mihon">Mihon (reader design)</string>
     <string name="settings_credit_mihon_summary">Apache-2.0</string>
     <string name="settings_oss_licences">Open-source licences</string>
+    <!-- S.11 debug builds only -->
+    <string name="settings_group_debug">Debug</string>
+    <string name="settings_catalog">Catalogue</string>
+    <string name="settings_catalog_fake">Fake</string>
+    <string name="settings_catalog_real">Real</string>
+    <string name="settings_catalog_summary">Fake: Figma placeholders, no network. Real: the sites. Switching reopens Home.</string>
 
     <string name="settings_profile_title">Profile</string>
     <string name="settings_profile_subtitle">Saved on this device · no account</string>

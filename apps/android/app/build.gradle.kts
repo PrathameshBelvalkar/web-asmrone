@@ -16,7 +16,8 @@ android {
         targetSdk = libs.versions.targetSdk.get().toInt()
         versionCode = 1
         versionName = "0.1.0"
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // Pins the fake catalogue for device tests (src/androidTest/.../EchoTestRunner.kt).
+        testInstrumentationRunner = "app.echo.android.EchoTestRunner"
     }
 
     buildTypes {
@@ -39,6 +40,8 @@ android {
 
     testOptions {
         unitTests.isIncludeAndroidResources = true
+        // Robolectric and screenshot tests never reach the network: the container serves FakeCatalog.
+        unitTests.all { it.systemProperty("echo.catalog", "fake") }
         // §12.3 device tests: no window animations, so waits are about the app, not the transitions.
         animationsDisabled = true
     }
@@ -65,6 +68,7 @@ kotlin {
 dependencies {
     implementation(project(":designsystem"))
     implementation(libs.coil.compose)
+    implementation(libs.coil.network.okhttp)
     // 3.7 / H.11 Theater: video playback (HLS and progressive) and its Compose surface.
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.exoplayer.hls)

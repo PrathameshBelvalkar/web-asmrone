@@ -69,9 +69,11 @@ fun ErrorState(kind: ErrorKind, onRetry: () -> Unit, modifier: Modifier = Modifi
         ErrorKind.BLOCKED -> Triple(EchoIcons.Lock, R.string.state_blocked_title, R.string.state_blocked_body)
         ErrorKind.BUSY -> Triple(EchoIcons.Timer, R.string.state_busy_title, R.string.state_busy_body)
         ErrorKind.NO_VIDEO -> Triple(EchoIcons.Movie, R.string.state_no_video_title, R.string.state_no_video_body)
+        ErrorKind.UNSUPPORTED -> Triple(EchoIcons.Info, R.string.state_unsupported_title, R.string.state_unsupported_body)
     }
     EmptyState(
         icon, stringResource(title), stringResource(body), modifier.testTag("state:error"),
-        action = if (kind == ErrorKind.NOT_FOUND) null else retry,
+        // Trying again can't bring back a missing page or a feature the source doesn't have.
+        action = if (kind == ErrorKind.NOT_FOUND || kind == ErrorKind.UNSUPPORTED) null else retry,
     )
 }

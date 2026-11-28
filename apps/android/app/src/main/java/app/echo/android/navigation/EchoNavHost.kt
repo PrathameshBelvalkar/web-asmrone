@@ -47,6 +47,8 @@ interface ShellActions {
     fun clearAllData() = Unit
     /** S.12 Reset profile: clear name, avatar and age, then run onboarding again. */
     fun resetProfile() = Unit
+    /** S.11 debug: read the fake or the real catalogue, then reopen the section's Home so every screen reloads. */
+    fun switchCatalog(mode: app.echo.data.model.CatalogMode) = Unit
     /** S.13 Update now: the S.15 download sheet. */
     fun startUpdate() = Unit
     /** S.13 "Check for updates automatically" turned on: check now, and offer S.14 if there's one. */
