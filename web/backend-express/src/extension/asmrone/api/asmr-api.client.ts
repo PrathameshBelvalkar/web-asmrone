@@ -9,7 +9,7 @@ import { encodeKeyword, sortByText } from '../util/text.js';
 import { languageForCode, type TranslationLanguage } from '../languages.js';
 import { applyTranslations, deepCopy, getAllTitles, type FolderNode } from '../media-tree/tree.js';
 import { translateList } from '../translation/translate-list.js';
-import { translateText } from '../translation/gtx-translator.js';
+import { TranslationPaused, translateText } from '../translation/gtx-translator.js';
 import { moveFirstGroupToEnd } from '../translation/title.js';
 import {
   asmrPlaylistSchema,
@@ -346,7 +346,7 @@ export async function translateWorkTitle(title: string, language: TranslationLan
   try {
     return moveFirstGroupToEnd(await translateText(title, language));
   } catch (err) {
-    appLogger().warn({ err }, 'title translation failed');
+    if (!(err instanceof TranslationPaused)) appLogger().warn({ err }, 'title translation failed');
     return title;
   }
 }

@@ -3,7 +3,7 @@ import { appLogger } from '../../../lib/app-logger.js';
 import { LruCache } from '../../../lib/lru-cache.js';
 import type { TranslationLanguage } from '../languages.js';
 import { splitIntoChunks } from './chunking.js';
-import { translateText } from './gtx-translator.js';
+import { TranslationPaused, translateText } from './gtx-translator.js';
 
 /** Translations keyed by (language, exact input list). Replaces Kotlin's hash-keyed cache. */
 const cache = new LruCache<string, ReadonlyMap<string, string>>(1000);
@@ -48,7 +48,8 @@ async function translateListUnsafe(
       try {
         return (await translateText(chunk.join('\n'), language)).split('\n');
       } catch (err) {
-        appLogger().warn({ err }, 'translation chunk failed');
+        // A pause was reported when it began; don't log it again for every chunk.
+        if (!(err instanceof TranslationPaused)) appLogger().warn({ err }, 'translation chunk failed');
         return null;
       }
     }),

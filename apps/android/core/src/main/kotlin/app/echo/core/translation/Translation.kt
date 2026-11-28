@@ -1,6 +1,8 @@
 package app.echo.core.translation
 
+import app.echo.core.Clock
 import app.echo.core.cache.LruCache
+import app.echo.core.http.BlockBackoff
 import app.echo.core.http.get
 import app.echo.core.model.music.SettingKeys
 import app.echo.core.model.music.SourceSettings
@@ -17,12 +19,26 @@ import okhttp3.OkHttpClient
 // Translation of titles and descriptions (`extension/asmrone/translation/*`, `extension/jasmr/translation.ts`):
 // Google's "gtx" endpoint, the same one the original Kotlin extension (translator-1.1.2) uses.
 
-public class TranslationError(message: String) : Exception(message)
+public open class TranslationError(message: String) : Exception(message)
 
-/** Translates one text block with the gtx endpoint. Throws on any failure. */
-public class GtxTranslator(private val http: OkHttpClient) {
+/** Google has limited this network (429 or its "unusual traffic" page): no request was made. */
+public class TranslationPaused(public val until: Long) : TranslationError("Translation is paused: Google is limiting requests from this network")
+
+/**
+ * Translates one text block with the gtx endpoint. Throws on any failure.
+ *
+ * Google answering 429 (or its "unusual traffic" page) is a block like any site's: translation pauses (15 min,
+ * doubling to 2 h, [BlockBackoff]) and nothing is sent until the pause ends. It never tries another endpoint.
+ */
+public class GtxTranslator(private val http: OkHttpClient, clock: Clock = Clock.System) {
+    private val backoff = BlockBackoff(clock)
+
+    /** True while Google's block pauses translation. */
+    public val isPaused: Boolean get() = backoff.isPaused
+
     public suspend fun translate(text: String, target: TranslationLanguage): String {
         require(target.code != "auto") { "The target language cannot be auto" }
+        if (backoff.isPaused) throw TranslationPaused(backoff.pausedUntil)
         val url = ENDPOINT.toHttpUrl().newBuilder()
             .addQueryParameter("client", "gtx")
             .addQueryParameter("sl", "auto")
@@ -38,7 +54,12 @@ public class GtxTranslator(private val http: OkHttpClient) {
             .addQueryParameter("q", text)
             .build()
         val res = http.get(url, mapOf("User-Agent" to USER_AGENT))
+        if (res.status == 429 || (res.status == 403 && UNUSUAL_TRAFFIC.containsMatchIn(res.body))) {
+            backoff.block()
+            throw TranslationError("Error caught from HTTP request: ${res.status} (translation paused)")
+        }
         if (res.status !in 200..299) throw TranslationError("Error caught from HTTP request: ${res.status}")
+        backoff.reset()
         return parseTranslation(res.body)
     }
 
@@ -48,6 +69,9 @@ public class GtxTranslator(private val http: OkHttpClient) {
         /** As in the Kotlin translator library and Node. */
         private const val USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"
         private val DT = listOf("at", "bd", "ex", "ld", "md", "qca", "rw", "rm", "ss", "t")
+
+        /** Google's bot-check page ("Sorry… unusual traffic from your computer network"). */
+        private val UNUSUAL_TRAFFIC = Regex("unusual traffic|<title>Sorry", RegexOption.IGNORE_CASE)
 
         /**
          * `[[[translatedSegment, originalSegment, …], …], …]`: the string segments joined. Segments without a string
@@ -123,6 +147,8 @@ public fun splitIntoChunks(list: List<String>): List<List<String>> {
 public class ListTranslator(
     private val translateText: suspend (String, TranslationLanguage) -> String,
     private val onFailure: (Throwable) -> Unit = {},
+    /** Translations kept across restarts (null: memory only). */
+    private val store: TranslationStore? = null,
 ) {
     private val cache = LruCache<Pair<String, List<String>>, Map<String, String>>(1000)
 
@@ -139,6 +165,7 @@ public class ListTranslator(
         if (list.isEmpty()) return emptyMap()
         val key = language.code to list
         cache[key]?.let { cached -> if (list.all { it in cached }) return cached }
+        store?.getAll(language.code, list)?.let { return it }
         val chunks = splitIntoChunks(list.map { it.replace("\n", " ") })
         if (chunks.sumOf { it.size } != list.size) return null
         val translated = coroutineScope {
@@ -148,6 +175,8 @@ public class ListTranslator(
                         translateText(chunk.joinToString("\n"), language).split("\n")
                     } catch (e: CancellationException) {
                         throw e
+                    } catch (e: TranslationPaused) {
+                        null // already reported when the pause started
                     } catch (e: Exception) {
                         onFailure(e)
                         null
@@ -160,6 +189,7 @@ public class ListTranslator(
         if (all.size != list.size) return null
         val result = list.mapIndexed { i, original -> original to all[i] }.toMap()
         cache[key] = result
+        store?.putAll(language.code, result)
         return result
     }
 }

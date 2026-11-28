@@ -185,6 +185,8 @@ public class AsmrApiClient(
         moveFirstGroupToEnd(t.text(title, language))
     } catch (e: CancellationException) {
         throw e
+    } catch (e: app.echo.core.translation.TranslationPaused) {
+        title // Google is limiting this network; reported once when the pause began
     } catch (e: Exception) {
         onWarning("title translation failed", e)
         title

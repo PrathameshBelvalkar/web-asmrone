@@ -15,6 +15,8 @@ import app.echo.core.model.music.Streamable
 import app.echo.core.model.music.Track
 import app.echo.core.translation.GtxTranslator
 import app.echo.core.translation.ListTranslator
+import app.echo.core.translation.TranslationLanguage
+import app.echo.core.translation.TranslationStore
 import app.echo.source.asmrone.AsmrOneSource
 import app.echo.source.asmrone.AsmrTranslation
 import app.echo.source.hasmr.HasmrSource
@@ -77,13 +79,21 @@ public class AsmrService(
 
         /**
          * The four real sources on the shared [http] client, with one shared translator (one cache for every
-         * source). [onWarning] receives the failures Node logs (a shelf skipped, a translation that failed).
+         * source; [store] keeps translations across restarts). [onWarning] receives the failures Node logs.
          */
-        public fun create(http: OkHttpClient, onWarning: (String, Throwable) -> Unit = { _, _ -> }): AsmrService {
+        public fun create(
+            http: OkHttpClient,
+            store: TranslationStore? = null,
+            onWarning: (String, Throwable) -> Unit = { _, _ -> },
+        ): AsmrService {
             val gtx = GtxTranslator(http)
-            val list = ListTranslator(gtx::translate) { onWarning("translation failed", it) }
+            val list = ListTranslator(gtx::translate, { onWarning("translation failed", it) }, store)
+            // One title at a time (asmr.one's work page): from the store when known, else Google, then stored.
+            val text: suspend (String, TranslationLanguage) -> String = { title, language ->
+                store?.get(language.code, title) ?: gtx.translate(title, language).also { store?.putAll(language.code, mapOf(title to it)) }
+            }
             return AsmrService(
-                asmr = AsmrOneSource(http, AsmrTranslation(gtx::translate, list::translate), onWarning = onWarning),
+                asmr = AsmrOneSource(http, AsmrTranslation(text, list::translate), onWarning = onWarning),
                 jasmr = JasmrSource(http, list::translate, onWarning = onWarning),
                 jnet = JnetSource(http, list::translate),
                 hasmr = HasmrSource(http, list::translate),

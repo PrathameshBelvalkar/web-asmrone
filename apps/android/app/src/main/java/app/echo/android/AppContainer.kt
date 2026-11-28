@@ -11,6 +11,7 @@ import androidx.media3.exoplayer.mediacodec.MediaCodecUtil
 import app.echo.core.SourceId
 import app.echo.core.http.EchoHttp
 import app.echo.core.http.ImageHeaders
+import app.echo.core.translation.FileTranslationStore
 import app.echo.services.AsmrService
 import timber.log.Timber
 import app.echo.data.DataModule
@@ -83,7 +84,11 @@ class AppContainer(context: Context) {
     // Catalogue ----------------------------------------------------------------------------------------------------
 
     /** The four ASMR sites (built on first use; FAKE mode never builds them). */
-    val asmrService: AsmrService by lazy { AsmrService.create(http) { message, e -> Timber.w(e, message) } }
+    val asmrService: AsmrService by lazy {
+        // Translations survive restarts (and Google's pauses); S.6 "Source caches" clears them with the rest.
+        val store = FileTranslationStore(File(appContext.cacheDir, "translations.json"))
+        AsmrService.create(http, store) { message, e -> Timber.w(e, message) }
+    }
 
     /**
      * FAKE or REAL, read once at start (a few ms from DataStore) so the first screen already uses the right one.
