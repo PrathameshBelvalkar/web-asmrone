@@ -17,6 +17,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:live": "LIVE=1 vitest run tests/live",
+    "dump-goldens": "tsx scripts/dump-goldens.ts",
     "setup:whisper": "bash scripts/setup-whisper.sh"
   },
   "dependencies": {

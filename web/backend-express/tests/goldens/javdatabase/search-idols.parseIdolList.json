@@ -1,0 +1,115 @@
+{
+  "items": [
+    {
+      "slug": "aoi-shiratani",
+      "name": "Aoi Shiratani",
+      "photo": "https://www.javdatabase.com/idolimages/thumb/aoi-shiratani.webp",
+      "age": 48
+    },
+    {
+      "slug": "nagisa-aoi",
+      "name": "Nagisa Aoi",
+      "photo": "https://www.javdatabase.com/idolimages/thumb/nagisa-aoi.webp",
+      "age": 23
+    },
+    {
+      "slug": "suzu-aoi",
+      "name": "Suzu Aoi",
+      "photo": "https://www.javdatabase.com/idolimages/thumb/suzu-aoi.webp",
+      "age": 20
+    },
+    {
+      "slug": "aoi-momoi",
+      "name": "Aoi Momoi",
+      "photo": "https://www.javdatabase.com/idolimages/thumb/aoi-momoi.webp",
+      "age": 47
+    },
+    {
+      "slug": "aoi-hibiki",
+      "name": "Aoi Hibiki",
+      "photo": "https://www.javdatabase.com/idolimages/thumb/aoi-hibiki.webp",
+      "age": null
+    },
+    {
+      "slug": "riko-aoi",
+      "name": "Riko Aoi",
+      "photo": "https://www.javdatabase.com/idolimages/thumb/riko-aoi.webp",
+      "age": null
+    },
+    {
+      "slug": "aoi-nagisa",
+      "name": "Aoi Nagisa",
+      "photo": "https://www.javdatabase.com/idolimages/thumb/aoi-nagisa.webp",
+      "age": 23
+    },
+    {
+      "slug": "aoi-aosaka",
+      "name": "Aoi Aosaka",
+      "photo": "https://www.javdatabase.com/idolimages/thumb/aoi-aosaka.webp",
+      "age": 21
+    },
+    {
+      "slug": "yuika-aoi",
+      "name": "Yuika Aoi",
+      "photo": "https://www.javdatabase.com/idolimages/thumb/yuika-aoi.webp",
+      "age": null
+    },
+    {
+      "slug": "aoi-okana",
+      "name": "Aoi Okana",
+      "photo": "https://www.javdatabase.com/idolimages/thumb/aoi-okana.webp",
+      "age": 42
+    },
+    {
+      "slug": "nanaha-kiyomiya",
+      "name": "Nanaha Kiyomiya",
+      "photo": "https://www.javdatabase.com/idolimages/thumb/nanaha-kiyomiya.webp",
+      "age": null
+    },
+    {
+      "slug": "aoi-kichise",
+      "name": "Aoi Kichise",
+      "photo": "https://www.javdatabase.com/idolimages/thumb/aoi-kichise.webp",
+      "age": 44
+    },
+    {
+      "slug": "aoi-kimishima",
+      "name": "Aoi Kimishima",
+      "photo": "https://www.javdatabase.com/idolimages/thumb/aoi-kimishima.webp",
+      "age": null
+    },
+    {
+      "slug": "mizuho-aoi",
+      "name": "Mizuho Aoi",
+      "photo": "https://www.javdatabase.com/idolimages/thumb/mizuho-aoi.webp",
+      "age": 20
+    },
+    {
+      "slug": "aoi-yamane",
+      "name": "Aoi Yamane",
+      "photo": "https://www.javdatabase.com/idolimages/thumb/aoi-yamane.webp",
+      "age": null
+    },
+    {
+      "slug": "aoi-ichinose",
+      "name": "Aoi Ichinose",
+      "photo": "https://www.javdatabase.com/idolimages/thumb/aoi-ichinose.webp",
+      "age": 23
+    },
+    {
+      "slug": "aoi-hashimoto",
+      "name": "Aoi Hashimoto",
+      "photo": "https://www.javdatabase.com/idolimages/thumb/aoi-hashimoto.webp",
+      "age": 28
+    },
+    {
+      "slug": "ran-aoi",
+      "name": "Ran Aoi",
+      "photo": "https://www.javdatabase.com/idolimages/thumb/ran-aoi.webp",
+      "age": null
+    }
+  ],
+  "page": 1,
+  "lastPage": 17,
+  "hasMore": true
+}

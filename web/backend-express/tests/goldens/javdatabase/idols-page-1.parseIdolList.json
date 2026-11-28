@@ -1,0 +1,115 @@
+{
+  "items": [
+    {
+      "slug": "nagi-takanashi",
+      "name": "Nagi Takanashi",
+      "photo": "https://www.javdatabase.com/idolimages/thumb/nagi-takanashi.webp",
+      "age": 21
+    },
+    {
+      "slug": "kiho-koda",
+      "name": "Kiho Koda",
+      "photo": "https://www.javdatabase.com/idolimages/thumb/kiho-koda.webp",
+      "age": 48
+    },
+    {
+      "slug": "mizuho-yoshino",
+      "name": "Mizuho Yoshino",
+      "photo": "https://www.javdatabase.com/idolimages/thumb/mizuho-yoshino.webp",
+      "age": 46
+    },
+    {
+      "slug": "hina-watarai",
+      "name": "Hina Watarai",
+      "photo": "https://www.javdatabase.com/idolimages/thumb/hina-watarai.webp",
+      "age": 29
+    },
+    {
+      "slug": "ayaha-moka",
+      "name": "Ayaha Moka",
+      "photo": "https://www.javdatabase.com/idolimages/thumb/ayaha-moka.webp",
+      "age": 19
+    },
+    {
+      "slug": "misato-oishi",
+      "name": "Misato Oishi",
+      "photo": "https://www.javdatabase.com/idolimages/thumb/misato-oishi.webp",
+      "age": null
+    },
+    {
+      "slug": "narimi-kamitaka",
+      "name": "Narimi Kamitaka",
+      "photo": "https://www.javdatabase.com/idolimages/thumb/narimi-kamitaka.webp",
+      "age": 40
+    },
+    {
+      "slug": "kaoru-ayano",
+      "name": "Kaoru Ayano",
+      "photo": "https://www.javdatabase.com/idolimages/thumb/kaoru-ayano.webp",
+      "age": 50
+    },
+    {
+      "slug": "mei-saito",
+      "name": "Mei Saito",
+      "photo": "https://www.javdatabase.com/idolimages/thumb/mei-saito.webp",
+      "age": 20
+    },
+    {
+      "slug": "miyuki-kitaoka",
+      "name": "Miyuki Kitaoka",
+      "photo": "https://www.javdatabase.com/idolimages/thumb/miyuki-kitaoka.webp",
+      "age": 40
+    },
+    {
+      "slug": "yuzuha-misaki",
+      "name": "Yuzuha Misaki",
+      "photo": "https://www.javdatabase.com/idolimages/thumb/yuzuha-misaki.webp",
+      "age": 30
+    },
+    {
+      "slug": "miyu-amamiya",
+      "name": "Miyu Amamiya",
+      "photo": "https://www.javdatabase.com/idolimages/thumb/miyu-amamiya.webp",
+      "age": 20
+    },
+    {
+      "slug": "hana-hina",
+      "name": "Hana Hina",
+      "photo": "https://www.javdatabase.com/idolimages/thumb/hana-hina.webp",
+      "age": 20
+    },
+    {
+      "slug": "nano-nanano",
+      "name": "Nano Nanano",
+      "photo": "https://www.javdatabase.com/idolimages/thumb/nano-nanano.webp",
+      "age": 20
+    },
+    {
+      "slug": "ena-minami",
+      "name": "Ena Minami",
+      "photo": "https://www.javdatabase.com/idolimages/thumb/ena-minami.webp",
+      "age": 22
+    },
+    {
+      "slug": "yurine-mashiro",
+      "name": "Yurine Mashiro",
+      "photo": "https://www.javdatabase.com/idolimages/thumb/yurine-mashiro.webp",
+      "age": 30
+    },
+    {
+      "slug": "amane-suzukaze",
+      "name": "Amane Suzukaze",
+      "photo": "https://www.javdatabase.com/idolimages/thumb/amane-suzukaze.webp",
+      "age": null
+    },
+    {
+      "slug": "hina-yukino",
+      "name": "Hina Yukino",
+      "photo": "https://www.javdatabase.com/idolimages/thumb/hina-yukino.webp",
+      "age": 26
+    }
+  ],
+  "page": 1,
+  "lastPage": 2253,
+  "hasMore": true
+}
