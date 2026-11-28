@@ -93,8 +93,8 @@ Starting the emulator without Android Studio:
 | Module | Folder | What |
 |---|---|---|
 | `:core` | `core/` | Models, HTTP lanes, cache, back-off, content rules. `testFixtures` has `Fixtures`, the test helper for the shared fixtures. |
-| `:source-<id>` | `sources/<id>/` | One per site: `asmrone`, `hasmr`, `jasmr`, `jnet`, `threehentai`, `javdatabase`, `javguru` |
-| `:services` | `services/` | `AsmrService`, `MangaService`, `JavService`, `JavStreamService`, `SourceRouter` |
+| `:source-<id>` | `sources/<id>/` | One per site: `asmrone`, `hasmr`, `jasmr`, `jnet`, `threehentai`, `javdatabase`, `javguru`, `hanime`, `hentaibros` |
+| `:services` | `services/` | `AsmrService`, `MangaService`, `JavService`, `JavStreamService`, `HanimeService`, `SourceRouter` |
 | `:app` | `app/` | The Android app (Compose, Material 3) |
 | | `build-logic/` | The `echo.jvm.library` Gradle plugin that every backend module applies |
 | | `gradle/libs.versions.toml` | Every library version |
@@ -111,7 +111,19 @@ reaches tests as the `echo.fixtures` system property:
 val html = Fixtures.read("javguru", "post-dldss-575.html")   // testImplementation(testFixtures(project(":core")))
 ```
 
-When a site changes, re-record the fixture once and fix both versions of the scraper.
+Each parser's TypeScript output for each fixture is saved as a **golden** in `web/backend-express/tests/goldens/`
+(`npm run dump-goldens`; `npm test` fails when one is stale). The Kotlin test parses the same fixture and checks it
+returns the same JSON (`echoGoldens` → `echo.goldens`):
+
+```kotlin
+Goldens.assertMatches("hasmr", "home.html", "parseListing", Json.encodeToJsonElement(listing))
+```
+
+asmr.one has no recorded pages; its tests build payloads with `AsmrFixtures` (the Kotlin copy of
+`tests/helpers/asmr-fixtures.ts`).
+
+When a site changes: re-record the fixture, run `npm run dump-goldens`, then fix both versions of the scraper until
+`npm test` and `./gradlew test` pass.
 
 ## NekoHub Web (the browser version)
 

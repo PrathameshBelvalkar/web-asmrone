@@ -64,4 +64,5 @@ jobs:
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
       # The runner image has the Android SDK; AGP installs the platform it needs.
+      # The Kotlin tests read web/backend-express/tests/{fixtures,goldens}; the server job checks the goldens are current.
       - run: ./gradlew lint test assembleDebug --console=plain

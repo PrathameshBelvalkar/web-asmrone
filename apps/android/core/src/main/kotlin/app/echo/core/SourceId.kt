@@ -1,7 +1,7 @@
 package app.echo.core
 
-/** The app's three sections. The source switcher groups sources by these. */
-public enum class Section { ASMR, MANGA, JAV }
+/** The app's four sections. The source switcher groups sources by these. */
+public enum class Section { ASMR, MANGA, JAV, HENTAI }
 
 /**
  * Every site Echo reads from. [id] is the same ID the TypeScript backend uses
@@ -18,6 +18,12 @@ public enum class SourceId(public val id: String, public val section: Section, p
 
     /** Streams only: reached through javdatabase's Watch button, never picked in the switcher. */
     JAVGURU("javguru", Section.JAV, hasFixtures = true),
+
+    /** The Hentai section's catalogue (titles, tags, storyboards). */
+    HANIME("hanime", Section.HENTAI, hasFixtures = true),
+
+    /** Videos only: hanime titles play from here, never picked in the switcher. */
+    HENTAIBROS("hentaibros", Section.HENTAI, hasFixtures = true),
     ;
 
     public companion object {

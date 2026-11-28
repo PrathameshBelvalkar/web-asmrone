@@ -1,4 +1,4 @@
-// :services. AsmrService, MangaService, JavService, JavStreamService and SourceRouter.
+// :services. AsmrService, MangaService, JavService, JavStreamService, HanimeService and SourceRouter.
 plugins {
     id("echo.jvm.library")
     alias(libs.plugins.kotlin.serialization)
@@ -6,7 +6,9 @@ plugins {
 
 dependencies {
     api(project(":core"))
-    listOf("asmrone", "hasmr", "jasmr", "jnet", "threehentai", "javdatabase", "javguru").forEach {
+    listOf(
+        "asmrone", "hasmr", "jasmr", "jnet", "threehentai", "javdatabase", "javguru", "hanime", "hentaibros",
+    ).forEach {
         api(project(":source-$it"))
     }
 

@@ -14,7 +14,8 @@ import org.jetbrains.kotlin.gradle.dsl.KotlinJvmProjectExtension
  * - JDK 17 toolchain, so the bytecode and the JDK API match what Android runs.
  * - JUnit 5 with coroutines-test.
  * - Tests get `echo.fixtures`: the absolute path of the fixtures shared with the TypeScript backend
- *   (`web/backend-express/tests/fixtures`), set once in gradle.properties as `echoFixtures`.
+ *   (`web/backend-express/tests/fixtures`), set once in gradle.properties as `echoFixtures`, and
+ *   `echo.goldens`: what the TypeScript parsers return for them (`echoGoldens`).
  */
 class EchoJvmLibraryPlugin : Plugin<Project> {
     override fun apply(target: Project) = with(target) {
@@ -40,6 +41,9 @@ class EchoJvmLibraryPlugin : Plugin<Project> {
         val fixtures = rootProject.layout.projectDirectory
             .dir(providers.gradleProperty("echoFixtures").get())
             .asFile
+        val goldens = rootProject.layout.projectDirectory
+            .dir(providers.gradleProperty("echoGoldens").get())
+            .asFile
 
         tasks.withType<Test>().configureEach {
             useJUnitPlatform {
@@ -48,6 +52,8 @@ class EchoJvmLibraryPlugin : Plugin<Project> {
             }
             systemProperty("echo.fixtures", fixtures.absolutePath)
             inputs.dir(fixtures).withPropertyName("echoFixtures").optional()
+            systemProperty("echo.goldens", goldens.absolutePath)
+            inputs.dir(goldens).withPropertyName("echoGoldens").optional()
         }
     }
 

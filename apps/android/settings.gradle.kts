@@ -37,7 +37,9 @@ include(":core")
 include(":services")
 
 // One module per site. Gradle path :source-<id>, folder sources/<id>.
-listOf("asmrone", "hasmr", "jasmr", "jnet", "threehentai", "javdatabase", "javguru").forEach { id ->
+listOf(
+    "asmrone", "hasmr", "jasmr", "jnet", "threehentai", "javdatabase", "javguru", "hanime", "hentaibros",
+).forEach { id ->
     include(":source-$id")
     project(":source-$id").projectDir = file("sources/$id")
 }
