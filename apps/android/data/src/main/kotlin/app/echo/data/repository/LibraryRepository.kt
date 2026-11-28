@@ -179,7 +179,7 @@ class RoomPlaylistRepository(private val db: EchoDatabase, private val now: () -
 private fun ListenHistoryEntity.toItem() = ContinueItem(
     section = Section.ASMR, id = workId, title = workTitle, subtitle = "$trackTitle · $artist", coverUrl = coverUrl,
     positionMs = positionMs, durationMs = durationMs, updatedAt = updatedAt, finished = finished,
-    track = Track(trackId, workId, sourceId, trackTitle, artist, coverUrl, durationMs),
+    track = Track(trackId, workId, sourceId, trackTitle, artist, coverUrl, durationMs, startMs, endMs),
 )
 
 private fun ReadHistoryEntity.toItem() = ContinueItem(
@@ -193,7 +193,7 @@ private fun WatchHistoryEntity.toItem() = ContinueItem(
     episode = episode,
 )
 
-internal fun TrackFields.toTrack() = Track(trackId, workId, sourceId, title, artist, coverUrl, durationMs)
-internal fun Track.toFields() = TrackFields(id, workId, sourceId, title, artist, coverUrl, durationMs)
+internal fun TrackFields.toTrack() = Track(trackId, workId, sourceId, title, artist, coverUrl, durationMs, startMs, endMs)
+internal fun Track.toFields() = TrackFields(id, workId, sourceId, title, artist, coverUrl, durationMs, startMs, endMs)
 private fun DbPrivacy.toModel() = if (this == DbPrivacy.PUBLIC) PlaylistPrivacy.PUBLIC else PlaylistPrivacy.PRIVATE
 private fun PlaylistPrivacy.toDb() = if (this == PlaylistPrivacy.PUBLIC) DbPrivacy.PUBLIC else DbPrivacy.PRIVATE

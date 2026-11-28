@@ -21,6 +21,9 @@ data class ListenHistoryEntity(
     val durationMs: Long,
     val updatedAt: Long,
     val finished: Boolean,
+    /** The track's chapter in one long file (jasmr, jnet), so Continue resumes in the right place. Since v2. */
+    val startMs: Long? = null,
+    val endMs: Long? = null,
 )
 
 /** A gallery read. */
@@ -74,6 +77,9 @@ data class TrackFields(
     val artist: String,
     val coverUrl: String?,
     val durationMs: Long,
+    /** A chapter inside one long file (jasmr, jnet): where it starts and ends in that file. Since v2. */
+    val startMs: Long? = null,
+    val endMs: Long? = null,
 )
 
 @Entity(

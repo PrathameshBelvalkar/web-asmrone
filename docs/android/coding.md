@@ -107,6 +107,18 @@ ordering, back-off doubling, Cloudflare detection, allow-list rejection without 
   `:designsystem` show `AsyncImage` when a URL is set, grey placeholder while loading / on error (unchanged look in fakes).
 - **Disk cache:** OkHttp `Cache` (50 MB) in `cacheDir`; S.6 Storage "Clear cache" clears it.
 
+## Phase 2.5 · Room v2: chapter offsets on saved tracks
+
+jasmr and jnet tracks are chapters of one long file (`Track.startMs/endMs`, Phase 2). Every table that saves a track
+keeps them, so a chapter saved to a playlist, liked, queued or resumed from Continue plays from the right place.
+
+- `TrackFields` (embedded in `playlist_track`, `queue_item`, `liked_track` as `t_…`) and `history_listen` gain nullable
+  `startMs`, `endMs`. `EchoDatabase` version 2, `MIGRATION_1_2` adds the eight columns; old rows read as whole files.
+- Schema exported to `data/schemas/…/2.json` (committed, as `1.json`).
+- `MigrationTest` (Robolectric): builds a real v1 database from `1.json`, fills every track table, opens it with the
+  current Room (which validates the migrated schema), checks the rows; and a chapter round-trips through playlists and
+  liked tracks. Every later schema change adds a migration and a case here.
+
 ## Phase 3 · ASMR (asmr.one, japaneseasmr.com, jasmr.net, hentaiasmr.moe) + real audio
 
 Order = easiest first.
@@ -217,7 +229,8 @@ Commands: `./gradlew :source-jnet:test` (one source), `./gradlew test` (all JVM 
 | 0 Sync + groundwork | — | small |
 | 1 `:core` | 0 | ~1.2k lines Kotlin |
 | 2 Wiring scaffold | 1 | medium (interfaces, Coil, switch) |
-| 3 ASMR + audio service | 2 | largest (~4k lines TS to port + Media3 service) |
+| 2.5 Room v2 (chapter offsets) | 2 | small (migration + test) |
+| 3 ASMR + audio service | 2.5 | largest (~4k lines TS to port + Media3 service) |
 | 4 Manga | 2 | ~600 lines TS |
 | 5 JAV + streams | 2 | ~1.4k lines TS |
 | 6 Hentai | 2 | ~2.5k lines TS (sync, index, match) |
