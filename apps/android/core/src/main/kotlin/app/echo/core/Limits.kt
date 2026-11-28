@@ -19,6 +19,9 @@ public object Limits {
     public const val JASMR_RESPONSE_TIMEOUT_MS: Long = 30 * SECOND
     public const val JASMR_CACHE_TTL_MS: Long = 30 * MINUTE
 
+    /** japaneseasmr.com's robots.txt `Crawl-delay` (Node: `JASMR_CRAWL_DELAY_MS`, default 10 s). */
+    public const val JASMR_CRAWL_DELAY_MS: Long = 10 * SECOND
+
     /** jasmr.net (JSON API): timeouts, the gap between requests, and how long responses are kept. */
     public const val JNET_CONNECT_TIMEOUT_MS: Long = 10 * SECOND
     public const val JNET_RESPONSE_TIMEOUT_MS: Long = 30 * SECOND
