@@ -21,6 +21,8 @@ coroutines = "1.11.0"
 serialization = "1.13.0"
 okhttp = "5.5.1"
 jsoup = "1.24.1"
+# Tests only: ICU collation, as Node's Intl and Android's android.icu use (core Collation).
+icu4j = "79.1"
 translator = "1.1.2"
 
 # AndroidX / UI
@@ -63,6 +65,7 @@ kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serializa
 okhttp = { module = "com.squareup.okhttp3:okhttp", version.ref = "okhttp" }
 okhttp-mockwebserver = { module = "com.squareup.okhttp3:mockwebserver3-junit5", version.ref = "okhttp" }
 jsoup = { module = "org.jsoup:jsoup", version.ref = "jsoup" }
+icu4j = { module = "com.ibm.icu:icu4j", version.ref = "icu4j" }
 translator = { module = "com.github.rebelonion:translator", version.ref = "translator" }
 
 # AndroidX

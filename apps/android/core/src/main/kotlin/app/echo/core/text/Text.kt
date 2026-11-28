@@ -1,8 +1,6 @@
 package app.echo.core.text
 
 import java.net.URLEncoder
-import java.text.Collator
-import java.util.Locale
 
 // Text helpers with Kotlin/Java semantics (`extension/asmrone/util/text.ts`, which copies them from the original
 // Kotlin extension).
@@ -12,12 +10,11 @@ public fun compareText(a: String, b: String): Int = a.compareTo(b).coerceIn(-1, 
 
 public fun <T> List<T>.sortedByText(key: (T) -> String): List<T> = sortedWith { x, y -> compareText(key(x), key(y)) }
 
-private val collator: Collator = Collator.getInstance(Locale.ENGLISH).apply { strength = Collator.TERTIARY }
 private val CHUNK = Regex("\\d+|\\D+")
 
 /**
  * Natural ordering for file titles: digit runs compare as numbers, so "#2" comes before "#10"; the text between
- * them compares as English collation (Node uses `Intl.Collator('en', { numeric: true })`). Ties fall back to
+ * them compares by [Collation] (Node uses `Intl.Collator('en', { numeric: true })`). Ties fall back to
  * code-unit order so the result is stable.
  */
 public fun compareNatural(a: String, b: String): Int {
@@ -30,7 +27,7 @@ public fun compareNatural(a: String, b: String): Int {
             p.trimStart('0').length.compareTo(q.trimStart('0').length).takeIf { it != 0 }
                 ?: p.trimStart('0').compareTo(q.trimStart('0'))
         } else {
-            collator.compare(p, q)
+            Collation.compare(p, q)
         }
         if (c != 0) return c.coerceIn(-1, 1)
     }

@@ -11,4 +11,5 @@ dependencies {
 
     testImplementation(libs.okhttp.mockwebserver)
     testFixturesApi(libs.okhttp.mockwebserver)
+    testFixturesApi(libs.icu4j)
 }
