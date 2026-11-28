@@ -10,4 +10,5 @@ dependencies {
     api(libs.kotlinx.serialization.json)
 
     testImplementation(libs.okhttp.mockwebserver)
+    testFixturesApi(libs.okhttp.mockwebserver)
 }

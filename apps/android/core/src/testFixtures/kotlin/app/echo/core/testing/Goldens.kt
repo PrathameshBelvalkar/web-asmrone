@@ -37,22 +37,38 @@ public object Goldens {
     public fun read(source: String, fixture: String, parser: String): JsonElement =
         Json.parseToJsonElement(file(source, fixture, parser).readText())
 
-    /** Throws an [AssertionError] naming the first differing path, e.g. `$.items[3].title`. */
-    public fun assertMatches(source: String, fixture: String, parser: String, actual: JsonElement) {
-        val difference = firstDifference(read(source, fixture, parser), actual)
+    /**
+     * Throws an [AssertionError] naming the first differing path, e.g. `$.items[3].title`. With [onlyActualFields],
+     * golden fields the Kotlin model doesn't have are ignored (zod `looseObject` passes unknown fields through, the
+     * Kotlin classes keep only what the app reads); every field the Kotlin model has must still match.
+     */
+    public fun assertMatches(
+        source: String,
+        fixture: String,
+        parser: String,
+        actual: JsonElement,
+        onlyActualFields: Boolean = false,
+    ) {
+        val difference = firstDifference(read(source, fixture, parser), actual, onlyActualFields = onlyActualFields)
         if (difference != null) throw AssertionError("$source/$fixture → $parser differs from the golden: $difference")
     }
 
     /** The first place [expected] and [actual] differ, or null when they match. */
-    public fun firstDifference(expected: JsonElement, actual: JsonElement, path: String = "$"): String? = when {
-        expected is JsonObject && actual is JsonObject -> (expected.keys + actual.keys).sorted().firstNotNullOfOrNull {
-            firstDifference(expected[it] ?: JsonNull, actual[it] ?: JsonNull, "$path.$it")
-        }
+    public fun firstDifference(
+        expected: JsonElement,
+        actual: JsonElement,
+        path: String = "$",
+        onlyActualFields: Boolean = false,
+    ): String? = when {
+        expected is JsonObject && actual is JsonObject ->
+            (if (onlyActualFields) actual.keys.toSortedSet() else (expected.keys + actual.keys).sorted()).firstNotNullOfOrNull {
+                firstDifference(expected[it] ?: JsonNull, actual[it] ?: JsonNull, "$path.$it", onlyActualFields)
+            }
         expected is JsonArray && actual is JsonArray ->
             if (expected.size != actual.size) {
                 "$path: expected ${expected.size} items, got ${actual.size}"
             } else {
-                expected.indices.firstNotNullOfOrNull { firstDifference(expected[it], actual[it], "$path[$it]") }
+                expected.indices.firstNotNullOfOrNull { firstDifference(expected[it], actual[it], "$path[$it]", onlyActualFields) }
             }
         expected is JsonPrimitive && actual is JsonPrimitive && samePrimitive(expected, actual) -> null
         else -> "$path: expected ${short(expected)}, got ${short(actual)}"
