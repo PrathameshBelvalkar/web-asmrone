@@ -37,7 +37,7 @@ public fun compareNatural(a: String, b: String): Int {
 public fun <T> List<T>.sortedByNatural(key: (T) -> String): List<T> = sortedWith { x, y -> compareNatural(key(x), key(y)) }
 
 /** Java `URLEncoder` for keywords in a URL path, with space as `%20` (as the Kotlin extension does). */
-public fun encodeKeyword(value: String): String = URLEncoder.encode(value, Charsets.UTF_8).replace("+", "%20")
+public fun encodeKeyword(value: String): String = URLEncoder.encode(value, "UTF-8").replace("+", "%20")
 
 /** Kotlin `Double.toString`: whole numbers keep one decimal place ("4.0"). */
 public fun kotlinDoubleToString(value: Double): String = value.toString()
@@ -50,8 +50,8 @@ public fun replaceAllLiteralIgnoreCase(text: String, needle: String, replacement
 public fun parseKotlinBoolean(value: String): Boolean = value.equals("true", ignoreCase = true)
 
 /** JavaScript `encodeURIComponent`: what Node puts in ids and query strings. */
-public fun encodeURIComponent(value: String): String = URLEncoder.encode(value, Charsets.UTF_8)
+public fun encodeURIComponent(value: String): String = URLEncoder.encode(value, "UTF-8")
     .replace("+", "%20").replace("%21", "!").replace("%27", "'").replace("%28", "(").replace("%29", ")").replace("%7E", "~")
 
 /** JavaScript `decodeURIComponent` (a `+` stays a `+`). */
-public fun decodeURIComponent(value: String): String = java.net.URLDecoder.decode(value.replace("+", "%2B"), Charsets.UTF_8)
+public fun decodeURIComponent(value: String): String = java.net.URLDecoder.decode(value.replace("+", "%2B"), "UTF-8")

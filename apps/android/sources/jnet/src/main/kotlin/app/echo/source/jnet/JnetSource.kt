@@ -266,6 +266,6 @@ public class JnetSource(
         public const val QUICK_SEARCH_LIMIT: Int = 8
 
         /** `URLSearchParams` encoding: space as `+`, everything but `*-._` and alphanumerics escaped. */
-        internal fun formEncode(value: String): String = java.net.URLEncoder.encode(value, Charsets.UTF_8)
+        internal fun formEncode(value: String): String = java.net.URLEncoder.encode(value, "UTF-8")
     }
 }
