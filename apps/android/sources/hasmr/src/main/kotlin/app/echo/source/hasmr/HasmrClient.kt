@@ -57,7 +57,7 @@ public class HasmrClient(
             RegexOption.IGNORE_CASE,
         )
         private val HONEYPOT = Regex("honeypot", RegexOption.IGNORE_CASE)
-        private val FILTERS = setOf("latest", "popular", "most-viewed")
+        private val FILTERS = setOf("latest", "popular", "most-viewed", "random")
 
         /**
          * Only these addresses are ever requested: listings, work pages, tags, actors and search. Anything else

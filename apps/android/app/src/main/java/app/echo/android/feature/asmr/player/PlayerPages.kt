@@ -8,6 +8,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.LocalContext
 import android.content.Intent
 import app.echo.designsystem.component.m3e.InfoChips
+import app.echo.android.feature.shared.AddToPlaylistSheet
 import app.echo.android.feature.shared.TrackExtra
 import app.echo.android.feature.shared.LocalTrackActions
 import androidx.compose.foundation.background
@@ -43,14 +44,21 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import android.os.Build
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.compositeOver
+import app.echo.designsystem.theme.LocalEchoTheme
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import app.echo.android.R
 import app.echo.android.ui.formatDuration
 import app.echo.data.repository.PlaySource
 import app.echo.data.repository.PlayerState
+import app.echo.android.ui.LoadingState
+import app.echo.designsystem.component.echo.EmptyState
 import app.echo.designsystem.component.echo.CoverImage
 import app.echo.designsystem.component.echo.FullPlayer
 import app.echo.designsystem.component.echo.FullPlayerLabels
@@ -90,8 +98,9 @@ class PlayerNav(
     val collapse: () -> Unit,
     val openPage: (PlayerPage) -> Unit,
     val openMore: () -> Unit,
+    val openSleep: () -> Unit,
     val goToWork: (String) -> Unit,
-    val goToArtist: (String) -> Unit,
+    val goToArtist: (app.echo.data.model.Track) -> Unit,
 )
 
 /**
@@ -102,11 +111,22 @@ class PlayerNav(
 fun PlayerPages(state: PlayerUiState, page: PlayerPage, vm: PlayerViewModel, nav: PlayerNav) {
     // Colours from the current cover; no cover (or still loading) keeps the app colours.
     PlayerTheme(seed = rememberCoverSeed(state.player.current?.coverUrl)) {
-        Box(
-            Modifier.fillMaxSize().background(
-                Brush.verticalGradient(listOf(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f), MaterialTheme.colorScheme.surface)),
-            ),
-        ) {
+        Box(Modifier.fillMaxSize()) {
+            val cover = state.player.current?.coverUrl
+            // S.8 Blurred cover background; blur needs Android 12.
+            val blurred = cover != null && LocalEchoTheme.current.config.blurredPlayerBackground && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+            if (blurred) CoverImage(cover, null, Modifier.fillMaxSize().blur(BackgroundBlur), shape = null)
+            val surface = MaterialTheme.colorScheme.surface
+            val tint = MaterialTheme.colorScheme.primaryContainer
+            Box(
+                Modifier.fillMaxSize().background(
+                    Brush.verticalGradient(
+                        // Enough of the surface over the cover for text to read on any image.
+                        if (blurred) listOf(tint.copy(alpha = 0.72f).compositeOver(surface.copy(alpha = 0.8f)), surface.copy(alpha = 0.94f))
+                        else listOf(tint.copy(alpha = 0.55f), surface),
+                    ),
+                ),
+            )
             when (page) {
                 PlayerPage.NowPlaying -> NowPlaying(state, vm, nav)
                 PlayerPage.UpNext -> UpNext(state, vm, nav)
@@ -123,7 +143,7 @@ internal fun PlayerState.actions(c: app.echo.data.repository.PlayerController) =
 
 internal fun PlayerState.playback() = PlaybackUi(
     isPlaying = isPlaying, progress = progress, elapsed = formatDuration(positionMs),
-    remaining = "−" + formatDuration((durationMs - positionMs).coerceAtLeast(0)), shuffle = shuffle, repeat = repeat,
+    remaining = if (durationMs > 0) "−" + formatDuration((durationMs - positionMs).coerceAtLeast(0)) else "", shuffle = shuffle, repeat = repeat, loading = isLoading,
 )
 
 @Composable
@@ -150,10 +170,13 @@ private fun NowPlaying(state: PlayerUiState, vm: PlayerViewModel, nav: PlayerNav
             meta = stringResource(R.string.player_track_of, p.index + 1, p.queue.size),
             playingFrom = p.playSource.label(),
             source = p.playingFrom,
-            covers = p.queue.map { it.coverUrl },
-            coverIndex = p.index.coerceAtLeast(0),
+            cover = current?.coverUrl,
             liked = state.liked,
-            nextTitle = p.queue.getOrNull(p.index + 1)?.title,
+            nextTitle = p.next?.title,
+            nextCover = p.next?.coverUrl,
+            sleeping = p.sleepAt != null || p.sleepAtEndOfTrack,
+            speedChanged = p.speed != 1f,
+            error = stringResource(R.string.player_failed).takeIf { p.failed },
             speed = formatSpeed(p.speed),
             playback = p.playback(),
         ),
@@ -162,7 +185,7 @@ private fun NowPlaying(state: PlayerUiState, vm: PlayerViewModel, nav: PlayerNav
         onMore = nav.openMore,
         onLike = { vm.toggleLike() },
         onPage = nav.openPage,
-        onSleep = nav.openMore,
+        onSleep = nav.openSleep,
         onSpeed = { vm.controller.setSpeed(PlaybackSpeeds[(PlaybackSpeeds.indexOf(p.speed) + 1) % PlaybackSpeeds.size]) },
         labels = FullPlayerLabels(
             next = stringResource(R.string.player_next), upNext = stringResource(R.string.player_up_next),
@@ -203,12 +226,19 @@ private fun UpNext(state: PlayerUiState, vm: PlayerViewModel, nav: PlayerNav) {
             c.move(from.index, to.index)
         }
     }
+    // A row keeps its key while it is dragged; a track can be in the queue twice.
+    val keys = remember(queue) {
+        val seen = mutableMapOf<String, Int>()
+        queue.map { t -> "${t.id}-${seen.merge(t.id, 1, Int::plus)}" }
+    }
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars).testTag("screen:1.9")) {
         MiniPlayer(
             title = p.current?.title.orEmpty(), artist = p.current?.artist.orEmpty(), cover = p.current?.coverUrl,
             isPlaying = p.isPlaying, progress = { vm.state.value.player.progress },
             onPlayPause = c::playPause, onNext = c::next, onClick = { nav.openPage(PlayerPage.NowPlaying) },
             modifier = Modifier.padding(top = EchoSpacing.xs),
+            loading = p.isLoading,
+            error = stringResource(R.string.player_failed).takeIf { p.failed },
         )
         PageSwitch(PlayerPage.UpNext, nav.openPage)
         Text(
@@ -225,8 +255,8 @@ private fun UpNext(state: PlayerUiState, vm: PlayerViewModel, nav: PlayerNav) {
                 contentPadding = PaddingValues(bottom = ToolbarSpace),
                 verticalArrangement = Arrangement.spacedBy(EchoSpacing.segmentedGap),
             ) {
-                itemsIndexed(queue, key = { i, t -> "${t.id}-$i" }) { i, t ->
-                    ReorderableItem(reorder, key = "${t.id}-$i") { _ ->
+                itemsIndexed(queue, key = { i, _ -> keys[i] }) { i, t ->
+                    ReorderableItem(reorder, key = keys[i]) { _ ->
                         val dismiss = rememberSwipeToDismissBoxState()
                         SwipeToDismissBox(
                             state = dismiss,
@@ -265,6 +295,8 @@ private fun UpNext(state: PlayerUiState, vm: PlayerViewModel, nav: PlayerNav) {
 
 private val ToolbarSpace = androidx.compose.ui.unit.Dp(112f)
 
+private val BackgroundBlur = androidx.compose.ui.unit.Dp(64f)
+
 /** 1.10 Text size steps through these. */
 private val LyricScales = listOf(1f, 1.2f, 1.4f)
 
@@ -278,34 +310,43 @@ private fun Lyrics(state: PlayerUiState, vm: PlayerViewModel, nav: PlayerNav) {
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).testTag("screen:1.10")) {
         EchoSmallAppBar(
             title = p.current?.title.orEmpty(),
-            subtitle = stringResource(R.string.player_artist_track_of, p.current?.artist.orEmpty(), p.index + 1, p.queue.size),
+            subtitle = listOf(p.current?.artist.orEmpty(), stringResource(R.string.player_track_of, p.index + 1, p.queue.size)).filter { it.isNotEmpty() }.joinToString(" · "),
             onBack = { nav.openPage(PlayerPage.NowPlaying) },
             navigationIcon = EchoIcons.ExpandMore,
             style = app.echo.designsystem.component.m3e.SmallAppBarStyle.Transparent,
         )
         PageSwitch(PlayerPage.Lyrics, nav.openPage)
-        // What these lyrics are: facts, not actions.
-        InfoChips(listOf(R.string.lyrics_synced, R.string.lyrics_translated, R.string.lyrics_english).map { ChipSpec(stringResource(it)) })
+        // What these lyrics are: facts, not actions. The sites' own subtitles come in one language.
+        val bilingual = state.lyrics.any { it.original != null }
+        if (state.lyrics.isNotEmpty()) {
+            val facts = if (bilingual) listOf(R.string.lyrics_synced, R.string.lyrics_translated, R.string.lyrics_english) else listOf(R.string.lyrics_synced)
+            InfoChips(facts.map { ChipSpec(stringResource(it)) })
+        }
         Box(Modifier.weight(1f)) {
-            if (state.lyrics.isEmpty()) {
-                Text(
-                    stringResource(R.string.lyrics_none), style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.Center),
+            if (state.lyricsLoading) {
+                LoadingState()
+            } else if (state.lyrics.isEmpty()) {
+                EmptyState(
+                    EchoIcons.Chat, stringResource(R.string.lyrics_none), stringResource(R.string.lyrics_none_body),
+                    Modifier.align(Alignment.Center),
                 )
             } else {
                 SyncedLyrics(
                     lines = state.lyrics.map { LyricLine(formatDuration(it.timeMs), it.text, it.original) },
                     current = state.lyricIndex,
                     onLineClick = { i -> vm.controller.seekTo(state.lyrics[i].timeMs) },
-                    showTranslation = languages != 2,
-                    showOriginal = languages != 1,
+                    showTranslation = !bilingual || languages != 2,
+                    showOriginal = bilingual && languages != 1,
+                    contentPadding = PaddingValues(
+                        start = EchoSpacing.sectionPadding, end = EchoSpacing.sectionPadding, top = EchoSpacing.xl, bottom = ToolbarSpace,
+                    ),
                     textScale = LyricScales[textSize],
                     modifier = Modifier.fillMaxSize(),
                 )
             }
-            Box(Modifier.align(Alignment.BottomCenter).padding(bottom = EchoSpacing.l)) {
+            if (state.lyrics.isNotEmpty()) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = EchoSpacing.l)) {
                 EchoFloatingToolbar(style = ToolbarStyle.Vibrant) {
-                    ConnectedButtonGroup(
+                    if (bilingual) ConnectedButtonGroup(
                         options = listOf(R.string.lyrics_both, R.string.lyrics_en, R.string.lyrics_jp).map { ConnectedOption(stringResource(it)) },
                         selected = languages, onSelect = { languages = it }, equalWidth = false,
                     )
@@ -313,7 +354,7 @@ private fun Lyrics(state: PlayerUiState, vm: PlayerViewModel, nav: PlayerNav) {
                     EchoIconButton(EchoIcons.Share, stringResource(R.string.lyrics_share), {
                         // The line being sung, with the track.
                         val line = state.lyrics.getOrNull(state.lyricIndex)?.text
-                        val text = listOfNotNull(line?.let { "“$it”" }, "${p.current?.title.orEmpty()} · ${p.current?.artist.orEmpty()}").joinToString("\n")
+                        val text = listOfNotNull(line?.let { "“$it”" }, listOfNotNull(p.current?.title, p.current?.artist?.ifEmpty { null }).joinToString(" · ")).joinToString("\n")
                         context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null))
                     })
                 }
@@ -336,21 +377,9 @@ fun PlayerMoreSheet(state: PlayerUiState, vm: PlayerViewModel, nav: PlayerNav, o
     val track = p.current ?: return onDismiss()
     var pickPlaylist by remember { mutableStateOf(false) }
     val seed = rememberCoverSeed(track.coverUrl)
-    PlayerTheme(seed = seed) { MoreSheetContent(state, vm, nav, onDismiss, track) { pickPlaylist = true } }
-    if (pickPlaylist) {
-        PlayerTheme(seed = seed) {
-            EchoSheet(onDismiss = { pickPlaylist = false }, title = stringResource(R.string.work_add_to_playlist)) {
-                SegmentedList(Modifier.padding(bottom = EchoSpacing.xxl)) {
-                    state.playlists.forEach { pl ->
-                        item {
-                            SegmentedListItem(pl.name, onClick = { vm.addCurrentTo(pl.id); pickPlaylist = false },
-                                supporting = pluralStringResource(R.plurals.results_tracks_count, pl.trackCount, pl.trackCount),
-                                leading = { Icon(painterResource(EchoIcons.QueueMusic), null) })
-                        }
-                    }
-                }
-            }
-        }
+    PlayerTheme(seed = seed) {
+        // One sheet at a time.
+        if (pickPlaylist) AddToPlaylistSheet(listOf(track), onDismiss) else MoreSheetContent(state, vm, nav, onDismiss, track) { pickPlaylist = true }
     }
 }
 
@@ -387,8 +416,8 @@ private fun MoreSheetContent(
         ) {
             CoverImage(track.coverUrl, null, Modifier.size(androidx.compose.ui.unit.Dp(48f)), shape = MaterialTheme.shapes.medium)
             Column {
-                Text(track.title, style = MaterialTheme.typography.titleMedium, maxLines = 1)
-                Text(track.artist, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(track.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(track.artist, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
         SheetLabel(stringResource(R.string.player_speed))
@@ -399,13 +428,9 @@ private fun MoreSheetContent(
             modifier = Modifier.fillMaxWidth().padding(horizontal = EchoSpacing.xl, vertical = EchoSpacing.s),
         )
         SheetLabel(stringResource(R.string.player_sleep_timer))
-        val sleep = when {
-            p.sleepAtEndOfTrack -> SleepChoice.END_OF_TRACK
-            p.sleepAt == null -> SleepChoice.OFF
-            else -> SleepChoice.MIN_30
-        }
+        val sleep = p.sleepChoice()
         ChipRow(
-            chips = listOf(R.string.sleep_off, R.string.sleep_15, R.string.sleep_30, R.string.sleep_60, R.string.sleep_end).map { ChipSpec(stringResource(it)) },
+            chips = SleepLabels.map { ChipSpec(stringResource(it)) },
             onClick = { vm.setSleep(SleepChoice.entries[it]) },
             selected = setOf(sleep.ordinal),
             modifier = Modifier.padding(vertical = EchoSpacing.xs),
@@ -416,8 +441,8 @@ private fun MoreSheetContent(
                 SegmentedListItem(stringResource(R.string.player_go_to_work), onClick = { onDismiss(); nav.goToWork(track.workId) },
                     leading = { Icon(painterResource(EchoIcons.LibraryMusic), null) })
             }
-            item {
-                SegmentedListItem(stringResource(R.string.player_go_to_artist), onClick = { onDismiss(); nav.goToArtist(track.artist) },
+            if (track.artist.isNotEmpty()) item {
+                SegmentedListItem(stringResource(R.string.player_go_to_artist), onClick = { onDismiss(); nav.goToArtist(track) },
                     leading = { Icon(painterResource(EchoIcons.Person), null) })
             }
             item {
@@ -427,6 +452,48 @@ private fun MoreSheetContent(
         }
     }
 }
+
+/** The sleep timer running now. */
+private fun PlayerState.sleepChoice(): SleepChoice = when {
+    sleepAtEndOfTrack -> SleepChoice.END_OF_TRACK
+    sleepAt == null -> SleepChoice.OFF
+    else -> SleepChoice.entries.firstOrNull { it.minutes == sleepMinutes } ?: SleepChoice.MIN_30
+}
+
+private val SleepLabels = listOf(R.string.sleep_off, R.string.sleep_15, R.string.sleep_30, R.string.sleep_60, R.string.sleep_end)
+
+/** Sleep on the player's toolbar: what it does, and the choices (also in 1.11 More). */
+@Composable
+fun PlayerSleepSheet(state: PlayerUiState, vm: PlayerViewModel, onDismiss: () -> Unit) {
+    val p = state.player
+    val track = p.current ?: return onDismiss()
+    val chosen = p.sleepChoice()
+    PlayerTheme(seed = rememberCoverSeed(track.coverUrl)) {
+        EchoSheet(onDismiss = onDismiss, title = stringResource(R.string.player_sleep_timer), modifier = Modifier.testTag("overlay:sleep")) {
+            val left = p.sleepAt?.let { ((it - System.currentTimeMillis()).coerceAtLeast(0) + MINUTE_MS - 1) / MINUTE_MS }
+            Text(
+                if (left != null) stringResource(R.string.sleep_left, left.toInt()) else stringResource(R.string.sleep_body),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = EchoSpacing.xl, end = EchoSpacing.xl, bottom = EchoSpacing.m),
+            )
+            SegmentedList(Modifier.padding(bottom = EchoSpacing.xxl)) {
+                SleepChoice.entries.forEach { choice ->
+                    item {
+                        SegmentedListItem(
+                            stringResource(SleepLabels[choice.ordinal]),
+                            onClick = { vm.setSleep(choice); onDismiss() },
+                            selected = choice == chosen,
+                            leading = { Icon(painterResource(if (choice == chosen) EchoIcons.Check else EchoIcons.Timer), null) },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+private const val MINUTE_MS = 60_000L
 
 @Composable
 private fun SheetLabel(text: String) = Text(

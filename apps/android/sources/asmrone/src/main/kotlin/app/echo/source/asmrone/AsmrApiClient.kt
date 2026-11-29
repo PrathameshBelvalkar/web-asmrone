@@ -80,8 +80,12 @@ public class AsmrApiClient(
         mapOf("keyword" to keyword, "recommenderUuid" to uuid, "page" to page, "subtitle" to 0),
     )
 
-    public suspend fun getWorks(page: Int = 1, order: String = "release", sort: String = "desc"): WorksResponse =
-        getFilteredWorks("${baseUrl()}/works", mapOf("order" to order, "sort" to sort, "page" to "$page", "subtitle" to "0"))
+    /** [seed]: the shuffle of `order = "random"`, the same on every page. */
+    public suspend fun getWorks(page: Int = 1, order: String = "release", sort: String = "desc", seed: Int? = null): WorksResponse =
+        getFilteredWorks(
+            "${baseUrl()}/works",
+            mapOf("order" to order, "sort" to sort, "page" to "$page", "subtitle" to "0") + listOfNotNull(seed?.let { "seed" to "$it" }),
+        )
 
     public suspend fun searchWorks(
         page: Int = 1,

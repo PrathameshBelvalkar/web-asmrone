@@ -43,6 +43,10 @@ fun MiniPlayer(
     onNext: () -> Unit,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    /** The track is opening or buffering. */
+    loading: Boolean = false,
+    /** Shown instead of [artist] when the track can't be played. */
+    error: String? = null,
 ) {
     Surface(
         onClick = onClick,
@@ -61,9 +65,9 @@ fun MiniPlayer(
                 Column(Modifier.weight(1f)) {
                     Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
-                        artist,
+                        error ?: artist,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = if (error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -74,6 +78,7 @@ fun MiniPlayer(
                     onClick = onPlayPause,
                     style = IconButtonStyle.Filled,
                     shape = IconButtonShape.Square,
+                    loading = loading,
                 )
                 EchoIconButton(EchoIcons.SkipNextFilled, stringResource(R.string.echo_cd_next), onNext)
             }

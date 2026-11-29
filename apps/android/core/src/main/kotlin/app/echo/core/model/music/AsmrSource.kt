@@ -14,6 +14,9 @@ public interface AsmrSource {
     // feeds
     public suspend fun loadHomeFeed(): Feed<Shelf>
     public suspend fun loadSearchFeed(query: String): Feed<Shelf>
+
+    /** One of the site's lists, one item per work, page by page. Null when the site has no such list. */
+    public suspend fun loadList(list: WorkList): Feed<Shelf>? = null
     public suspend fun quickSearch(query: String): List<QuickSearchItem>
 
     // albums (works) and artists (circles, voice actors)
@@ -34,6 +37,9 @@ public interface AsmrSource {
     /** The item's page on the site, for Share. */
     public fun shareUrl(item: EchoMediaItem): String
 }
+
+/** A site's ways of listing its works (the phone's own addition: Node only has each source's home feed). */
+public enum class WorkList { TRENDING, POPULAR, NEW, RECOMMENDED, RANDOM }
 
 // Shelf builders shared by the sources that list works (`extension/common/shelves.ts`).
 

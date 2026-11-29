@@ -9,7 +9,9 @@ import app.echo.android.testing.MainDispatcherRule
 import app.echo.data.fake.FakeAsmrRepository
 import app.echo.data.fake.FakeConfig
 import app.echo.data.fake.FakePlayerController
+import app.echo.data.model.AsmrFeedKind
 import app.echo.data.model.FeedPeriod
+import app.echo.android.feature.shared.AddToPlaylistViewModel
 import app.echo.data.model.PlaylistPrivacy
 import app.echo.data.repository.ErrorKind
 import app.echo.data.repository.Load
@@ -27,7 +29,7 @@ class AsmrPagesViewModelsTest {
 
     @Test
     fun `1_4 feed reloads when the period changes`() = runTest {
-        val vm = AsmrFeedViewModel(tab = 1, asmr)
+        val vm = AsmrFeedViewModel(AsmrFeedKind.POPULAR, asmr)
         vm.state.test {
             var s = awaitItem()
             while (s.works !is Load.Content) s = awaitItem()
@@ -50,8 +52,12 @@ class AsmrPagesViewModelsTest {
             val work = (s.work as Load.Content).value
             vm.toggleLike()
             while (!s.liked) s = awaitItem()
-            vm.addToPlaylist(id).join()
+            val add = AddToPlaylistViewModel(playlists)
+            add.add(id, work.tracks).join()
             assertEquals(work.tracks.size, playlists.tracks(id).first().size)
+            add.create(" Night ", work.tracks.take(2)).join()
+            val made = playlists.playlists.first().first { it.name == "Night" }
+            assertEquals(work.tracks.take(2).map { it.id }, playlists.tracks(made.id).first().map { it.id })
             cancelAndIgnoreRemainingEvents()
         }
     }

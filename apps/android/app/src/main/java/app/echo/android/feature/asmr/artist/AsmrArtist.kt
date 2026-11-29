@@ -47,6 +47,7 @@ import app.echo.data.fake.FakeCatalog
 import app.echo.data.model.ArtistKind
 import app.echo.data.model.ArtistPage
 import app.echo.data.model.Work
+import app.echo.data.remote.AsmrRouting
 import app.echo.data.repository.AsmrRepository
 import app.echo.data.repository.Load
 import app.echo.data.repository.PlaySource
@@ -79,7 +80,7 @@ import kotlinx.coroutines.flow.stateIn
 class AsmrArtistViewModel(private val id: String, asmr: AsmrRepository) : ViewModel() {
     private val reload = MutableStateFlow(0)
     val state: StateFlow<Load<ArtistPage>> = reload.flatMapLatest { asmr.artist(id) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Load.Loading)
+        .stateIn(viewModelScope, SharingStarted.Lazily, Load.Loading)
     fun retry() { reload.value++ }
 }
 
@@ -126,7 +127,7 @@ fun AsmrArtistScreen(
     Column(modifier.fillMaxSize().testTag("screen:1.6")) {
         EchoSmallAppBar(title = "", onBack = onBack) {
             EchoIconButton(EchoIcons.Search, stringResource(R.string.nav_search), onSearch)
-            (state as? Load.Content)?.value?.let { ArtistMenu(it.artist.name) }
+            (state as? Load.Content)?.value?.let { ArtistMenu(it.artist.id, it.artist.name) }
         }
         LoadContent(state, onRetry, contentPadding = contentPadding) { page ->
             LazyColumn(contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding() + EchoSpacing.l)) {
@@ -163,13 +164,13 @@ private fun androidx.compose.foundation.lazy.LazyListScope.shelf(title: Int, wor
     item { CoverRow(works.size) { i -> works[i].let { CoverCard(it.title, it.circle, it.coverUrl, { onWork(it.id) }, sharedKey = CoverKeys.work(it.id)) } } }
 }
 
-/** The artist's ⋮: Share and Open on asmr.one. */
+/** The artist's ⋮: Share and Open on its site (when it has a page there). */
 @Composable
-private fun ArtistMenu(name: String) {
+private fun ArtistMenu(id: String, name: String) {
     var open by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val uri = LocalUriHandler.current
-    val url = "https://asmr.one/works?keyword=${android.net.Uri.encode(name)}"
+    val url = AsmrRouting.artistUrl(id, name)
     Box {
         EchoIconButton(EchoIcons.MoreVert, stringResource(app.echo.designsystem.R.string.echo_cd_more), { open = true })
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
@@ -178,11 +179,11 @@ private fun ArtistMenu(name: String) {
                 leadingIcon = { Icon(painterResource(EchoIcons.Share), null) },
                 onClick = {
                     open = false
-                    context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "$name\n$url"), null))
+                    context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, listOfNotNull(name, url).joinToString("\n")), null))
                 },
             )
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.menu_open_site, "asmr.one")) },
+            if (url != null) DropdownMenuItem(
+                text = { Text(stringResource(R.string.menu_open_site, AsmrRouting.siteOf(id))) },
                 leadingIcon = { Icon(painterResource(EchoIcons.OpenInNew), null) },
                 onClick = { open = false; uri.openUri(url) },
             )

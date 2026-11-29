@@ -63,7 +63,7 @@ public data class Video(
     val circle: Circle? = null,
     val tags: List<WorkTag>? = null,
     val tracks: List<JnetTrack>? = null,
-    /** Path of the single audio file that holds the whole work, e.g. `/media/audio/RJ….m4a`. */
+    /** Path of the single file that holds the whole work: `/media/audio/RJ….m4a`, or `/media/video/RJ….mp4`. */
     val source: String? = null,
     val subtitled: Boolean? = null,
     val related: List<WorkSummary>? = null,

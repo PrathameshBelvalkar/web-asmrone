@@ -25,6 +25,8 @@ import app.echo.core.model.music.StreamSource
 import app.echo.core.model.music.Streamable
 import app.echo.core.model.music.Track
 import app.echo.core.model.music.itemsShelf
+import app.echo.core.model.music.WorkList
+import app.echo.data.model.AsmrFeedKind
 import app.echo.data.model.FeedPeriod
 import app.echo.data.remote.RemoteAsmrRepository
 import app.echo.data.repository.ErrorKind
@@ -44,13 +46,26 @@ class RemoteAsmrRepositoryTest {
     /** A source with scripted answers; unset ones are "not supported". */
     private open class Scripted : AsmrSource {
         var received: SourceSettings? = null
-        var home: List<Shelf> = emptyList()
-        var homeLoads = 0
+        /** Pages of each list; null: the site answers with an error. */
+        var lists: Map<WorkList, List<List<Album>>?> = emptyMap()
+        var listLoads = 0
         val albums = mutableMapOf<String, Album>()
         val trackLists = mutableMapOf<String, List<Track>>()
         var albumLoads = 0
         override fun setSettings(settings: SourceSettings) { received = settings }
-        override suspend fun loadHomeFeed(): Feed<Shelf> = Feed.of(PagedData.single { homeLoads++; home })
+        override suspend fun loadHomeFeed(): Feed<Shelf> = Feed.of(PagedData.empty())
+        override suspend fun loadList(list: WorkList): Feed<Shelf>? {
+            if (list !in lists) return null
+            listLoads++
+            val pages = lists[list]
+            return Feed.of(
+                PagedData.continuous { continuation ->
+                    if (pages == null) throw SourceError.Upstream(500, "down")
+                    val at = continuation?.toInt() ?: 0
+                    Page(pages[at].map { Shelf.Item(it) }, if (at < pages.lastIndex) "${at + 1}" else null)
+                },
+            )
+        }
         override suspend fun loadSearchFeed(query: String): Feed<Shelf> =
             Feed.of(PagedData.single { albums.values.filter { query in it.title }.map { Shelf.Item(it) } })
         override suspend fun quickSearch(query: String): List<QuickSearchItem> =
@@ -152,26 +167,70 @@ class RemoteAsmrRepositoryTest {
     }
 
     @Test
-    fun `home and feed come from the source picked last, and a missing feed tab is unsupported`() = runTest {
-        jnet.home = listOf(itemsShelf("latest", "Latest", listOf(Album(id = "jnet:RJ1", title = "Latest one"))), itemsShelf("liked", "Most liked", listOf(Album(id = "jnet:RJ2", title = "Liked one"))))
+    fun `home is the active source's lists as rows, emitted as they arrive, with the tabs the site has`() = runTest {
+        fun one(id: String, title: String) = listOf(Album(id = "jnet:$id", title = title))
+        jnet.lists = mapOf(
+            WorkList.NEW to listOf(one("RJ1", "New one")), WorkList.TRENDING to listOf(one("RJ2", "Trending one")),
+            WorkList.POPULAR to listOf(one("RJ3", "Popular one")), WorkList.RANDOM to listOf(one("RJ4", "Random one")),
+        )
         settings.setLastSource("jnet")
-        val home = repo.home(0).result().value()
-        assertEquals(listOf("Latest one"), home.featured.map { it.title })
-        assertEquals(listOf("Latest", "Most liked"), home.shelves.map { it.title })
-        assertTrue(home.trending.isEmpty())
-        assertEquals(listOf("Liked one"), repo.feed(1, FeedPeriod.WEEK).result().value().map { it.title }) // Popular = Most liked
-        assertEquals(Load.Error(ErrorKind.UNSUPPORTED), repo.feed(3, FeedPeriod.WEEK).result()) // no Recommended on jasmr.net
-        assertEquals(0, asmrOne.homeLoads)
+        repo.home().test {
+            assertEquals(Load.Loading, awaitItem())
+            val first = awaitItem().value()
+            assertEquals(listOf("New one"), first.featured.map { it.title }) // no recommendations: the new works
+            assertTrue(first.loading)
+            var last = first
+            while (last.loading) last = awaitItem().value()
+            assertEquals(listOf(AsmrFeedKind.TRENDING, AsmrFeedKind.POPULAR, AsmrFeedKind.RANDOM), last.shelves.map { it.kind })
+            assertEquals(listOf(AsmrFeedKind.POPULAR, AsmrFeedKind.NEW, AsmrFeedKind.RANDOM), last.tabs)
+            cancelAndIgnoreRemainingEvents()
+        }
+        assertEquals(0, asmrOne.listLoads)
+    }
+
+    @Test
+    fun `home leaves out a list that fails, and is an error only when all do`() = runTest {
+        val works = listOf(listOf(Album(id = "1", title = "One")))
+        asmrOne.lists = mapOf(WorkList.RECOMMENDED to null, WorkList.POPULAR to works)
+        val home = repo.home().first { it is Load.Content && !it.value.loading }.value()
+        assertTrue(home.featured.isEmpty())
+        assertEquals(listOf(AsmrFeedKind.POPULAR), home.shelves.map { it.kind })
+        asmrOne.lists = mapOf(WorkList.POPULAR to null)
+        assertEquals(Load.Error(ErrorKind.BUSY), repo.home().result())
+    }
+
+    @Test
+    fun `home tags picked in S2 are rows after the lists`() = runTest {
+        settings.updateAsmr { copy(homeTags = setOf("Alpha")) }
+        asmrOne.lists = mapOf(WorkList.POPULAR to listOf(listOf(Album(id = "1", title = "One"))))
+        asmrOne.albums["2"] = Album(id = "2", title = "Has \$tag:Alpha\$")
+        val home = repo.home().first { it is Load.Content && !it.value.loading }.value()
+        assertEquals(listOf(null, "Alpha"), home.shelves.map { it.tag })
+        assertEquals("2", home.shelves.last().items.single().id)
+    }
+
+    @Test
+    fun `a feed goes on page by page, each work once, and a missing list is unsupported`() = runTest {
+        settings.setLastSource("jnet")
+        fun album(n: Int) = Album(id = "jnet:RJ$n", title = "W$n")
+        jnet.lists = mapOf(WorkList.POPULAR to listOf(listOf(album(1), album(2)), listOf(album(2), album(3))))
+        val first = repo.feed(AsmrFeedKind.POPULAR, FeedPeriod.ALL).result().value()
+        assertEquals(listOf("W1", "W2"), first.items.map { it.title })
+        assertTrue(first.hasMore)
+        val second = repo.feed(AsmrFeedKind.POPULAR, FeedPeriod.ALL, page = 2).result().value()
+        assertEquals(listOf("W3"), second.items.map { it.title })
+        assertEquals(false, second.hasMore)
+        assertEquals(Load.Error(ErrorKind.UNSUPPORTED), repo.feed(AsmrFeedKind.RECOMMENDED, FeedPeriod.ALL).result())
     }
 
     @Test
     fun `an empty home is Empty, and the source gets the user's settings`() = runTest {
         settings.updateAsmr { copy(translationLanguage = "Japanese", mirror = "asmr-300", translateTitles = false) }
-        assertEquals(Load.Empty, repo.home(0).result())
-        val s = asmrOne.received!!
-        assertEquals("ja", s.getString("translationLanguage"))
-        assertEquals("asmr-300", s.getString("siteMirror"))
-        assertEquals(false, s.getBoolean("jasmrTranslateTitles"))
+        assertEquals(Load.Empty, repo.home().result())
+        val sent = asmrOne.received!!
+        assertEquals("ja", sent.getString("translationLanguage"))
+        assertEquals("asmr-300", sent.getString("siteMirror"))
+        assertEquals(false, sent.getBoolean("jasmrTranslateTitles"))
     }
 
     @Test
@@ -185,11 +244,38 @@ class RemoteAsmrRepositoryTest {
 
     @Test
     fun `search and suggestions use the active source`() = runTest {
-        settings.setLastSource("jasmr")
+        jnet.albums["jnet:RJ1"] = Album(id = "jnet:RJ1", title = "A Work")
+        settings.setLastSource("jnet")
         val results = repo.search("Work").result().value()
-        assertEquals(listOf(jasmrWork.id), results.works.map { it.id })
-        assertEquals(listOf("\$tag:Alpha\$ ra", "EN:Work"), repo.suggestions("ra").first())
+        assertEquals(listOf("jnet:RJ1"), results.works.map { it.id })
+        assertEquals(listOf("\$tag:Alpha\$ ra", "A Work"), repo.suggestions("ra").first())
         assertEquals(emptyList<String>(), repo.suggestions(" ").first())
+    }
+
+    @Test
+    fun `a hidden source is not active, but its saved works still open`() = runTest {
+        settings.setLastSource("jasmr")
+        assertEquals(Load.Empty, repo.search("Work").result().let { if (it is Load.Content && it.value.works.isEmpty()) Load.Empty else it })
+        assertEquals("EN:Work", repo.work(jasmrWork.id).result().value().title)
+    }
+
+    @Test
+    fun `go to artist - by id from the track's own source, by name on asmr one`() = runTest {
+        hasmr.trackLists["hasmr:rj1"] = listOf(Track(id = "hasmr:rj1#1", title = "Track 1", artists = listOf(Artist(id = "hasmr:actor:x", name = "X"))))
+        hasmr.albums["hasmr:rj1"] = Album(id = "hasmr:rj1", title = "Only file", artists = listOf(Artist(id = "hasmr:actor:x", name = "X")))
+        val track = repo.work("hasmr:rj1").result().value().tracks.single()
+        assertEquals("Only file", track.title) // one unnamed file: the work's title
+        assertEquals("hasmr:actor:x", repo.artistId(track))
+        assertEquals("VA", repo.artistId(app.echo.data.model.Track("abc", "123", "asmrone", "t", "VA", durationMs = 1)))
+    }
+
+    @Test
+    fun `an asmr one circle is a circle search, and sfw only leaves adult works out`() = runTest {
+        asmrOne.albums["1"] = Album(id = "1", title = "One \$circle:C\$")
+        asmrOne.albums["2"] = Album(id = "2", title = "Two \$circle:C\$", isExplicit = true)
+        assertEquals(listOf("1", "2"), repo.artist("circle:C").result().value().popular.map { it.id })
+        settings.updateAsmr { copy(sfwOnly = true) }
+        assertEquals(listOf("1"), repo.artist("circle:C").result().value().popular.map { it.id })
     }
 
     @Test
@@ -213,7 +299,8 @@ class RemoteAsmrRepositoryTest {
         )
         val work = repo.work("123").result().value()
         assertEquals("Circle", work.circle)
-        assertNull(work.circleId)
+        assertEquals("Title[RJ123]", work.title)
+        assertEquals("circle:Circle", work.circleId)
         assertEquals(listOf("VA One"), work.voiceActorIds)
         assertEquals(listOf("Tag EN", "Binaural"), work.tags)
     }

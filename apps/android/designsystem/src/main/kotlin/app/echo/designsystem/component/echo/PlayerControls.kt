@@ -31,6 +31,8 @@ data class PlaybackUi(
     val remaining: String,
     val shuffle: Boolean = false,
     val repeat: Boolean = false,
+    /** The track is opening or buffering. */
+    val loading: Boolean = false,
 )
 
 /** What the player controls can ask for. */
@@ -57,7 +59,7 @@ fun PlayerControls(
 ) {
     Column(modifier.fillMaxWidth()) {
         SeekSlider(
-            progress = { state.progress }, onSeek = actions.onSeek, animateWave = state.isPlaying,
+            progress = { state.progress }, onSeek = actions.onSeek, animateWave = state.isPlaying && !state.loading,
             modifier = Modifier.padding(horizontal = EchoSpacing.sheetPadding),
         )
         Row(Modifier.fillMaxWidth().padding(horizontal = EchoSpacing.sheetPadding)) {
@@ -86,6 +88,7 @@ fun PlayerControls(
                 size = if (large) ComponentSize.L else ComponentSize.M,
                 shape = IconButtonShape.Square,
                 width = IconButtonWidth.Wide,
+                loading = state.loading,
             )
             EchoIconButton(
                 EchoIcons.SkipNextFilled, stringResource(R.string.echo_cd_next), actions.onNext,

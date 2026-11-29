@@ -15,27 +15,35 @@ import app.echo.core.model.music.StreamMedia
 import app.echo.core.model.music.StreamRequest
 import app.echo.core.model.music.StreamSource
 import app.echo.core.model.music.Track as SourceTrack
+import app.echo.core.model.music.PagedData
 import app.echo.core.model.music.QuickSearchItem
+import app.echo.core.model.music.WorkList
 import app.echo.core.model.music.SettingKeys
 import app.echo.core.text.decodeURIComponent
 import app.echo.data.model.Artist
 import app.echo.data.model.ArtistKind
 import app.echo.data.model.ArtistPage
+import app.echo.data.model.AsmrFeedKind
+import app.echo.data.model.AsmrShelf
+import app.echo.data.model.Paged
 import app.echo.data.model.AsmrHome
 import app.echo.data.model.AsmrSearchResults
+import app.echo.data.model.AsmrSettings
 import app.echo.data.model.FeedPeriod
 import app.echo.data.model.Lyric
 import app.echo.data.model.Settings
-import app.echo.data.model.Shelf
 import app.echo.data.model.Track
 import app.echo.data.model.Work
 import app.echo.data.repository.AsmrRepository
+import app.echo.data.repository.ErrorKind
 import app.echo.data.repository.Load
 import app.echo.data.repository.SettingsRepository
 import app.echo.services.AsmrService
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -66,6 +74,10 @@ class RemoteAsmrRepository(
 
     private val active: Flow<SourceId> = settings.settings.map { AsmrRouting.active(it.lastSourceId) }.distinctUntilChanged()
 
+    /** The active source and the S.2 settings its lists depend on: Home is loaded again when one changes. */
+    private val activeWithSettings: Flow<Pair<SourceId, AsmrSettings>> =
+        settings.settings.map { AsmrRouting.active(it.lastSourceId) to it.asmr.copy(musicSource = "") }.distinctUntilChanged()
+
     private fun <T> load(block: suspend () -> T?): Flow<Load<T>> = sourceLoad(onUnexpected) {
         service.setSettings(sourceSettings(settings.settings.first()))
         block()
@@ -75,26 +87,98 @@ class RemoteAsmrRepository(
 
     // 1.1 Home and 1.4 Feed
 
-    override fun home(tab: Int): Flow<Load<AsmrHome>> = loadFromActive { source ->
-        val shelves = firstPages(service.forSource(source).loadHomeFeed(), HOME_PAGES)
-        val rows = shelves.filterIsInstance<SourceShelf.Items>().mapNotNull { shelf ->
-            val works = shelf.list.filterIsInstance<Album>().map { toWork(it) }
-            if (works.isEmpty()) null else shelf.id to Shelf(shelf.title, works)
+    /**
+     * The site's lists as rows, emitted as they arrive: hentaiasmr.moe answers one request every 3 s. The carousel is
+     * the site's recommendations, or its new works where it has none. A list that fails is left out; only when none
+     * could be loaded is Home an error.
+     */
+    override fun home(): Flow<Load<AsmrHome>> = activeWithSettings.flatMapLatest { (source, _) ->
+        flow<Load<AsmrHome>> {
+            emit(Load.Loading)
+            val current = settings.settings.first()
+            service.setSettings(sourceSettings(current))
+            val site = service.forSource(source)
+            val offered = HOME_LISTS.mapNotNull { list -> site.loadList(list)?.let { list to it } }
+            val carousel = (offered.firstOrNull { it.first == WorkList.RECOMMENDED } ?: offered.firstOrNull { it.first == WorkList.NEW })?.first
+            val lists = offered.sortedByDescending { it.first == carousel }
+            val tagRows = if (source == SourceId.ASMRONE) current.asmr.homeTags.toList() else emptyList()
+            val tabs = tabs(lists.map { it.first })
+            channelFlow {
+                val rows = lists.map { (list, feed) -> async { list to runCatchingSource { firstPage(feed) } } }
+                val tagged = tagRows.map { tag -> async { tag to runCatchingSource { firstPage(site.loadSearchFeed("\$tag:$tag\$")) } } }
+                var featured = emptyList<Work>()
+                val shelves = mutableListOf<AsmrShelf>()
+                var failure: Throwable? = null
+                val total = rows.size + tagged.size
+                var done = 0
+                suspend fun add(result: Result<List<Work>>, place: (List<Work>) -> Unit) {
+                    done++
+                    result.onSuccess { if (it.isNotEmpty()) place(it) }.onFailure { failure = failure ?: it }
+                    if (featured.isNotEmpty() || shelves.isNotEmpty()) send(Result.success(AsmrHome(featured, emptyList(), shelves.toList(), tabs, loading = done < total)))
+                }
+                rows.forEach { row ->
+                    val (list, result) = row.await()
+                    add(result) { works ->
+                        if (list == carousel) featured = works.take(FEATURED) else shelves += AsmrShelf(works, list.kind())
+                    }
+                }
+                tagged.forEach { row -> row.await().let { (tag, result) -> add(result) { works -> shelves += AsmrShelf(works, tag = tag) } } }
+                if (featured.isEmpty() && shelves.isEmpty()) send(Result.failure(failure ?: EmptyHome()))
+            }.collect { result ->
+                result.fold(
+                    onSuccess = { emit(Load.Content(it)) },
+                    onFailure = { e ->
+                        when (e) {
+                            is EmptyHome -> emit(Load.Empty)
+                            is SourceError -> emit(Load.Error(e.toErrorKind()))
+                            else -> { onUnexpected(e); emit(Load.Error(ErrorKind.BUSY)) }
+                        }
+                    },
+                )
+            }
         }
-        if (rows.isEmpty()) return@loadFromActive null
-        val featured = rows.firstOrNull { it.first == "featured" } ?: rows.first()
-        // No source lists single tracks on its front page: Trending tracks stays hidden.
-        AsmrHome(featured = featured.second.items, trending = emptyList(), shelves = rows.map { it.second })
     }
 
-    /** Tab 1 Popular · 2 New · 3 Recommended: the source's own row for it, with its See all page. */
-    override fun feed(tab: Int, period: FeedPeriod): Flow<Load<List<Work>>> = loadFromActive { source ->
-        val id = FEED_ROWS[source]?.getOrNull(tab - 1) ?: throw SourceError.NotSupported("feed tab $tab on ${source.id}")
-        val feed = service.forSource(source).loadHomeFeed()
-        val shelf = firstPages(feed, HOME_PAGES).filterIsInstance<SourceShelf.Items>().firstOrNull { it.id == id }
-            ?: throw SourceError.NotSupported("feed tab $tab on ${source.id}")
-        val more = shelf.more?.load(1)?.shelves.orEmpty().mapNotNull { (it as? SourceShelf.Item)?.media as? Album }
-        (shelf.list.filterIsInstance<Album>() + more).distinctBy { it.id }.map { toWork(it) }
+    private class EmptyHome : Exception()
+
+    private suspend fun <T> runCatchingSource(block: suspend () -> T): Result<T> = try {
+        Result.success(block())
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Result.failure(e)
+    }
+
+    private suspend fun firstPage(feed: Feed<SourceShelf>): List<Work> = firstPages(feed, 1).albums().distinctBy { it.id }.map { toWork(it) }
+
+    /** Home's tabs: Popular, New, and Recommended (Random where the site has no recommendations). */
+    private fun tabs(lists: List<WorkList>): List<AsmrFeedKind> = listOfNotNull(
+        AsmrFeedKind.POPULAR.takeIf { WorkList.POPULAR in lists },
+        AsmrFeedKind.NEW.takeIf { WorkList.NEW in lists },
+        AsmrFeedKind.RECOMMENDED.takeIf { WorkList.RECOMMENDED in lists } ?: AsmrFeedKind.RANDOM.takeIf { WorkList.RANDOM in lists },
+    )
+
+    override val feedHasPeriods: Boolean = false
+
+    /** A list opened in 1.4, where it has got to. */
+    private class OpenFeed(val paged: PagedData<SourceShelf>) {
+        var next: String? = null
+        val seen = mutableSetOf<String>()
+    }
+
+    private val openFeeds = java.util.concurrent.ConcurrentHashMap<Pair<SourceId, AsmrFeedKind>, OpenFeed>()
+
+    override fun feed(kind: AsmrFeedKind, period: FeedPeriod, page: Int): Flow<Load<Paged<Work>>> = loadFromActive { source ->
+        val key = source to kind
+        val open = openFeeds[key]?.takeIf { page > 1 } ?: run {
+            val feed = service.forSource(source).loadList(kind.list()) ?: throw SourceError.NotSupported("$kind on ${source.id}")
+            OpenFeed(feed.pagedDataOfFirst()).also { openFeeds[key] = it }
+        }
+        val loaded = open.paged.loadPage(open.next)
+        open.next = loaded.continuation
+        // Lists move while you scroll (and "random" repeats): each work once.
+        val works = loaded.data.albums().filter { open.seen.add(it.id) }.map { toWork(it) }
+        Paged(works, page, hasMore = loaded.continuation != null)
     }
 
     // 1.5 Work
@@ -116,10 +200,13 @@ class RemoteAsmrRepository(
 
     override fun artist(id: String): Flow<Load<ArtistPage>> = load {
         val name = artistNames[id] ?: nameFromId(id)
-        val feed = service.loadArtistFeed(app.echo.core.model.music.Artist(id = id, name = name))
+        val feed = when {
+            id.startsWith(CIRCLE) -> service.forSource(SourceId.ASMRONE).loadSearchFeed("\$circle:${id.removePrefix(CIRCLE)}\$")
+            else -> service.loadArtistFeed(app.echo.core.model.music.Artist(id = id, name = name))
+        }
         val works = firstPages(feed, 1).albums().map { toWork(it) }
         if (works.isEmpty()) return@load null
-        val kind = if (":cat:" in id || ":circle:" in id) ArtistKind.CIRCLE else ArtistKind.VOICE_ACTOR
+        val kind = if (":cat:" in id || ":circle:" in id || id.startsWith(CIRCLE)) ArtistKind.CIRCLE else ArtistKind.VOICE_ACTOR
         val others = works.flatMap { w ->
             listOfNotNull(w.circleId?.let { it to w.circle }) + w.voiceActorIds.zip(w.voiceActors)
         }.filter { it.first != id }.distinctBy { it.first }.take(APPEARS_WITH)
@@ -130,6 +217,18 @@ class RemoteAsmrRepository(
             latest = works,
             appearsWith = others.map { (otherId, otherName) -> Artist(otherId, otherName, works.count { otherId in it.voiceActorIds || it.circleId == otherId }) },
         )
+    }
+
+    override suspend fun artistId(track: Track): String? = when (AsmrRouting.ownerOf(track.id).takeIf { it != SourceId.ASMRONE } ?: AsmrRouting.ownerOf(track.workId)) {
+        // asmr.one's artists open by name.
+        SourceId.ASMRONE -> track.artist.ifEmpty { null }
+        else -> try {
+            sourceTrack(track).artists.firstOrNull()?.also { artistNames[it.id] = it.name }?.id
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        }
     }
 
     // 1.2 / 1.3 Search
@@ -171,7 +270,7 @@ class RemoteAsmrRepository(
         val source = sourceTrack(track)
         val found = service.searchTrackLyrics(source).pagedDataOfFirst().loadAll().firstOrNull()
         val lyrics = found?.let { if (it.lyrics == null) service.loadLyrics(it) else it }?.lyrics
-        emit((lyrics as? SourceLyric.Timed)?.list.orEmpty().map { Lyric(it.startTime, it.text) })
+        emit((lyrics as? SourceLyric.Timed)?.list.orEmpty().map { Lyric(it.startTime, it.text.trim()) })
     }.catch { e -> if (e is CancellationException) throw e else emit(emptyList()) }
 
     override fun stream(track: Track): Flow<Load<StreamRequest>> = load {
@@ -213,7 +312,11 @@ class RemoteAsmrRepository(
         return out
     }
 
-    private fun List<SourceShelf>.albums(): List<Album> = mapNotNull { (it as? SourceShelf.Item)?.media as? Album }
+    /** The works of a list; "Only SFW works" (S.2) leaves out the ones marked adult. */
+    private suspend fun List<SourceShelf>.albums(): List<Album> {
+        val sfwOnly = settings.settings.first().asmr.sfwOnly
+        return mapNotNull { (it as? SourceShelf.Item)?.media as? Album }.filterNot { sfwOnly && it.isExplicit }
+    }
 
     /** A source album (and its tracks) as the screens' work. */
     private fun toWork(album: Album, list: List<SourceTrack> = emptyList()): Work {
@@ -227,7 +330,7 @@ class RemoteAsmrRepository(
         }
         // asmr.one's artists are its voice actors, opened by name ($va:name$); the other sites have artist ids.
         val cast = when {
-            owner == SourceId.ASMRONE -> castArtists.map { it.name to it.name }
+            owner == SourceId.ASMRONE -> castArtists.filter { it.name != NO_NAME }.map { it.name to it.name }
             castArtists.isNotEmpty() -> castArtists.map { it.id to it.name }
             owner == SourceId.JASMR -> album.subtitle?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }?.map { it to it }.orEmpty()
             else -> emptyList()
@@ -241,10 +344,13 @@ class RemoteAsmrRepository(
             else -> emptyList()
         }
         val code = album.extras["rjCode"] ?: album.extras["slug"]?.let { RJ_CODE.find(it) }?.value?.uppercase()
-        val uiTracks = list.map { toTrack(it, album, owner, cover) }
+        val uiTracks = list.map { toTrack(it, album, owner, cover) }.let { all ->
+            // A work that is one unnamed file: its title says more than "Track 1".
+            all.singleOrNull()?.takeIf { NUMBERED.matches(it.title) }?.let { listOf(it.copy(title = album.title.trim())) } ?: all
+        }
         return Work(
             id = album.id,
-            title = album.title,
+            title = album.title.trim(),
             circle = circle,
             voiceActors = cast.map { it.second },
             code = code,
@@ -254,7 +360,8 @@ class RemoteAsmrRepository(
             tracks = uiTracks,
             // hentaiasmr.moe gives the work's length but not each MP3's: use the work's when the tracks don't add up.
             totalDurationMs = uiTracks.sumOf { it.durationMs }.takeIf { it > 0 } ?: album.duration ?: 0,
-            circleId = circleArtist?.id,
+            // asmr.one finds a circle by name ($circle:name$).
+            circleId = circleArtist?.id ?: circle.takeIf { owner == SourceId.ASMRONE && it.isNotEmpty() }?.let { CIRCLE + it },
             voiceActorIds = cast.map { it.first },
         )
     }
@@ -263,7 +370,7 @@ class RemoteAsmrRepository(
         id = track.id,
         workId = album.id,
         sourceId = owner.id,
-        title = track.title,
+        title = track.title.trim(),
         artist = album.artists.firstOrNull()?.name ?: album.subtitle.orEmpty(),
         coverUrl = coverUrl(track.cover) ?: cover,
         durationMs = track.duration ?: 0,
@@ -281,27 +388,31 @@ class RemoteAsmrRepository(
 
     /** A readable name from an artist id, for an artist page opened before its works were seen. */
     private fun nameFromId(id: String): String = when {
+        id.startsWith(CIRCLE) -> id.removePrefix(CIRCLE)
         id.startsWith("jnet:circle:") -> decodeURIComponent(id.removePrefix("jnet:circle:"))
         ":cat:" in id || ":actor:" in id -> decodeURIComponent(id.substringAfterLast(':')).replace('-', ' ')
         else -> id
     }
 
     companion object {
-        /** Home rows: enough feed pages for the sources that add one row per page (hentaiasmr.moe). */
-        private const val HOME_PAGES = 4
+        /** Home's rows, in order (one of them is the carousel). */
+        private val HOME_LISTS = listOf(WorkList.TRENDING, WorkList.POPULAR, WorkList.RANDOM, WorkList.NEW, WorkList.RECOMMENDED)
+        private const val FEATURED = 10
+
+        private fun WorkList.kind() = AsmrFeedKind.valueOf(name)
+        private fun AsmrFeedKind.list() = WorkList.valueOf(name)
+
         private const val APPEARS_WITH = 12
         private const val SUGGESTIONS = 8
+        /** asmr.one circles: opened by name, like its voice actors. */
+        private const val CIRCLE = "circle:"
+
+        /** asmr.one's "no voice actor". */
+        private const val NO_NAME = "N/A"
         private val STARS = Regex("^[★☆]+$")
+        private val NUMBERED = Regex("^Track \\d+$")
         private val SPACES = Regex("\\s+")
         private val RJ_CODE = Regex("^rj\\d+", RegexOption.IGNORE_CASE)
-
-        /** The home row behind 1.4's tabs (Popular, New, Recommended) on each source; null: not offered. */
-        private val FEED_ROWS: Map<SourceId, List<String?>> = mapOf(
-            SourceId.ASMRONE to listOf("popular", "all", "recommended"),
-            SourceId.JNET to listOf("liked", "latest", null),
-            SourceId.HASMR to listOf("popular", "latest", null),
-            SourceId.JASMR to listOf(null, "latest", "featured"),
-        )
 
         /** S.2's language names → translation codes. */
         private val LANGUAGE_CODES = mapOf("English" to "en", "Japanese" to "ja", "Chinese" to "zh-cn", "Korean" to "ko")

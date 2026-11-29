@@ -257,7 +257,7 @@ private fun listeningSupporting(item: ContinueItem, track: Track?): String {
     return if (item.finished) {
         listOf(artist, stringResource(R.string.history_finished)).filter { it.isNotEmpty() }.joinToString(" · ")
     } else {
-        stringResource(R.string.library_listen_progress, artist, formatDuration(item.positionMs), formatDuration(item.durationMs))
+        stringResource(R.string.library_listen_progress, artist, formatDuration(item.positionMs), formatDuration(item.durationMs)).removePrefix(" · ")
     }
 }
 

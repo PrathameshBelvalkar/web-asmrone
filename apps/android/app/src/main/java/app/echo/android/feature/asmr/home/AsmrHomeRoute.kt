@@ -29,9 +29,10 @@ fun AsmrHomeRoute(shell: ShellActions, source: Source, contentPadding: PaddingVa
         onProfile = shell::openProfile,
         onEvent = { event ->
             when (event) {
-                is AsmrHomeEvent.OpenTab -> shell.open(Route.AsmrFeed(event.tab))
+                is AsmrHomeEvent.OpenFeed -> shell.open(Route.AsmrFeed(event.kind.ordinal + 1))
+                is AsmrHomeEvent.OpenTag -> shell.open(Route.AsmrResults("\$tag:${event.tag}\$"))
                 is AsmrHomeEvent.OpenWork -> shell.open(Route.Work(event.id))
-                AsmrHomeEvent.OpenFeed -> shell.open(Route.AsmrFeed(1))
+                AsmrHomeEvent.OpenHistory -> shell.open(Route.History)
                 is AsmrHomeEvent.PlayTrending -> (state as? AsmrHomeUiState.Content)?.let {
                     shell.play(it.trending, event.index, trendingTitle, PlaySource.TRENDING)
                 }

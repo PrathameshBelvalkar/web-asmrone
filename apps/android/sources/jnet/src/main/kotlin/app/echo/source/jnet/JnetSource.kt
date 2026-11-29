@@ -21,6 +21,7 @@ import app.echo.core.model.music.StreamMedia
 import app.echo.core.model.music.StreamSource
 import app.echo.core.model.music.Streamable
 import app.echo.core.model.music.Track
+import app.echo.core.model.music.WorkList
 import app.echo.core.model.music.browseCategory
 import app.echo.core.model.music.categoriesShelf
 import app.echo.core.model.music.itemShelf
@@ -64,6 +65,14 @@ public class JnetSource(
     override suspend fun loadHomeFeed(): Feed<Shelf> = Feed.of(PagedData.single { homeShelves() })
 
     override suspend fun loadSearchFeed(query: String): Feed<Shelf> = searchFeed(SearchParams(query, Sort.RELEVANCE))
+
+    override suspend fun loadList(list: WorkList): Feed<Shelf>? = when (list) {
+        WorkList.TRENDING -> searchFeed(SearchParams(null, Sort.VIEWS, "month"))
+        WorkList.POPULAR -> searchFeed(SearchParams(null, Sort.LIKES))
+        WorkList.NEW -> searchFeed(SearchParams(null, Sort.DATE))
+        WorkList.RANDOM -> randomFeed()
+        WorkList.RECOMMENDED -> null
+    }
 
     override suspend fun quickSearch(query: String): List<QuickSearchItem> =
         searchPage(SearchParams(query, Sort.RELEVANCE), 1, QUICK_SEARCH_LIMIT).albums.map { QuickSearchItem.Media(it, searched = false) }
@@ -118,9 +127,10 @@ public class JnetSource(
         RELEVANCE("relevanceDescending"),
         DATE("dateDescending"),
         LIKES("likesDescending"),
+        VIEWS("viewsDescending"),
     }
 
-    private data class SearchParams(val search: String?, val sort: Sort)
+    private data class SearchParams(val search: String?, val sort: Sort, val date: String = "alltime")
 
     private data class SearchResult(val albums: List<Album>, val total: Long)
 
@@ -178,6 +188,20 @@ public class JnetSource(
         },
     )
 
+    /** The site has no shuffle: its whole list, a random page at a time, each page shuffled. */
+    private fun randomFeed(): Feed<Shelf> {
+        val all = SearchParams(null, Sort.DATE)
+        var pages: List<Int>? = null
+        return Feed.of(
+            PagedData.continuous { continuation ->
+                val order = pages ?: (1..((searchPage(all, 1).total + PAGE_SIZE - 1) / PAGE_SIZE).toInt().coerceAtLeast(1)).shuffled().also { pages = it }
+                val at = continuation?.toIntOrNull() ?: 0
+                val albums = searchPage(all, order[at]).albums.shuffled()
+                Page(albums.map(::itemShelf), if (at + 1 < order.size) (at + 1).toString() else null)
+            },
+        )
+    }
+
     private suspend fun searchPage(params: SearchParams, page: Int, limit: Int = PAGE_SIZE): SearchResult {
         val query = listOf(
             "page" to page.toString(),
@@ -186,7 +210,7 @@ public class JnetSource(
             "r15" to "true",
             "all" to "true",
             "type" to "video",
-            "date" to "alltime",
+            "date" to params.date,
             "min" to "0",
             "max" to "6000",
             "tracks" to "false",

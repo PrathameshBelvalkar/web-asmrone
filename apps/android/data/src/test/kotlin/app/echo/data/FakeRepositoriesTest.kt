@@ -33,7 +33,7 @@ class FakeRepositoriesTest {
     @Test
     fun `forced error wins over content`() = runTest {
         val config = FakeConfig(latencyMs = 0, forced = ForcedState.Error(ErrorKind.OFFLINE))
-        FakeAsmrRepository(config).home(0).test {
+        FakeAsmrRepository(config).home().test {
             assertEquals(Load.Loading, awaitItem())
             assertEquals(Load.Error(ErrorKind.OFFLINE), awaitItem())
             awaitComplete()

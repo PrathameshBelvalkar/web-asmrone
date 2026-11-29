@@ -32,7 +32,7 @@ public object JnetIds {
         }
         val parsed = url.toHttpUrlOrNull() ?: return null
         val origin = "${parsed.scheme}://${parsed.host}" + if (parsed.port == 443) "" else ":${parsed.port}"
-        return url.takeIf { origin == SITE && parsed.encodedPath.startsWith("/media/audio/") }
+        return url.takeIf { origin == SITE && MEDIA.containsMatchIn(parsed.encodedPath) }
     }
 
     /** The work code inside an album or track id (`jnet:RJ01670247` or `jnet:RJ01670247#2`). */
@@ -44,5 +44,7 @@ public object JnetIds {
         return if (id.startsWith(prefix)) decodeURIComponent(id.removePrefix(prefix)) else null
     }
 
+    /** A work is one audio file, or one video file (then only its sound is played). */
+    private val MEDIA = Regex("^/media/(?:audio|video)/")
     private val STREAM_ID = Regex("^jnet:m:([A-Za-z0-9_-]+)$")
 }

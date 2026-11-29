@@ -90,7 +90,7 @@ class NavigationTest {
     }
 
     @Test
-    fun `tabs keep their own back stack`() {
+    fun `Home is always Home, and the other tabs keep their own back stack`() {
         setUp()
         compose.runOnUiThread { nav.navigate(Route.Work("w1")) }
         compose.waitForIdle()
@@ -100,9 +100,29 @@ class NavigationTest {
         assertScreen("1.2")
         compose.runOnUiThread { nav.navigateToTab(Section.ASMR, Tab.HOME) }
         compose.waitForIdle()
-        // Home's stack (1.1 → 1.5) is restored.
-        assertScreen("1.5")
-        pressBack()
         assertScreen("1.1")
+        // Search, with a screen open above it, comes back as it was left.
+        compose.runOnUiThread { nav.navigateToTab(Section.ASMR, Tab.SEARCH); nav.navigate(Route.AsmrResults("rain")) }
+        compose.waitForIdle()
+        assertScreen("1.3")
+        compose.runOnUiThread { nav.navigateToTab(Section.ASMR, Tab.HOME) }
+        compose.waitForIdle()
+        assertScreen("1.1")
+        compose.runOnUiThread { nav.navigateToTab(Section.ASMR, Tab.SEARCH) }
+        compose.waitForIdle()
+        assertScreen("1.3")
+    }
+
+    @Test
+    fun `Library opened from the profile sheet goes back to Home with the Home tab`() {
+        setUp()
+        repeat(2) {
+            compose.runOnUiThread { nav.navigate(Route.Library) }
+            compose.waitForIdle()
+            assertScreen("0.2")
+            compose.runOnUiThread { nav.navigateToTab(Section.ASMR, Tab.HOME) }
+            compose.waitForIdle()
+            assertScreen("1.1")
+        }
     }
 }

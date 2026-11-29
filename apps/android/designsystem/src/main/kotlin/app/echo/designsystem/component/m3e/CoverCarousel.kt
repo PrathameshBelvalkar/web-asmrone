@@ -17,6 +17,8 @@ import androidx.compose.material3.carousel.HorizontalCenteredHeroCarousel
 import androidx.compose.material3.carousel.HorizontalMultiBrowseCarousel
 import androidx.compose.material3.carousel.rememberCarouselState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
+import app.echo.designsystem.theme.LocalEchoTheme
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -92,6 +94,11 @@ private val HeroItemWidth = 236.dp
 private val HeroItemHeight = 220.dp
 /** Figma 1.1 "Continue listening": 140 dp covers. */
 val UncontainedItemWidth = 140.dp
+
+/** A card's width in a row: wider with S.8 Bigger covers. */
+@Composable
+@ReadOnlyComposable
+fun uncontainedItemWidth(): Dp = if (LocalEchoTheme.current.config.biggerCovers) 184.dp else UncontainedItemWidth
 
 /**
  * A multi-browse / hero carousel item: cover masked to extraLargeIncreased, title on a scrim at the bottom.

@@ -45,4 +45,4 @@ data class Track(
 
 enum class PlaylistPrivacy { PRIVATE, PUBLIC }
 
-data class Playlist(val id: Long, val name: String, val privacy: PlaylistPrivacy, val trackCount: Int)
+data class Playlist(val id: Long, val name: String, val privacy: PlaylistPrivacy, val trackCount: Int, val coverUrl: String? = null)

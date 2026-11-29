@@ -89,7 +89,7 @@ class Media3PlayerController(
         val turn = ++generation
         // Shown at once; the service may take a moment to start.
         _state.update {
-            it.copy(queue = queue, index = start, positionMs = 0, isPlaying = true, playingFrom = playingFrom, playSource = source)
+            it.copy(queue = queue, index = start, positionMs = 0, isPlaying = true, isLoading = true, failed = false, nextIndex = null, playingFrom = playingFrom, playSource = source)
         }
         scope.launch {
             val p = connected() ?: return@launch
@@ -172,10 +172,10 @@ class Media3PlayerController(
         clearSleep()
         if (minutes == null) return
         val at = now() + minutes * 60_000L
-        _state.update { it.copy(sleepAt = at) }
+        _state.update { it.copy(sleepAt = at, sleepMinutes = minutes) }
         sleep = scope.launch {
             delay(minutes * 60_000L)
-            _state.update { it.copy(sleepAt = null) }
+            _state.update { it.copy(sleepAt = null, sleepMinutes = null) }
             player?.pause()
         }
     }
@@ -220,7 +220,7 @@ class Media3PlayerController(
             throw e
         } catch (e: Exception) {
             Timber.w(e, "Could not start the player")
-            _state.update { it.copy(isPlaying = false) }
+            _state.update { it.copy(isPlaying = false, isLoading = false, failed = true) }
             null
         }
     }
@@ -261,6 +261,9 @@ class Media3PlayerController(
             speed = p.playbackParameters.speed,
             shuffle = p.shuffleModeEnabled,
             repeat = p.repeatMode == Player.REPEAT_MODE_ALL,
+            isLoading = p.playWhenReady && p.playbackState == Player.STATE_BUFFERING,
+            failed = p.playerError != null,
+            nextIndex = p.nextMediaItemIndex.takeIf { it in queue.indices } ?: -1,
         )
         if (p.isPlaying) startTicking()
     }
@@ -281,7 +284,7 @@ class Media3PlayerController(
         sleep?.cancel()
         sleep = null
         if (_state.value.sleepAtEndOfTrack) setPauseAtEnd(false)
-        _state.update { it.copy(sleepAt = null, sleepAtEndOfTrack = false) }
+        _state.update { it.copy(sleepAt = null, sleepMinutes = null, sleepAtEndOfTrack = false) }
     }
 
     private fun endSleepAtEnd() {

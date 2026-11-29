@@ -23,6 +23,7 @@ import app.echo.core.model.music.SourceSettings
 import app.echo.core.model.music.StreamMedia
 import app.echo.core.model.music.Streamable
 import app.echo.core.model.music.Track
+import app.echo.core.model.music.WorkList
 import app.echo.core.model.music.shelfFeed
 import app.echo.core.text.replaceAllLiteralIgnoreCase
 import app.echo.core.text.sortedByNatural
@@ -153,6 +154,21 @@ public class AsmrOneSource(
         },
     )
 
+    /** The site's lists (its front page's orders). */
+    override suspend fun loadList(list: WorkList): Feed<Shelf> {
+        val seed = kotlin.random.Random.nextInt(1, 100)
+        return worksFeed({ page ->
+            when (list) {
+                // What people play now; "Popular" is the most downloaded of all time.
+                WorkList.TRENDING -> api.getPopularWorks(page)
+                WorkList.POPULAR -> api.getWorks(page, order = "dl_count")
+                WorkList.NEW -> api.getWorks(page)
+                WorkList.RECOMMENDED -> api.getRecommendedWorks(page)
+                WorkList.RANDOM -> api.getWorks(page, order = "random", seed = seed)
+            }
+        })
+    }
+
     /**
      * Suggestions (search.feature.ts): tags typed in the query become `$tag:name$` tokens, and the last word
      * suggests tag completions. The Kotlin template's spacing is kept.
@@ -247,7 +263,7 @@ public class AsmrOneSource(
 
     private suspend fun getLyrics(workId: String, untranslatedTitle: String): Lyric? {
         val tree = api.getWorkMediaTree(workId)
-        val stripped = untranslatedTitle.replace(MP3_END, "").replace(WAV_END, "")
+        val stripped = untranslatedTitle.replace(AUDIO_END, "")
         val file = (MediaTree.findFile(tree, "$untranslatedTitle.vtt") as? TextNode)
             ?: (MediaTree.findFile(tree, "$stripped.lrc") as? TextNode)
             ?: return null
@@ -323,7 +339,7 @@ public class AsmrOneSource(
         /** Shelves slower than this are left out of the home feed. */
         const val SLOW_SHELF_TIMEOUT_MS = 4_000L
         val TAG_TOKEN = Regex("\\\$tag:.*?\\\$")
-        val MP3_END = Regex("\\.mp3$")
-        val WAV_END = Regex("\\.wav$")
+        // Node strips only mp3 and wav; works also come as mp4, m4a, flac … next to the same .lrc.
+        val AUDIO_END = Regex("\\.(?:mp3|wav|mp4|m4a|flac|ogg|opus)$", RegexOption.IGNORE_CASE)
     }
 }

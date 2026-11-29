@@ -36,6 +36,7 @@ import app.echo.android.R
 import app.echo.android.navigation.ShellActions
 import app.echo.data.fake.AppRelease
 import app.echo.data.fake.FakeUpdates
+import app.echo.data.fake.UpdateFeed
 import app.echo.data.model.Profile
 import app.echo.data.model.UpdateChannel
 import app.echo.data.model.UpdateSettings
@@ -118,8 +119,8 @@ fun EditProfileScreen(profile: Profile, onBack: () -> Unit, onProfile: (Profile.
                 SegmentedListItem(
                     headline = stringResource(R.string.settings_reset_profile),
                     supporting = stringResource(R.string.settings_reset_profile_summary),
-                    onClick = onReset,
-                    trailing = { EchoButton(stringResource(R.string.settings_reset), onReset, style = ButtonStyle.Outlined) },
+                    onClick = { dialog = DIALOG_RESET },
+                    trailing = { EchoButton(stringResource(R.string.settings_reset), { dialog = DIALOG_RESET }, style = ButtonStyle.Outlined) },
                 )
             }
         }
@@ -135,6 +136,13 @@ fun EditProfileScreen(profile: Profile, onBack: () -> Unit, onProfile: (Profile.
                 modifier = Modifier.padding(bottom = EchoSpacing.xl),
             )
         }
+        DIALOG_RESET -> AlertDialog(
+            onDismissRequest = { dialog = null },
+            title = { Text(stringResource(R.string.settings_reset_profile_title)) },
+            text = { Text(stringResource(R.string.settings_reset_profile_body)) },
+            confirmButton = { TextButton(onClick = { dialog = null; onReset() }) { Text(stringResource(R.string.settings_reset)) } },
+            dismissButton = { TextButton(onClick = { dialog = null }) { Text(stringResource(android.R.string.cancel)) } },
+        )
         DIALOG_NAME -> NameDialog(profile.name, onSave = { name -> onProfile { copy(name = name.trim()) }; dialog = null }) { dialog = null }
         DIALOG_AGE -> AgeDialog(profile.age ?: Profile.ADULT_AGE, onSave = { age -> onProfile { copy(age = age) }; dialog = null }) {
             dialog = null
@@ -143,6 +151,7 @@ fun EditProfileScreen(profile: Profile, onBack: () -> Unit, onProfile: (Profile.
 }
 
 private const val DIALOG_AVATAR = "avatar"
+private const val DIALOG_RESET = "reset"
 private const val DIALOG_NAME = "name"
 private const val DIALOG_AGE = "age"
 
@@ -191,6 +200,7 @@ fun UpdatesRoute(shell: ShellActions) = WithSettings("S.13") { state, vm ->
             vm.updates(change)
             if (turnedOn) shell.checkForUpdates()
         },
+        feed = vm.updates,
     )
 }
 
@@ -201,10 +211,11 @@ fun UpdatesScreen(
     onBack: () -> Unit,
     onUpdates: (UpdateSettings.() -> UpdateSettings) -> Unit,
     onUpdateNow: () -> Unit,
-    available: AppRelease? = FakeUpdates.available,
+    feed: UpdateFeed = FakeUpdates.feed,
 ) {
     var notes by rememberSaveable { mutableStateOf(false) }
-    val installed = FakeUpdates.installed
+    val installed = feed.installed
+    val available = feed.available
     SettingsFrame("S.13", stringResource(R.string.settings_updates), onBack, subtitle = stringResource(R.string.settings_updates_subtitle)) {
         if (available != null) {
             UpdateCard(available, installed, onUpdateNow, onNotes = { notes = true })
@@ -242,9 +253,9 @@ fun UpdatesScreen(
                 )
             }
         }
-        GroupLabel(stringResource(R.string.settings_group_history))
-        SegmentedList {
-            FakeUpdates.history.forEach { release ->
+        if (feed.history.isNotEmpty()) GroupLabel(stringResource(R.string.settings_group_history))
+        if (feed.history.isNotEmpty()) SegmentedList {
+            feed.history.forEach { release ->
                 item {
                     val current = release.version == installed.version
                     SegmentedInfoItem(

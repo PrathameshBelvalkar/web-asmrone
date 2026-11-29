@@ -86,8 +86,8 @@ class FakePlayerController(
     override fun toggleShuffle() = _state.update { it.copy(shuffle = !it.shuffle) }
     override fun toggleRepeat() = _state.update { it.copy(repeat = !it.repeat) }
     override fun setSleepTimer(minutes: Int?) =
-        _state.update { it.copy(sleepAt = minutes?.let { m -> now() + m * 60_000L }, sleepAtEndOfTrack = false) }
-    override fun sleepAtEndOfTrack() = _state.update { it.copy(sleepAt = null, sleepAtEndOfTrack = true) }
+        _state.update { it.copy(sleepAt = minutes?.let { m -> now() + m * 60_000L }, sleepMinutes = minutes, sleepAtEndOfTrack = false) }
+    override fun sleepAtEndOfTrack() = _state.update { it.copy(sleepAt = null, sleepMinutes = null, sleepAtEndOfTrack = true) }
     override fun clearUpNext() = _state.update { s -> s.current?.let { s.copy(queue = listOf(it), index = 0) } ?: s }
 
     override fun stop() {
@@ -103,7 +103,7 @@ class FakePlayerController(
                 val s = _state.value
                 if (!s.isPlaying) break
                 if (s.sleepAt != null && now() >= s.sleepAt) {
-                    _state.value = s.copy(isPlaying = false, sleepAt = null)
+                    _state.value = s.copy(isPlaying = false, sleepAt = null, sleepMinutes = null)
                     break
                 }
                 val pos = s.positionMs + (tickMs * s.speed).toLong()

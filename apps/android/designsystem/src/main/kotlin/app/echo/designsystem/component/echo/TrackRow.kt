@@ -20,6 +20,8 @@ import app.echo.designsystem.preview.EchoThemesPreview
 import app.echo.designsystem.preview.PreviewData
 import app.echo.designsystem.tokens.EchoSizes
 
+private const val UNKNOWN = "0:00"
+
 /**
  * A track in an ASMR list (Figma "List item/01 · Opening, whispered"): thumbnail, title, "artist · duration",
  * more button. The playing track is selected (primaryContainer, emphasized title) with an equalizer icon.
@@ -40,7 +42,8 @@ fun TrackRow(
 ) {
     SegmentedListItem(
         headline = title,
-        supporting = "$artist · $duration",
+        // Some sites give no artist, or no length per track.
+        supporting = listOf(artist, duration.takeUnless { it == UNKNOWN }.orEmpty()).filter { it.isNotEmpty() }.joinToString(" · ").ifEmpty { null },
         selected = if (playing) true else null,
         onClick = onClick,
         modifier = modifier,

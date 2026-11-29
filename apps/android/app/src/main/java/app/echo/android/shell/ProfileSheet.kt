@@ -10,6 +10,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import app.echo.android.R
+import app.echo.android.ui.formatTotal
 import app.echo.android.feature.settings.avatarChoice
 import app.echo.android.navigation.Route
 import app.echo.data.model.Profile
@@ -38,7 +39,7 @@ fun ProfileSheet(profile: Profile, stats: ProfileStats, onOpen: (Route) -> Unit,
             chips = listOf(
                 ChipSpec(pluralStringResource(R.plurals.profile_playlists, stats.playlists, stats.playlists), EchoIcons.QueueMusic),
                 ChipSpec(stringResource(R.string.profile_liked, stats.liked), EchoIcons.FavoriteFilled),
-                ChipSpec(stringResource(R.string.profile_listened, stats.listenedHours), EchoIcons.History),
+                ChipSpec(stringResource(R.string.profile_listened, formatTotal(stats.listenedMs)), EchoIcons.History),
             ),
             onClick = { onOpen(Route.Playlists) },
             style = ChipStyle.Assist,

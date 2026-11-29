@@ -9,6 +9,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalContext
 import android.content.Intent
+import app.echo.android.feature.shared.AddToPlaylistSheet
 import app.echo.android.feature.shared.LocalTrackActions
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.clickable
@@ -45,8 +46,8 @@ import app.echo.android.ui.echoViewModel
 import app.echo.android.ui.formatDuration
 import app.echo.android.ui.formatTotal
 import app.echo.data.fake.FakeCatalog
-import app.echo.data.model.Playlist
 import app.echo.data.model.Work
+import app.echo.data.remote.AsmrRouting
 import app.echo.data.repository.AsmrRepository
 import app.echo.data.repository.Load
 import app.echo.data.repository.PlayerController
@@ -64,7 +65,6 @@ import app.echo.designsystem.component.m3e.CoverRow
 import app.echo.designsystem.component.m3e.EchoButton
 import app.echo.designsystem.component.m3e.EchoButtonGroup
 import app.echo.designsystem.component.m3e.EchoIconButton
-import app.echo.designsystem.component.m3e.EchoSheet
 import app.echo.designsystem.component.m3e.EchoSmallAppBar
 import app.echo.designsystem.component.m3e.IconButtonShape
 import app.echo.designsystem.component.m3e.IconButtonStyle
@@ -93,7 +93,6 @@ data class AsmrWorkUiState(
     val similar: List<Work> = emptyList(),
     val liked: Boolean = false,
     val playingTrackId: String? = null,
-    val playlists: List<Playlist> = emptyList(),
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -110,20 +109,14 @@ class AsmrWorkViewModel(
         asmr.similar(id).map { (it as? Load.Content)?.value.orEmpty() },
         playlists.isWorkLiked(id),
         player.state.map { it.current?.id },
-        playlists.playlists,
-    ) { work, similar, liked, playing, lists -> AsmrWorkUiState(work, similar, liked, playing, lists) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AsmrWorkUiState())
+    ) { work, similar, liked, playing -> AsmrWorkUiState(work, similar, liked, playing) }
+        .stateIn(viewModelScope, SharingStarted.Lazily, AsmrWorkUiState())
 
     fun retry() { reload.value++ }
 
     fun toggleLike() = viewModelScope.launch {
         val s = state.value
         (s.work as? Load.Content)?.value?.let { playlists.setWorkLiked(it, !s.liked) }
-    }
-
-    /** Adds every track of the work to [playlistId]. */
-    fun addToPlaylist(playlistId: Long) = viewModelScope.launch {
-        (state.value.work as? Load.Content)?.value?.tracks?.forEach { playlists.add(playlistId, it) }
     }
 }
 
@@ -153,20 +146,8 @@ fun AsmrWorkRoute(id: String, shell: ShellActions, contentPadding: PaddingValues
         onRetry = vm::retry,
     )
     if (addToPlaylist) {
-        EchoSheet(onDismiss = { addToPlaylist = false }, title = stringResource(R.string.work_add_to_playlist)) {
-            SegmentedList(Modifier.padding(bottom = EchoSpacing.xxl)) {
-                state.playlists.forEach { p ->
-                    item {
-                        SegmentedListItem(
-                            headline = p.name,
-                            supporting = pluralStringResource(R.plurals.results_tracks_count, p.trackCount, p.trackCount),
-                            onClick = { vm.addToPlaylist(p.id); addToPlaylist = false },
-                            leading = { Icon(painterResource(EchoIcons.QueueMusic), null) },
-                        )
-                    }
-                }
-            }
-        }
+        val tracks = (state.work as? Load.Content)?.value?.tracks.orEmpty()
+        AddToPlaylistSheet(tracks, onDismiss = { addToPlaylist = false })
     }
 }
 
@@ -218,8 +199,8 @@ private fun WorkContent(
         item {
             MediaHeader(
                 title = work.title,
-                artist = work.circle,
-                meta = listOf(stringResource(R.string.work_meta, work.code.orEmpty(), work.tracks.size, total)),
+                artist = work.circle.ifEmpty { null },
+                meta = listOf(listOfNotNull(work.code, trackCount(work.tracks.size), total.takeIf { work.totalDurationMs > 0 }).joinToString(" · ")),
                 cover = work.coverUrl,
                 onArtistClick = { onArtist(work.circleId ?: work.circle) },
                 coverKey = CoverKeys.work(work.id),
@@ -235,8 +216,8 @@ private fun WorkContent(
         }
         item {
             EchoButtonGroup {
-                EchoButton(stringResource(R.string.work_play), { onPlay(0, false) }, size = ComponentSize.M, icon = EchoIcons.PlayArrowFilled)
-                EchoButton(stringResource(R.string.work_shuffle), { onPlay(0, true) }, style = ButtonStyle.Tonal, size = ComponentSize.M, icon = EchoIcons.Shuffle)
+                EchoButton(stringResource(R.string.work_play), { onPlay(0, false) }, size = ComponentSize.M, icon = EchoIcons.PlayArrowFilled, enabled = work.tracks.isNotEmpty())
+                EchoButton(stringResource(R.string.work_shuffle), { onPlay(0, true) }, style = ButtonStyle.Tonal, size = ComponentSize.M, icon = EchoIcons.Shuffle, enabled = work.tracks.isNotEmpty())
                 Spacer(Modifier.weight(1f))
                 LikeButton(liked = state.liked, onToggle = onLike)
                 EchoIconButton(EchoIcons.PlaylistAdd, stringResource(R.string.work_add_to_playlist), onAddToPlaylist, size = ComponentSize.M)
@@ -261,7 +242,7 @@ private fun WorkContent(
                 item {
                     SegmentedListItem(
                         headline = stringResource(R.string.work_main_audio),
-                        supporting = stringResource(R.string.work_folder_meta, work.tracks.size, total),
+                        supporting = listOfNotNull(trackCount(work.tracks.size), total.takeIf { work.totalDurationMs > 0 }).joinToString(" · "),
                         onClick = { folderOpen = !folderOpen },
                         leading = { Icon(painterResource(EchoIcons.FolderFilled), null) },
                         trailing = {
@@ -278,7 +259,12 @@ private fun WorkContent(
                         item {
                             SegmentedListItem(
                                 headline = t.title,
-                                supporting = if (playing) stringResource(R.string.work_playing, formatDuration(t.durationMs)) else formatDuration(t.durationMs),
+                                // hentaiasmr.moe gives no lengths per track.
+                                supporting = when {
+                                    t.durationMs <= 0 -> if (playing) stringResource(R.string.work_playing_now) else null
+                                    playing -> stringResource(R.string.work_playing, formatDuration(t.durationMs))
+                                    else -> formatDuration(t.durationMs)
+                                },
                                 selected = if (playing) true else null,
                                 onClick = { onPlay(i, false) },
                                 leading = { Icon(painterResource(if (playing) EchoIcons.QueueMusic else EchoIcons.MusicNote), null) },
@@ -300,16 +286,18 @@ private fun WorkContent(
     }
 }
 
-private const val DESCRIPTION_LINES = 3
-private const val ASMR_ONE = "asmr.one"
+@Composable
+private fun trackCount(n: Int) = pluralStringResource(R.plurals.results_tracks_count, n, n)
 
-/** The work's ⋮: Share and Open on asmr.one. */
+private const val DESCRIPTION_LINES = 3
+
+/** The work's ⋮: Share and Open on its site. */
 @Composable
 private fun WorkMenu(work: Work) {
     var open by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val uri = LocalUriHandler.current
-    val url = "https://$ASMR_ONE/work/${work.code ?: work.id}"
+    val url = AsmrRouting.workUrl(work)
     Box {
         EchoIconButton(EchoIcons.MoreVert, stringResource(app.echo.designsystem.R.string.echo_cd_more), { open = true })
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
@@ -322,7 +310,7 @@ private fun WorkMenu(work: Work) {
                 },
             )
             DropdownMenuItem(
-                text = { Text(stringResource(R.string.menu_open_site, ASMR_ONE)) },
+                text = { Text(stringResource(R.string.menu_open_site, AsmrRouting.siteOf(work.id))) },
                 leadingIcon = { Icon(painterResource(EchoIcons.OpenInNew), null) },
                 onClick = { open = false; uri.openUri(url) },
             )

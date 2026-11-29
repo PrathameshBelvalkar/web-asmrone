@@ -36,7 +36,10 @@ object Sources {
     val javDatabase = Source("javdatabase", "javdatabase", "Movies & idols · streams via jav.guru", Section.JAV, beta = true)
     val hanime = Source("hanime", "Hentai", "hanime catalog · videos via hentaibros", Section.HENTAI)
 
-    val all: List<Source> = listOf(asmrOne, japaneseAsmr, jasmr, hentaiAsmr, threeHentai, javDatabase, hanime)
+    val all: List<Source> = listOf(asmrOne, jasmr, hentaiAsmr, threeHentai, javDatabase, hanime)
 
-    fun byId(id: String): Source? = all.firstOrNull { it.id == id }
+    /** Not offered for now, but works saved from it still open. */
+    val hidden: List<Source> = listOf(japaneseAsmr)
+
+    fun byId(id: String): Source? = (all + hidden).firstOrNull { it.id == id }
 }

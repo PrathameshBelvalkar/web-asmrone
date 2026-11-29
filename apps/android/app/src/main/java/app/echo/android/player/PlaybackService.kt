@@ -47,6 +47,8 @@ class PlaybackService : MediaSessionService() {
             .setSeekBackIncrementMs(skipMs)
             .setSeekForwardIncrementMs(skipMs)
             .build()
+        // Some works are video files (jasmr.net): only their sound is played, so no video decoder is needed.
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, true).build()
         player.addListener(object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
                 Timber.w(error, "Playback failed")

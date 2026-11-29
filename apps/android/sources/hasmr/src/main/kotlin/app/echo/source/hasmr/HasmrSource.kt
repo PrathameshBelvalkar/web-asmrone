@@ -22,6 +22,7 @@ import app.echo.core.model.music.StreamMedia
 import app.echo.core.model.music.StreamSource
 import app.echo.core.model.music.Streamable
 import app.echo.core.model.music.Track
+import app.echo.core.model.music.WorkList
 import app.echo.core.model.music.browseCategory
 import app.echo.core.model.music.categoriesShelf
 import app.echo.core.model.music.itemShelf
@@ -139,6 +140,14 @@ public class HasmrSource(
     )
 
     override suspend fun loadSearchFeed(query: String): Feed<Shelf> = listingFeed("/?s=${encodeURIComponent(query)}")
+
+    override suspend fun loadList(list: WorkList): Feed<Shelf>? = when (list) {
+        WorkList.TRENDING -> listingFeed("/今週人気の")
+        WorkList.POPULAR -> listingFeed("/?filter=popular")
+        WorkList.NEW -> listingFeed("/")
+        WorkList.RANDOM -> listingFeed("/?filter=random")
+        WorkList.RECOMMENDED -> null
+    }
 
     override suspend fun quickSearch(query: String): List<QuickSearchItem> {
         val cards = HasmrParsers.parseListing(client.page("/?s=${encodeURIComponent(query)}"), HasmrIds.SITE).cards

@@ -17,12 +17,16 @@ import androidx.compose.material3.IconButtonDefaults.IconButtonWidthOption
 import androidx.compose.material3.IconButtonShapes
 import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.IconToggleButtonShapes
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.OutlinedIconToggleButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import app.echo.designsystem.icon.EchoIcons
@@ -44,6 +48,7 @@ enum class IconButtonWidth { Narrow, Uniform, Wide }
  * (like, bookmark, repeat …); [checkedIcon] is shown while checked (usually the filled variant).
  * Always 48 dp touch target. Shape morphs on press with the expressive fast spatial spring.
  */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun EchoIconButton(
     @DrawableRes icon: Int,
@@ -57,11 +62,16 @@ fun EchoIconButton(
     checked: Boolean? = null,
     @DrawableRes checkedIcon: Int = icon,
     enabled: Boolean = true,
+    /** Shows the loading indicator instead of the icon; the button still works. */
+    loading: Boolean = false,
 ) {
     val container = containerSize(size, width)
     val iconSize = iconSize(size)
     val content: @Composable () -> Unit = {
-        Icon(
+        if (loading) LoadingIndicator(
+            Modifier.size(iconSize * LOADING_SCALE).semantics { if (contentDescription != null) this.contentDescription = contentDescription },
+            color = LocalContentColor.current,
+        ) else Icon(
             painter = painterResource(if (checked == true) checkedIcon else icon),
             contentDescription = contentDescription,
             modifier = Modifier.size(iconSize),
@@ -88,6 +98,9 @@ fun EchoIconButton(
         }
     }
 }
+
+/** The indicator's shape fills less of its box than an icon does. */
+private const val LOADING_SCALE = 1.25f
 
 private fun containerSize(size: ComponentSize, width: IconButtonWidth): DpSize {
     val option = when (width) {

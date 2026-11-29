@@ -6,6 +6,7 @@ import app.echo.data.model.GenreGroup
 import app.echo.data.model.HentaiTag
 import app.echo.data.model.Lyric
 import app.echo.data.model.MovieList
+import app.echo.data.model.AsmrFeedKind
 import app.echo.data.model.AsmrHome
 import app.echo.data.model.AsmrSearchResults
 import app.echo.data.model.Gallery
@@ -35,7 +36,8 @@ import kotlinx.coroutines.flow.Flow
  */
 
 interface AsmrRepository {
-    fun home(tab: Int): Flow<Load<AsmrHome>>
+    /** Emits again as rows arrive. */
+    fun home(): Flow<Load<AsmrHome>>
     fun work(id: String): Flow<Load<Work>>
     /** By id or by name (work chips carry names). */
     fun artist(id: String): Flow<Load<ArtistPage>>
@@ -44,8 +46,12 @@ interface AsmrRepository {
     fun trendingSearches(): Flow<List<String>>
     /** 1.2 SUGGESTIONS while typing. */
     fun suggestions(query: String): Flow<List<String>>
-    /** 1.4 Feed: tab 1 Popular · 2 New · 3 Recommended, over [period]. */
-    fun feed(tab: Int, period: FeedPeriod): Flow<Load<List<Work>>>
+    /** 1.4 Feed: a page of a list (the first is 1; the next ones in order). */
+    fun feed(kind: AsmrFeedKind, period: FeedPeriod, page: Int = 1): Flow<Load<Paged<Work>>>
+    /** Whether [feed] can be limited to a period (no real site can). */
+    val feedHasPeriods: Boolean
+    /** The artist page of a track ("Go to artist"), or null when its site has none. */
+    suspend fun artistId(track: Track): String?
     /** 1.10 synced lyrics of a track; empty when it has none. */
     fun lyrics(track: Track): Flow<List<Lyric>>
     /** 1.5 "More like this". */

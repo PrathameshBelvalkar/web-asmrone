@@ -18,7 +18,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import app.echo.designsystem.component.m3e.UncontainedItemWidth
+import app.echo.designsystem.component.m3e.uncontainedItemWidth
 import app.echo.designsystem.preview.EchoPreviews
 import app.echo.designsystem.preview.EchoThemesPreview
 import app.echo.designsystem.preview.PreviewData
@@ -35,7 +35,7 @@ fun CoverCard(
     image: Any?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    width: Dp = UncontainedItemWidth,
+    width: Dp = uncontainedItemWidth(),
     aspectRatio: Float = 1f,
     overlay: (@Composable () -> Unit)? = null,
     /** Shared-element key: the cover moves into the page that opens ([CoverKeys]). */
@@ -65,7 +65,7 @@ fun ContinueCard(
     image: Any?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    width: Dp = UncontainedItemWidth,
+    width: Dp = uncontainedItemWidth(),
     aspectRatio: Float = 1f,
     sharedKey: String? = null,
 ) {

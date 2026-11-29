@@ -9,7 +9,6 @@ import app.echo.data.fake.FakeCatalog
 import app.echo.data.model.Profile
 import app.echo.data.model.Source
 import app.echo.data.repository.PlayerState
-import app.echo.data.fake.FakeUpdates
 import app.echo.data.model.Section
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -29,8 +28,8 @@ data class ShellState(
     val player: PlayerState,
 )
 
-/** P.1 chips: playlists, liked tracks and hours listened. */
-data class ProfileStats(val playlists: Int = 0, val liked: Int = 0, val listenedHours: Int = 0)
+/** P.1 chips: playlists, liked tracks and time listened. */
+data class ProfileStats(val playlists: Int = 0, val liked: Int = 0, val listenedMs: Long = 0)
 
 /** The update sheet over the shell: S.14 offers the update, S.15 downloads it. */
 enum class UpdateStep { OFFER, DOWNLOADING }
@@ -58,7 +57,11 @@ class ShellViewModel(private val container: AppContainer) : ViewModel() {
         return SectionNav.start(profile, settings.lastSourceId)
     }
 
-    fun selectSource(source: Source) = viewModelScope.launch { container.settings.setLastSource(source.id) }
+    /** Picking an ASMR source also makes it S.3's music source: they are the same choice. */
+    fun selectSource(source: Source) = viewModelScope.launch {
+        container.settings.setLastSource(source.id)
+        if (source.section == Section.ASMR) container.settings.updateAsmr { copy(musicSource = source.id) }
+    }
 
     fun finishOnboarding() = viewModelScope.launch { container.profile.update { copy(onboardingDone = true) } }
 
@@ -72,13 +75,16 @@ class ShellViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     val player get() = container.player
+    val updates get() = container.updates
+
+    suspend fun artistId(track: app.echo.data.model.Track): String? = container.asmr.artistId(track)
 
     val stats: StateFlow<ProfileStats> = combine(
         container.playlists.playlists,
         container.playlists.liked,
         container.library.history(Section.ASMR),
     ) { playlists, liked, history ->
-        ProfileStats(playlists.size, liked.size, (history.sumOf { it.positionMs } / HOUR_MS).toInt())
+        ProfileStats(playlists.size, liked.size, history.sumOf { it.positionMs })
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ProfileStats())
 
     private val _update = MutableStateFlow<UpdateStep?>(null)
@@ -88,13 +94,19 @@ class ShellViewModel(private val container: AppContainer) : ViewModel() {
     private var download: Job? = null
 
     init {
+        // A stored source that isn't offered any more (hidden, or adult sources turned off): the screens show another
+        // one, so requests must go to that one too.
+        viewModelScope.launch {
+            combine(container.settings.settings, container.profile.profile) { s, p -> s.lastSourceId to SectionNav.activeSource(s.lastSourceId, p) to p.onboardingDone }
+                .collect { (ids, onboarded) -> if (onboarded && ids.first != ids.second.id) selectSource(ids.second) }
+        }
         // S.13 "Check for updates automatically": once per launch, after onboarding, unless Later skipped it.
         viewModelScope.launch {
             delay(UPDATE_CHECK_DELAY_MS)
-            val release = FakeUpdates.available ?: return@launch
-            val updates = container.settings.settings.first().updates
+            val release = updates.available ?: return@launch
+            val stored = container.settings.settings.first().updates
             val profile = container.profile.profile.first()
-            if (profile.onboardingDone && updates.autoCheck && updates.skippedVersion != release.version && _update.value == null) {
+            if (profile.onboardingDone && stored.autoCheck && stored.skippedVersion != release.version && _update.value == null) {
                 _update.value = UpdateStep.OFFER
             }
         }
@@ -102,12 +114,12 @@ class ShellViewModel(private val container: AppContainer) : ViewModel() {
 
     /** A check asked for by hand (S.13): offers the update even if Later skipped it before. */
     fun checkForUpdates() {
-        if (FakeUpdates.available != null && _update.value == null) _update.value = UpdateStep.OFFER
+        if (updates.available != null && _update.value == null) _update.value = UpdateStep.OFFER
     }
 
     /** S.14 Later: don't offer this version again. */
     fun skipUpdate() {
-        val version = FakeUpdates.available?.version
+        val version = updates.available?.version
         viewModelScope.launch { container.settings.updateUpdates { copy(skippedVersion = version) } }
         _update.value = null
     }
@@ -155,7 +167,6 @@ class ShellViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     private companion object {
-        const val HOUR_MS = 3_600_000L
         const val UPDATE_CHECK_DELAY_MS = 1_500L
         const val DOWNLOAD_TICK_MS = 250L
         const val DOWNLOAD_MS = 20_000L

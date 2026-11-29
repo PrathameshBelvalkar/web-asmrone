@@ -19,6 +19,9 @@ import app.echo.services.AsmrService
 import timber.log.Timber
 import app.echo.data.DataModule
 import app.echo.data.fake.FakeAsmrRepository
+import app.echo.data.fake.AppRelease
+import app.echo.data.fake.FakeUpdates
+import app.echo.data.fake.UpdateFeed
 import app.echo.data.model.CatalogMode
 import app.echo.data.remote.RemoteAsmrRepository
 import app.echo.data.remote.RemoteHentaiRepository
@@ -104,6 +107,17 @@ class AppContainer(context: Context) {
      */
     private val _catalogMode = MutableStateFlow(CatalogMode.forced() ?: runBlocking { settings.settings.first().catalogMode })
     val catalogMode: CatalogMode get() = _catalogMode.value
+
+    /**
+     * The versions S.11 and S.13 show. Only the fake catalogue offers the fake update: the real app has no update
+     * check yet, so it says what is installed and nothing else.
+     */
+    val updates: UpdateFeed
+        get() = if (catalogMode == CatalogMode.FAKE) {
+            FakeUpdates.feed
+        } else {
+            UpdateFeed(AppRelease(BuildConfig.VERSION_NAME, 0f, ""), available = null, history = emptyList())
+        }
 
     val fakeConfig = FakeConfig()
     private val fake = Catalog(

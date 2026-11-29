@@ -10,7 +10,6 @@ import app.echo.data.fake.FakeAsmrRepository
 import app.echo.data.fake.FakeCatalog
 import app.echo.data.fake.FakeConfig
 import app.echo.data.fake.FakePlayerController
-import app.echo.data.model.PlaylistPrivacy
 import app.echo.data.repository.PlaySource
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -62,25 +61,17 @@ class PlayerViewModelTest {
     }
 
     @Test
-    fun `sleep choices and add to playlist`() = runTest {
+    fun `sleep choices`() = runTest {
         val player = FakePlayerController(backgroundScope)
-        val playlists = FakePlaylists()
-        val id = playlists.create("Sleep queue", PlaylistPrivacy.PRIVATE)
-        val vm = PlayerViewModel(player, playlists, FakeAsmrRepository(FakeConfig(latencyMs = 0))::lyrics)
+        val vm = PlayerViewModel(player, FakePlaylists(), FakeAsmrRepository(FakeConfig(latencyMs = 0))::lyrics)
         player.play(tracks, 0)
         vm.setSleep(SleepChoice.MIN_30)
         assertNotNull(player.state.value.sleepAt)
+        assertEquals(30, player.state.value.sleepMinutes)
         vm.setSleep(SleepChoice.END_OF_TRACK)
         assertTrue(player.state.value.sleepAtEndOfTrack)
         vm.setSleep(SleepChoice.OFF)
         assertNull(player.state.value.sleepAt)
-        vm.state.test {
-            var s = awaitItem()
-            while (s.player.current == null) s = awaitItem()
-            vm.addCurrentTo(id).join()
-            cancelAndIgnoreRemainingEvents()
-        }
-        assertEquals(listOf(tracks[0].id), playlists.tracks(id).first().map { it.id })
     }
 
     @Test

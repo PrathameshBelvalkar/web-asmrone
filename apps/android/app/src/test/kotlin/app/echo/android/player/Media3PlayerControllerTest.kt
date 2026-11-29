@@ -227,6 +227,29 @@ class Media3PlayerControllerTest {
     }
 
     @Test
+    fun `the track shows as loading until it plays, and the next one is the player's`() {
+        c.play(queue, 0, "Work")
+        assertTrue(c.state.value.isLoading)
+        until("playing") { !c.state.value.isLoading && player.isPlaying }
+        assertFalse(c.state.value.failed)
+        assertEquals("t2", c.state.value.next?.id)
+        c.skipTo(3)
+        until("last") { c.state.value.index == 3 }
+        assertNull(c.state.value.next)
+        c.toggleRepeat()
+        until("repeat") { c.state.value.next?.id == "t1" }
+    }
+
+    @Test
+    fun `sleep keeps the minutes picked`() {
+        play()
+        c.setSleepTimer(15)
+        assertEquals(15, c.state.value.sleepMinutes)
+        c.setSleepTimer(null)
+        assertNull(c.state.value.sleepMinutes)
+    }
+
+    @Test
     fun `stop empties the queue, and a lost service leaves nothing playing`() {
         play()
         c.stop()

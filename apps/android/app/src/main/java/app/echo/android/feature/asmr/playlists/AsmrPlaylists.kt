@@ -219,7 +219,7 @@ fun AsmrPlaylistsScreen(
                                             p.trackCount,
                                         ),
                                         onClick = { onPlaylist(p.id) },
-                                        leading = { CoverImage(null, null, Modifier.size(52.dp), shape = MaterialTheme.shapes.small) },
+                                        leading = { CoverImage(p.coverUrl, null, Modifier.size(52.dp), shape = MaterialTheme.shapes.small) },
                                         trailing = { PlaylistMenu(p, onRename, onDelete) },
                                     )
                                 }
@@ -229,7 +229,7 @@ fun AsmrPlaylistsScreen(
                             state.favourites.forEach { w ->
                                 item {
                                     SegmentedListItem(
-                                        headline = w.title, supporting = w.circle, onClick = { onWork(w.id) },
+                                        headline = w.title, supporting = w.circle.ifEmpty { null }, onClick = { onWork(w.id) },
                                         leading = { CoverImage(w.coverUrl, null, Modifier.size(52.dp), shape = MaterialTheme.shapes.small) },
                                     )
                                 }

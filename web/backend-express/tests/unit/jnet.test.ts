@@ -94,7 +94,10 @@ describe('jasmr.net tracks and their offsets in the work file', () => {
     expect(workCodeOf('jnet:RJ01670247#2')).toBe('RJ01670247');
     const url = `${SITE}/media/audio/RJ01670247.m4a`;
     expect(decodeStreamId(streamId(url))).toBe(url);
+    const video = `${SITE}/media/video/RJ300204.mp4`; // some works are one video file
+    expect(decodeStreamId(streamId(video))).toBe(video);
     expect(decodeStreamId(streamId('https://evil.example/media/audio/x.m4a'))).toBeNull();
+    expect(decodeStreamId(streamId(`${SITE}/media/images/x.webp`))).toBeNull();
     expect(decodeStreamId(streamId(`${SITE}/api/v1/status`))).toBeNull();
   });
 });

@@ -33,6 +33,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -54,13 +56,13 @@ import app.echo.android.R
 import app.echo.android.feature.asmr.player.PlayerMoreSheet
 import app.echo.android.feature.asmr.player.PlayerNav
 import app.echo.android.feature.asmr.player.PlayerPages
+import app.echo.android.feature.asmr.player.PlayerSleepSheet
 import app.echo.android.feature.asmr.player.PlayerViewModel
 import app.echo.android.ui.echoViewModel
 import app.echo.data.repository.PlaySource
 import app.echo.android.navigation.Chrome
 import app.echo.android.navigation.EchoNavHost
 import app.echo.android.navigation.Route
-import app.echo.data.fake.FakeUpdates
 import app.echo.android.feature.settings.avatarChoice
 import app.echo.designsystem.component.echo.LocalProfileAvatar
 import androidx.compose.runtime.CompositionLocalProvider
@@ -103,21 +105,35 @@ fun EchoAppScaffold(vm: ShellViewModel, start: Route, nav: NavHostController = r
     var showProfile by rememberSaveable { mutableStateOf(false) }
     var playerPage by rememberSaveable { mutableStateOf(PlayerPage.NowPlaying) }
     var showPlayerMore by rememberSaveable { mutableStateOf(false) }
+    var showPlayerSleep by rememberSaveable { mutableStateOf(false) }
     val tipAnchors = remember { TipAnchors() }
     var tourStep by rememberSaveable { mutableIntStateOf(0) }
     val sheet = rememberPlayerSheetState()
     val playerVm = echoViewModel { PlayerViewModel(it.player, it.playlists) { t -> it.asmr.lyrics(t) } }
     val playerState by playerVm.state.collectAsStateWithLifecycle()
+    val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val noArtist = stringResource(R.string.player_no_artist)
+    val openArtist = remember(nav) {
+        { track: Track ->
+            scope.launch {
+                val id = vm.artistId(track)
+                if (sheet.currentValue == PlayerSheetValue.Expanded) sheet.collapse()
+                if (id != null) nav.navigate(Route.Artist(id)) else snackbar.showSnackbar(noArtist)
+            }
+            Unit
+        }
+    }
     val playerNav = remember(nav) {
         PlayerNav(
             collapse = sheet::collapse,
             openPage = { playerPage = it },
             openMore = { showPlayerMore = true },
+            openSleep = { showPlayerSleep = true },
             goToWork = { sheet.collapse(); nav.navigate(Route.Work(it)) },
-            goToArtist = { sheet.collapse(); nav.navigate(Route.Artist(it)) },
+            goToArtist = { track -> openArtist(track) },
         )
     }
-    val snackbar = remember { SnackbarHostState() }
 
     ImmersiveSystemBars(hidden = spec?.hidesSystemBars == true)
 
@@ -206,7 +222,12 @@ fun EchoAppScaffold(vm: ShellViewModel, start: Route, nav: NavHostController = r
                     stringResource(R.string.nav_home), stringResource(R.string.nav_search), stringResource(R.string.nav_library),
                 ),
                 selected = tab.ordinal,
-                onSelect = { i -> nav.navigateToTab(section, Tab.entries[i]); tab = Tab.entries[i] },
+                onSelect = { i ->
+                    val target = Tab.entries[i]
+                    // The tab you are in: back to its first screen.
+                    if (target != tab || !nav.popBackStack(SectionNav.root(section, target), inclusive = false)) nav.navigateToTab(section, target)
+                    tab = target
+                },
                 modifier = Modifier.align(Alignment.BottomCenter).onSizeChanged { navBarHeightPx = it.height }.testTag("navbar"),
             )
         }
@@ -220,13 +241,15 @@ fun EchoAppScaffold(vm: ShellViewModel, start: Route, nav: NavHostController = r
                     MiniPlayer(
                         title = p.current?.title.orEmpty(),
                         artist = p.current?.artist.orEmpty(),
-                        cover = null,
+                        cover = p.current?.coverUrl,
                         isPlaying = p.isPlaying,
                         progress = { vm.state.value?.player?.progress ?: 0f },
                         onPlayPause = vm.player::playPause,
                         onNext = vm.player::next,
                         onClick = sheet::expand,
                         modifier = Modifier.testTag("miniplayer"),
+                        loading = p.isLoading,
+                        error = stringResource(R.string.player_failed).takeIf { p.failed },
                     )
                 },
                 fullPlayer = { PlayerPages(playerState, playerPage, playerVm, playerNav) },
@@ -274,7 +297,7 @@ fun EchoAppScaffold(vm: ShellViewModel, start: Route, nav: NavHostController = r
             track = track,
             extras = extras,
             onWork = { if (sheet.currentValue == PlayerSheetValue.Expanded) sheet.collapse(); nav.navigate(Route.Work(it)) },
-            onArtist = { if (sheet.currentValue == PlayerSheetValue.Expanded) sheet.collapse(); nav.navigate(Route.Artist(it)) },
+            onArtist = openArtist,
             onDismiss = { trackActions = null },
         )
     }
@@ -306,7 +329,7 @@ fun EchoAppScaffold(vm: ShellViewModel, start: Route, nav: NavHostController = r
         ProfileSheet(shell.profile, stats, onOpen = { showProfile = false; nav.navigate(it) }, onDismiss = { showProfile = false })
     }
     val updateStep by vm.update.collectAsStateWithLifecycle()
-    val release = FakeUpdates.available
+    val release = vm.updates.available
     if (updateStep != null && release != null) {
         val progress by vm.updateProgress.collectAsStateWithLifecycle()
         UpdateSheet(
@@ -320,6 +343,7 @@ fun EchoAppScaffold(vm: ShellViewModel, start: Route, nav: NavHostController = r
             onInstall = vm::installUpdate,
         )
     }
+    if (showPlayerSleep) PlayerSleepSheet(playerState, playerVm, onDismiss = { showPlayerSleep = false })
     if (showPlayerMore) {
         PlayerMoreSheet(playerState, playerVm, playerNav, onDismiss = { showPlayerMore = false })
     }
@@ -331,10 +355,12 @@ private val MiniPlayerReserve = app.echo.designsystem.component.echo.MiniPlayerH
 /** Tabs keep their own back stacks (saveState / restoreState), anchored on the section's Home (§10.2). */
 fun NavHostController.navigateToTab(section: Section, tab: Tab) {
     val home = SectionNav.root(section, Tab.HOME)
+    // Home is under every tab: going there only takes the others off. (Navigating to it would bring back what was
+    // last saved above it, so Home opened the Library again.)
+    if (tab == Tab.HOME && popBackStack(home, inclusive = false, saveState = true)) return
     navigate(SectionNav.root(section, tab)) {
         launchSingleTop = true
         popUpTo(home) { saveState = true }
-        launchSingleTop = true
         restoreState = true
     }
 }

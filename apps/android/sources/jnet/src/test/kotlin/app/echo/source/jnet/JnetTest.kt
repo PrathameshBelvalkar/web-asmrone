@@ -97,6 +97,8 @@ class JnetTest {
         assertEquals("RJ01670247", JnetIds.workCodeOf("jnet:RJ01670247#2"))
         val url = "$site/media/audio/RJ01670247.m4a"
         assertEquals(url, JnetIds.decodeStreamId(JnetIds.streamId(url)))
+        val video = "$site/media/video/RJ300204.mp4" // some works are one video file
+        assertEquals(video, JnetIds.decodeStreamId(JnetIds.streamId(video)))
         assertNull(JnetIds.decodeStreamId(JnetIds.streamId("https://evil.example/media/audio/x.m4a")))
         assertNull(JnetIds.decodeStreamId(JnetIds.streamId("$site/api/v1/status")))
         assertEquals("Femdom Atelier", JnetIds.circleNameOf(JnetIds.circleArtistId("Femdom Atelier")))

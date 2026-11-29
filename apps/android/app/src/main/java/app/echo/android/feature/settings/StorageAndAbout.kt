@@ -41,6 +41,7 @@ import app.echo.android.navigation.Route
 import app.echo.android.navigation.ShellActions
 import app.echo.android.ui.echoViewModel
 import app.echo.data.fake.FakeUpdates
+import app.echo.data.fake.UpdateFeed
 import app.echo.data.model.CatalogMode
 import app.echo.designsystem.component.m3e.ButtonStyle
 import app.echo.designsystem.component.m3e.ComponentSize
@@ -210,6 +211,7 @@ fun AboutRoute(shell: ShellActions) {
         // Debug builds only: switch between FakeCatalog and the real sites.
         catalogMode = if (BuildConfig.DEBUG) container.catalogMode else null,
         onCatalogMode = shell::switchCatalog,
+        updates = container.updates,
     )
 }
 
@@ -220,9 +222,10 @@ fun AboutScreen(
     onOpen: (Route) -> Unit,
     catalogMode: CatalogMode? = null,
     onCatalogMode: (CatalogMode) -> Unit = {},
+    updates: UpdateFeed = FakeUpdates.feed,
 ) {
     val uri = LocalUriHandler.current
-    val update = FakeUpdates.available
+    val update = updates.available
     SettingsFrame("S.11", stringResource(R.string.settings_about), onBack, subtitle = stringResource(R.string.settings_about_subtitle)) {
         Column(
             Modifier.fillMaxWidth().padding(vertical = EchoSpacing.l),
@@ -240,7 +243,7 @@ fun AboutScreen(
             }
             Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineSmallEmphasized)
             Text(
-                stringResource(R.string.settings_about_version, FakeUpdates.installed.version),
+                stringResource(R.string.settings_about_version, updates.installed.version),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,

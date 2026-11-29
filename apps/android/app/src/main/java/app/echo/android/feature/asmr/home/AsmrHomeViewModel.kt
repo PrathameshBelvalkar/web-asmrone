@@ -17,7 +17,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 
-/** 1.1 Home: the For you feed, Continue listening (Room) and Trending tracks. */
+/** 1.1 Home: the For you feed, Continue listening (Room), Trending tracks and the site's lists. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class AsmrHomeViewModel(
     asmr: AsmrRepository,
@@ -27,7 +27,7 @@ class AsmrHomeViewModel(
     private val reload = MutableStateFlow(0)
 
     val state: StateFlow<AsmrHomeUiState> = combine(
-        reload.flatMapLatest { asmr.home(tab = 0) },
+        reload.flatMapLatest { asmr.home() },
         library.continueIn(Section.ASMR),
         player.state.map { it.current?.id }.distinctUntilChanged(),
     ) { home, continueListening, playing ->
@@ -35,9 +35,12 @@ class AsmrHomeViewModel(
             Load.Loading -> AsmrHomeUiState.Loading
             is Load.Error -> AsmrHomeUiState.Error(home.kind)
             Load.Empty -> AsmrHomeUiState.Content(emptyList(), continueListening, emptyList(), playing)
-            is Load.Content -> AsmrHomeUiState.Content(home.value.featured, continueListening, home.value.trending, playing)
+            is Load.Content -> home.value.let {
+                AsmrHomeUiState.Content(it.featured, continueListening, it.trending, playing, it.shelves, it.tabs, it.loading)
+            }
         }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AsmrHomeUiState.Loading)
+        // Lazily: coming back to Home keeps the rows and the scroll position (Random would be another draw).
+    }.stateIn(viewModelScope, SharingStarted.Lazily, AsmrHomeUiState.Loading)
 
     fun retry() { reload.value++ }
 }

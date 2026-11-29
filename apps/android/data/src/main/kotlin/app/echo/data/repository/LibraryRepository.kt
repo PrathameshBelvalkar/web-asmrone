@@ -176,7 +176,7 @@ class RoomPlaylistRepository(private val db: EchoDatabase, private val now: () -
     private val dao = db.playlists()
 
     override val playlists: Flow<List<Playlist>> = dao.playlists().map { list ->
-        list.map { Playlist(it.id, it.name, it.privacy.toModel(), it.trackCount) }
+        list.map { Playlist(it.id, it.name, it.privacy.toModel(), it.trackCount, it.coverUrl) }
     }
     override val liked: Flow<List<Track>> = dao.liked().map { list -> list.map { it.track.toTrack() } }
     override val likedWorks: Flow<List<Work>> = dao.likedWorks().map { list ->
@@ -203,7 +203,7 @@ class RoomPlaylistRepository(private val db: EchoDatabase, private val now: () -
 }
 
 private fun ListenHistoryEntity.toItem() = ContinueItem(
-    section = Section.ASMR, id = workId, title = workTitle, subtitle = "$trackTitle · $artist", coverUrl = coverUrl,
+    section = Section.ASMR, id = workId, title = workTitle, subtitle = listOf(trackTitle, artist).filter { it.isNotEmpty() }.joinToString(" · "), coverUrl = coverUrl,
     positionMs = positionMs, durationMs = durationMs, updatedAt = updatedAt, finished = finished,
     track = Track(trackId, workId, sourceId, trackTitle, artist, coverUrl, durationMs, startMs, endMs),
 )

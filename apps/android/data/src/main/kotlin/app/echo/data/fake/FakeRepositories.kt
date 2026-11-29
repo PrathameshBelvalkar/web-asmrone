@@ -3,7 +3,9 @@ package app.echo.data.fake
 import app.echo.data.model.MovieListKind
 import app.echo.data.model.MovieList
 import app.echo.data.model.ArtistPage
+import app.echo.data.model.AsmrFeedKind
 import app.echo.data.model.AsmrHome
+import app.echo.data.model.AsmrShelf
 import app.echo.data.model.FeedPeriod
 import app.echo.data.model.Lyric
 import app.echo.data.model.AsmrSearchResults
@@ -65,13 +67,17 @@ private fun String.matches(query: String) = contains(query.trim(), ignoreCase = 
 
 class FakeAsmrRepository(private val config: FakeConfig) : AsmrRepository {
     private val c = FakeCatalog
-    override fun home(tab: Int) = config.serve {
-        val works = c.works.drop(tab % 2).let { it + c.works.take(tab % 2) }
+    override fun home() = config.serve {
+        val works = c.works
         AsmrHome(
             featured = works.take(4),
             // One track per work, a different one each (Figma: "01 · Opening, whispered", "03 · Rain and heartbeat").
             trending = works.mapIndexed { i, w -> w.tracks[(i * 2) % w.tracks.size] }.take(6),
-            shelves = listOf(Shelf("New releases", works.reversed()), Shelf("Popular circles", works)),
+            shelves = listOf(
+                AsmrShelf(works.reversed(), AsmrFeedKind.TRENDING),
+                AsmrShelf(works.drop(2) + works.take(2), AsmrFeedKind.POPULAR),
+                AsmrShelf(works.sortedBy { it.id.hashCode() * 31 % 7 }, AsmrFeedKind.RANDOM),
+            ),
         )
     }
     override fun work(id: String) = config.serve { c.works.firstOrNull { it.id == id } }
@@ -100,10 +106,13 @@ class FakeAsmrRepository(private val config: FakeConfig) : AsmrRepository {
         else listOf("rain sounds", "rain and thunder, binaural", "rainy café whispers", "rain + ear cleaning", "ear cleaning binaural",
             "heartbeat", "soft tapping", "whispered story").filter { it.matches(query) || query.trim().split(' ').any { w -> it.matches(w) } }.take(4),
     )
-    override fun feed(tab: Int, period: FeedPeriod) = config.serve {
-        val shift = (tab + period.ordinal) % c.works.size
-        (c.works.drop(shift) + c.works.take(shift)).let { it + it.reversed() }.distinctBy { it.id }.let { it + it.map { w -> w.copy(id = w.id + "b") } }
+    override val feedHasPeriods = true
+    override fun feed(kind: AsmrFeedKind, period: FeedPeriod, page: Int) = config.serve {
+        val shift = (kind.ordinal + 1 + period.ordinal) % c.works.size
+        val works = (c.works.drop(shift) + c.works.take(shift)).let { it + it.reversed() }.distinctBy { it.id }.let { it + it.map { w -> w.copy(id = w.id + "b") } }
+        Paged(works, page = 1, hasMore = false, total = c.TOTAL_WORKS)
     }
+    override suspend fun artistId(track: Track): String? = track.artist
     override fun lyrics(track: Track) = flowOf(
         FakeCatalog.lyricLines.mapIndexed { i, (text, original) -> Lyric(i * 12_000L, text, original) },
     )

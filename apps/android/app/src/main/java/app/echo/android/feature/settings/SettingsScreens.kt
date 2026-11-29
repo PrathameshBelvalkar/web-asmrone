@@ -30,6 +30,7 @@ import app.echo.android.navigation.Route
 import app.echo.android.navigation.ShellActions
 import app.echo.android.ui.echoViewModel
 import app.echo.data.fake.FakeUpdates
+import app.echo.data.fake.UpdateFeed
 import app.echo.data.model.Profile
 import app.echo.data.model.Section
 import app.echo.data.model.Settings
@@ -68,8 +69,12 @@ internal fun AvatarChoice.key(): String = when (this) {
 /** The ASMR catalogues the profile may use (S.3): adult ones only when adult content is allowed. */
 internal fun Profile.musicSources(): List<Source> = visibleSources().filter { it.section == Section.ASMR }
 
-internal fun Settings.musicSourceName(): String =
-    (Sources.all.firstOrNull { it.id == asmr.musicSource } ?: Sources.asmrOne).name
+internal fun Settings.musicSource(): Source =
+    Sources.all.firstOrNull { it.id == lastSourceId && it.section == Section.ASMR }
+        ?: Sources.all.firstOrNull { it.id == asmr.musicSource }
+        ?: Sources.asmrOne
+
+internal fun Settings.musicSourceName(): String = musicSource().name
 
 /** Opens settings screen [code] with its ViewModel, once settings and profile have loaded. */
 @Composable
@@ -90,7 +95,7 @@ internal fun MusicSourceDialog(state: SettingsUiState, onPick: (Source) -> Unit,
         title = stringResource(R.string.settings_music_source),
         body = stringResource(R.string.settings_music_source_body),
         options = sources.map { RadioOption(it.name, it.description) },
-        selected = sources.indexOfFirst { it.id == state.settings.asmr.musicSource }.coerceAtLeast(0),
+        selected = sources.indexOfFirst { it.id == state.settings.musicSource().id }.coerceAtLeast(0),
         onConfirm = { onPick(sources[it]); onDismiss() },
         onDismiss = onDismiss,
     )
@@ -100,7 +105,7 @@ internal fun MusicSourceDialog(state: SettingsUiState, onPick: (Source) -> Unit,
 
 @Composable
 fun SettingsRoute(shell: ShellActions) = WithSettings("S.1") { state, vm ->
-    SettingsScreen(state, onBack = shell::back, onOpen = shell::open, onMusicSource = { vm.musicSource(it.id) })
+    SettingsScreen(state, onBack = shell::back, onOpen = shell::open, onMusicSource = { vm.musicSource(it.id) }, updates = vm.updates)
 }
 
 /** Figma S.1 Settings (29:28648). */
@@ -110,10 +115,12 @@ fun SettingsScreen(
     onBack: () -> Unit,
     onOpen: (Route) -> Unit,
     onMusicSource: (Source) -> Unit,
+    updates: UpdateFeed = FakeUpdates.feed,
 ) {
     var picking by rememberSaveable { mutableStateOf(false) }
     val sourceName = state.settings.musicSourceName()
-    val update = FakeUpdates.available
+    val asmrOne = state.settings.musicSource() == Sources.asmrOne
+    val update = updates.available
     SettingsFrame("S.1", stringResource(R.string.settings_title), onBack, size = FlexibleAppBarSize.Large) {
         GroupLabel(stringResource(R.string.settings_group_you))
         SegmentedList {
@@ -141,7 +148,7 @@ fun SettingsScreen(
             item {
                 SegmentedListItem(
                     headline = stringResource(R.string.settings_asmr_prefs, sourceName),
-                    supporting = stringResource(R.string.settings_asmr_prefs_summary),
+                    supporting = stringResource(if (asmrOne) R.string.settings_asmr_prefs_summary else R.string.settings_asmr_prefs_summary_other),
                     onClick = { onOpen(Route.Preferences) },
                     leading = { TileIcon(EchoIcons.Tune) },
                     trailing = { ValueTrailing(null) },
@@ -185,7 +192,7 @@ fun SettingsScreen(
             item {
                 SegmentedListItem(
                     headline = stringResource(R.string.settings_about),
-                    supporting = stringResource(R.string.settings_about_summary, FakeUpdates.installed.version),
+                    supporting = stringResource(R.string.settings_about_summary, updates.installed.version),
                     onClick = { onOpen(Route.About) },
                     leading = { TileIcon(EchoIcons.Info) },
                     trailing = { ValueTrailing(null) },
@@ -214,8 +221,11 @@ internal val AsmrMirrors = listOf("asmr-100", "asmr-200", "asmr-300")
 /** Languages asmr.one translates titles into (S.2 Translation language). */
 internal val TranslationLanguages = listOf("English", "Japanese", "Chinese", "Korean")
 
-/** Tags offered for the 1.1 Home rows (S.2 "Show tags on home page"). */
-internal val HomeTagChoices = listOf("Binaural", "Ear cleaning", "Rain", "Whisper", "Heartbeat", "Roleplay", "No talking", "Sleep")
+/** asmr.one tags (its English names) offered for the 1.1 Home rows (S.2 "Show tags on home page"). */
+internal val HomeTagChoices = listOf(
+    "Binaural", "ASMR", "Ear Cleaning", "Ear Licking", "Whispering", "Healing", "Sleep Induction", "Co-sleeping",
+    "Slice of Life / Daily Living", "Hypnosis", "Maid",
+)
 
 @Composable
 fun AsmrPreferencesRoute(shell: ShellActions) = WithSettings("S.2") { state, vm ->
@@ -232,6 +242,7 @@ fun AsmrPreferencesScreen(
     onAsmr: (app.echo.data.model.AsmrSettings.() -> app.echo.data.model.AsmrSettings) -> Unit,
 ) {
     val asmr = state.settings.asmr
+    val asmrOne = state.settings.musicSource() == Sources.asmrOne
     var dialog by rememberSaveable { mutableStateOf<String?>(null) }
     SettingsFrame(
         "S.2", stringResource(R.string.settings_prefs_title), onBack,
@@ -244,18 +255,21 @@ fun AsmrPreferencesScreen(
             trailing = { ValueTrailing(state.settings.musicSourceName()) },
             modifier = Modifier.padding(horizontal = EchoSpacing.screenMargin),
         )
-        GroupLabel(stringResource(R.string.settings_group_browse))
-        SegmentedList {
-            item {
-                SwitchListItem(stringResource(R.string.settings_subtitles_only), asmr.subtitlesOnly, { on -> onAsmr { copy(subtitlesOnly = on) } })
-            }
-            item {
-                SwitchListItem(stringResource(R.string.settings_sfw_only), asmr.sfwOnly, { on -> onAsmr { copy(sfwOnly = on) } })
+        // Subtitles, SFW, the mirrors and the tags are asmr.one's; the other sites have only the language.
+        if (asmrOne) {
+            GroupLabel(stringResource(R.string.settings_group_browse))
+            SegmentedList {
+                item {
+                    SwitchListItem(stringResource(R.string.settings_subtitles_only), asmr.subtitlesOnly, { on -> onAsmr { copy(subtitlesOnly = on) } })
+                }
+                item {
+                    SwitchListItem(stringResource(R.string.settings_sfw_only), asmr.sfwOnly, { on -> onAsmr { copy(sfwOnly = on) } })
+                }
             }
         }
         GroupLabel(stringResource(R.string.settings_group_source))
         SegmentedList {
-            item {
+            if (asmrOne) item {
                 SegmentedListItem(
                     headline = stringResource(R.string.settings_mirror), onClick = { dialog = DIALOG_MIRROR },
                     trailing = { ValueTrailing(asmr.mirror) },
@@ -267,13 +281,13 @@ fun AsmrPreferencesScreen(
                     trailing = { ValueTrailing(asmr.translationLanguage) },
                 )
             }
-            item {
-                // japaneseasmr.com, jasmr.net and hentaiasmr.moe: their titles are Japanese (asmr.one always translates).
+            if (!asmrOne) item {
+                // jasmr.net and hentaiasmr.moe: their titles are Japanese (asmr.one always translates).
                 SwitchListItem(stringResource(R.string.settings_translate_titles), asmr.translateTitles, { on -> onAsmr { copy(translateTitles = on) } })
             }
         }
-        GroupLabel(stringResource(R.string.settings_home_tags, asmr.homeTags.size))
-        FlowRow(
+        if (asmrOne) GroupLabel(stringResource(R.string.settings_home_tags, asmr.homeTags.count { it in HomeTagChoices }))
+        if (asmrOne) FlowRow(
             Modifier.fillMaxWidth().padding(horizontal = EchoSpacing.screenMargin),
             horizontalArrangement = Arrangement.spacedBy(EchoSpacing.s),
         ) {
@@ -401,7 +415,7 @@ fun JavSettingsScreen(state: SettingsUiState, onBack: () -> Unit, onHideUpcoming
 // Previews -----------------------------------------------------------------------------------------------------------
 
 internal val PreviewSettingsState = SettingsUiState(
-    Settings(asmr = app.echo.data.model.AsmrSettings(sfwOnly = true, homeTags = setOf("Binaural", "Ear cleaning", "Rain"))),
+    Settings(asmr = app.echo.data.model.AsmrSettings(sfwOnly = true, homeTags = setOf("Binaural", "Ear Cleaning", "Healing"))),
     Profile(age = 24, showAdultSources = true, onboardingDone = true),
 )
 

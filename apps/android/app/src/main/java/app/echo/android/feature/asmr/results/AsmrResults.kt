@@ -103,7 +103,7 @@ class AsmrResultsViewModel(
         playlists.playlists.map { list -> list.filter { it.name.matchesWords(query) } },
         player.state.map { it.current?.id },
     ) { f, results, matching, playing -> AsmrResultsUiState(query, f, results, matching, playing) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AsmrResultsUiState(query))
+        .stateIn(viewModelScope, SharingStarted.Lazily, AsmrResultsUiState(query))
 
     fun setFilter(f: ResultsFilter) { filter.value = f }
     fun retry() { reload.value++ }

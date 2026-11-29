@@ -36,6 +36,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -160,6 +161,11 @@ fun AsmrPlaylistScreen(
     val removeLabel = stringResource(R.string.track_remove_from_playlist)
     // Local order while dragging; follows the stored order otherwise.
     var tracks by remember(state.tracks) { mutableStateOf(state.tracks) }
+    // A row keeps its key while it is dragged; a track can be in the list twice.
+    val keys = remember(tracks) {
+        val seen = mutableMapOf<String, Int>()
+        tracks.map { t -> "${t.id}-${seen.merge(t.id, 1, Int::plus)}" }
+    }
     val listState = rememberLazyListState()
     val headerItems = 2
     val reorder = rememberReorderableLazyListState(listState) { from, to ->
@@ -223,8 +229,8 @@ fun AsmrPlaylistScreen(
                         )
                     }
                 }
-                itemsIndexed(tracks, key = { i, t -> "${t.id}-$i" }) { i, t ->
-                    ReorderableItem(reorder, key = "${t.id}-$i") { dragging ->
+                itemsIndexed(tracks, key = { i, _ -> keys[i] }) { i, t ->
+                    ReorderableItem(reorder, key = keys[i]) { dragging ->
                         TrackRow(
                             title = t.title, artist = t.artist, duration = formatDuration(t.durationMs), cover = t.coverUrl,
                             playing = t.id == state.playingTrackId, onClick = { onPlay(i, false) },
@@ -262,7 +268,9 @@ private fun Header(p: Playlist, tracks: List<Track>) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // Cover mosaic: the first four covers, 2 × 2 (Figma "Cover mosaic").
-        Column(Modifier.size(EchoSizes.avatarArtist).clip(MaterialTheme.shapes.extraLarge)) {
+        // With fewer than four: the first cover alone.
+        if (tracks.size < 4) CoverImage(tracks.firstOrNull()?.coverUrl, null, Modifier.size(EchoSizes.avatarArtist), shape = MaterialTheme.shapes.extraLarge)
+        else Column(Modifier.size(EchoSizes.avatarArtist).clip(MaterialTheme.shapes.extraLarge)) {
             repeat(2) { r ->
                 Row {
                     repeat(2) { c ->
@@ -277,7 +285,7 @@ private fun Header(p: Playlist, tracks: List<Track>) {
                 stringResource(
                     R.string.playlist_meta,
                     stringResource(if (p.privacy == PlaylistPrivacy.PUBLIC) R.string.playlist_public else R.string.playlist_private),
-                    tracks.size, formatTotal(tracks.sumOf { it.durationMs }),
+                    pluralStringResource(R.plurals.results_tracks_count, tracks.size, tracks.size), formatTotal(tracks.sumOf { it.durationMs }),
                 ),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

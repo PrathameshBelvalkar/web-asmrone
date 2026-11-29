@@ -200,7 +200,8 @@ class HasmrTest {
         assertTrue(allowed("/今週人気の"))
         assertFalse(allowed("/honeypot-c1234leaks434"))
         assertFalse(allowed("/wp-admin/"))
-        assertFalse(allowed("/?filter=random"))
+        assertTrue(allowed("/?filter=random"))
+        assertFalse(allowed("/?filter=longest"))
         assertFalse(allowed("https://evil.example/"))
     }
 

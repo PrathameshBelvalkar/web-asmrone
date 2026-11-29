@@ -73,6 +73,8 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
     val state: StateFlow<SettingsUiState?> = combine(container.settings.settings, container.profile.profile, ::SettingsUiState)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    val updates get() = container.updates
+
     fun theme(change: ThemeSettings.() -> ThemeSettings) = viewModelScope.launch { container.settings.updateTheme(change) }
     fun playback(change: PlaybackSettings.() -> PlaybackSettings) = viewModelScope.launch { container.settings.updatePlayback(change) }
     fun reader(change: ReaderSettings.() -> ReaderSettings) = viewModelScope.launch { container.settings.updateReader(change) }
@@ -87,7 +89,7 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
     fun musicSource(id: String) = viewModelScope.launch {
         container.settings.updateAsmr { copy(musicSource = id) }
         val last = container.settings.settings.first().lastSourceId
-        if (app.echo.data.model.Sources.all.firstOrNull { it.id == last }?.section == app.echo.data.model.Section.ASMR) {
+        if (app.echo.data.model.Sources.byId(last)?.section == app.echo.data.model.Section.ASMR) {
             container.settings.setLastSource(id)
         }
     }
@@ -202,7 +204,8 @@ internal fun ChoiceDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(EchoSpacing.s)) {
                 if (body != null) Text(body, style = MaterialTheme.typography.bodyMedium)
-                RadioOptionList(options, choice, onSelect = { choice = it })
+                // Long lists scroll; the buttons stay.
+                Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) { RadioOptionList(options, choice, onSelect = { choice = it }) }
             }
         },
         confirmButton = { TextButton(onClick = { onConfirm(choice) }) { Text(stringResource(android.R.string.ok)) } },

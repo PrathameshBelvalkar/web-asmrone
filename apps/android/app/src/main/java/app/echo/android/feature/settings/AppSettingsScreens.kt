@@ -40,6 +40,7 @@ import app.echo.designsystem.preview.EchoScreenPreviews
 import app.echo.designsystem.theme.EchoTheme
 import app.echo.designsystem.theme.LocalEchoTheme
 import app.echo.designsystem.tokens.EchoSpacing
+import kotlin.math.roundToInt
 
 // S.8 Look and feel --------------------------------------------------------------------------------------------------
 
@@ -144,7 +145,7 @@ fun PlaybackScreen(playback: PlaybackSettings, onBack: () -> Unit, onPlayback: (
         GroupLabel(stringResource(R.string.settings_skip_label), value = stringResource(R.string.settings_seconds, playback.skipSeconds))
         EchoSlider(
             value = playback.skipSeconds.toFloat(),
-            onValueChange = { v -> onPlayback { copy(skipSeconds = v.toInt()) } },
+            onValueChange = { v -> onPlayback { copy(skipSeconds = v.roundToInt()) } },
             valueRange = SKIP_MIN.toFloat()..SKIP_MAX.toFloat(),
             steps = (SKIP_MAX - SKIP_MIN) / SKIP_STEP - 1,
             modifier = Modifier.fillMaxWidth().padding(horizontal = EchoSpacing.screenMargin),

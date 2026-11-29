@@ -48,7 +48,20 @@ data class AsmrSearchResults(val works: List<Work>, val artists: List<Artist>, v
 }
 
 /** 1.1 Home for one tab (For you · Popular · New · Recommended). */
-data class AsmrHome(val featured: List<Work>, val trending: List<Track>, val shelves: List<Shelf<Work>>)
+/** A list of works with its own page: 1.4 Feed's tabs (Home's tab n is the nth) and 1.1 Home's rows. */
+enum class AsmrFeedKind { POPULAR, NEW, RECOMMENDED, TRENDING, RANDOM }
+
+/** A row on 1.1 Home: one of the site's lists, or works with a tag picked in S.2 ([tag]). */
+data class AsmrShelf(val items: List<Work>, val kind: AsmrFeedKind? = null, val tag: String? = null)
+
+/** 1.1 Home. [tabs]: the lists the site has. [loading]: more rows are on their way. */
+data class AsmrHome(
+    val featured: List<Work>,
+    val trending: List<Track>,
+    val shelves: List<AsmrShelf>,
+    val tabs: List<AsmrFeedKind> = listOf(AsmrFeedKind.POPULAR, AsmrFeedKind.NEW, AsmrFeedKind.RECOMMENDED),
+    val loading: Boolean = false,
+)
 
 // Manga ---------------------------------------------------------------------------------------------------------
 

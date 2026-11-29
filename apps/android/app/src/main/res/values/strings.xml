@@ -37,6 +37,8 @@
     <string name="placeholder_open">Open</string>
 
     <!-- Full player labels -->
+    <string name="player_no_artist">This track has no artist page.</string>
+    <string name="player_failed">Couldn’t play this track. Press play to try again.</string>
     <string name="player_next">Next</string>
     <string name="player_up_next">Up next</string>
     <string name="player_lyrics">Lyrics</string>
@@ -79,6 +81,8 @@
     <string name="asmr_tab_popular">Popular</string>
     <string name="asmr_tab_new">New</string>
     <string name="asmr_tab_recommended">Recommended</string>
+    <string name="asmr_tab_trending">Trending</string>
+    <string name="asmr_tab_random">Random</string>
     <string name="asmr_home_continue">Continue listening</string>
     <string name="asmr_home_trending">Trending tracks</string>
 
@@ -117,8 +121,7 @@
     <string name="work_tracks">Tracks</string>
     <string name="work_more_like_this">More like this</string>
     <string name="work_main_audio">Main audio</string>
-    <string name="work_folder_meta">%1$d tracks · %2$s</string>
-    <string name="work_meta">%1$s · %2$d tracks · %3$s</string>
+    <string name="work_playing_now">Playing</string>
     <string name="work_playing">Playing · %1$s</string>
     <string name="work_added">Added to %1$s</string>
     <string name="work_expand">Show tracks</string>
@@ -151,7 +154,7 @@
         <item quantity="one">%1$s · %2$d track</item>
         <item quantity="other">%1$s · %2$d tracks</item>
     </plurals>
-    <string name="playlist_meta">You · %1$s · %2$d tracks · %3$s</string>
+    <string name="playlist_meta">You · %1$s · %2$s · %3$s</string>
     <string name="playlist_rename">Rename playlist</string>
     <string name="playlist_add_tracks">Add tracks</string>
     <string name="playlist_empty_title">No tracks yet</string>
@@ -174,6 +177,9 @@
     <string name="player_track_info">Track info</string>
     <string name="player_go_to_work">Go to work</string>
     <string name="player_go_to_artist">Go to artist</string>
+    <string name="sleep_body">Pauses the audio when the time is up, so you can fall asleep to it.</string>
+    <string name="sleep_left">Pauses in %1$d min.</string>
+    <string name="playlist_added">Added to %1$s</string>
     <string name="sleep_off">Off</string>
     <string name="sleep_15">15 min</string>
     <string name="sleep_30">30 min</string>
@@ -188,6 +194,7 @@
     <string name="lyrics_text_size">Text size</string>
     <string name="lyrics_share">Share</string>
     <string name="lyrics_none">No lyrics for this track</string>
+    <string name="lyrics_none_body">When a work comes with subtitles, they show here in time with the audio.</string>
     <!-- Phase 6: shared screens 0.2 Library, 0.3 History, 0.4 states -->
     <string name="library_title">Library</string>
     <string name="library_subtitle">Everything you played, read and watched</string>
@@ -344,6 +351,7 @@
     <string name="settings_music_source_which">Which catalogue Home and Search browse</string>
     <string name="settings_music_source_body">Home and Search browse this catalogue.</string>
     <string name="settings_asmr_prefs">%1$s preferences</string>
+    <string name="settings_asmr_prefs_summary_other">Language, title translation</string>
     <string name="settings_asmr_prefs_summary">Subtitles, SFW, mirror, language, tags</string>
     <string name="settings_jav">JAV</string>
     <string name="settings_group_app">App</string>
@@ -354,7 +362,7 @@
     <string name="settings_reader">Reader</string>
     <string name="settings_reader_summary">Reading mode, tap zones, scale</string>
     <string name="settings_ai">AI subtitles</string>
-    <string name="settings_ai_summary">Phase 2 on Android</string>
+    <string name="settings_ai_summary">Not on Android yet</string>
     <string name="settings_group_device">Device</string>
     <string name="settings_storage">Storage</string>
     <string name="settings_storage_summary">Image cache, source caches, clear data</string>
@@ -376,7 +384,7 @@
     <string name="settings_home_tags">Show tags on home page · %1$d selected</string>
 
     <string name="settings_ai_subtitle">Subtitles for tracks that have none</string>
-    <string name="settings_ai_note">Desktop feature. Android Phase 1 hides this screen; it arrives in Phase 2.</string>
+    <string name="settings_ai_note">A desktop feature for now: these choices are kept for when it comes to Android.</string>
     <string name="settings_ai_switch_summary">Runs on this device, free, nothing is uploaded.</string>
     <string name="settings_group_model">Model</string>
     <string name="settings_engine">Engine</string>
@@ -460,6 +468,8 @@
     <string name="settings_name">Name</string>
     <string name="settings_age_summary">Used to show or hide adult sources</string>
     <string name="settings_group_content">Content</string>
+    <string name="settings_reset_profile_title">Reset your profile?</string>
+    <string name="settings_reset_profile_body">Your name, avatar and age are removed and setup starts again. Your library stays.</string>
     <string name="settings_reset_profile">Reset profile</string>
     <string name="settings_reset_profile_summary">Clears name, avatar and age; runs onboarding again</string>
     <string name="settings_reset">Reset</string>
@@ -500,7 +510,7 @@
         <item quantity="other">%1$d playlists</item>
     </plurals>
     <string name="profile_liked">%1$d liked</string>
-    <string name="profile_listened">%1$d h listened</string>
+    <string name="profile_listened">%1$s listened</string>
     <string name="profile_your_library">Your library</string>
     <string name="profile_your_library_summary">Playlists, favourites</string>
 

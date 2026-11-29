@@ -49,8 +49,8 @@ interface HistoryDao {
     @Query("DELETE FROM history_watch WHERE kind = :kind AND id = :id") suspend fun removeWatch(kind: WatchKind, id: String)
 }
 
-/** A playlist with its track count, for 1.12. */
-data class PlaylistSummary(val id: Long, val name: String, val privacy: PlaylistPrivacy, val createdAt: Long, val trackCount: Int)
+/** A playlist with its track count and its first track's cover, for 1.12. */
+data class PlaylistSummary(val id: Long, val name: String, val privacy: PlaylistPrivacy, val createdAt: Long, val trackCount: Int, val coverUrl: String?)
 
 @Dao
 interface PlaylistDao {
@@ -62,7 +62,8 @@ interface PlaylistDao {
     @Query("DELETE FROM playlist WHERE id = :id") suspend fun delete(id: Long)
 
     @Query(
-        "SELECT p.id, p.name, p.privacy, p.createdAt, COUNT(t.position) AS trackCount FROM playlist p " +
+        "SELECT p.id, p.name, p.privacy, p.createdAt, COUNT(t.position) AS trackCount, " +
+            "(SELECT c.coverUrl FROM playlist_track c WHERE c.playlistId = p.id ORDER BY c.position LIMIT 1) AS coverUrl FROM playlist p " +
             "LEFT JOIN playlist_track t ON t.playlistId = p.id GROUP BY p.id ORDER BY p.createdAt",
     )
     fun playlists(): Flow<List<PlaylistSummary>>

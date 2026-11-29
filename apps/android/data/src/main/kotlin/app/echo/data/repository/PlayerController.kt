@@ -21,10 +21,19 @@ data class PlayerState(
     /** Sleep timer end, epoch millis, or null. */
     val sleepAt: Long? = null,
     val sleepAtEndOfTrack: Boolean = false,
+    /** The minutes picked for the sleep timer, or null. */
+    val sleepMinutes: Int? = null,
+    /** The track is opening or buffering. */
+    val isLoading: Boolean = false,
+    /** The track couldn't be played; play tries again. */
+    val failed: Boolean = false,
+    /** Where the player goes after this track (shuffle, repeat), or null when the order is the queue's. */
+    val nextIndex: Int? = null,
 ) {
     val current: Track? get() = queue.getOrNull(index)
     val durationMs: Long get() = current?.durationMs ?: 0
     val progress: Float get() = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
+    val next: Track? get() = if (nextIndex != null) queue.getOrNull(nextIndex) else queue.getOrNull(index + 1)
     val hasNext: Boolean get() = index < queue.lastIndex || repeat
 }
 

@@ -3,6 +3,9 @@ package app.echo.data.fake
 /** One Echo release (S.11, S.13, S.14). */
 data class AppRelease(val version: String, val sizeMb: Float, val date: String, val notes: List<String> = emptyList())
 
+/** What the app knows about its versions. */
+data class UpdateFeed(val installed: AppRelease, val available: AppRelease?, val history: List<AppRelease>)
+
 /**
  * The update feed until the GitHub releases check exists (design.md S.13 "Design phase: FakeUpdateRepository"):
  * the installed version and the one offered, with the Figma release notes.
@@ -19,4 +22,6 @@ object FakeUpdates {
     )
     /** Newest first, the installed one included. */
     val history = listOf(installed, AppRelease("0.1.5", 17.9f, "Nov 9"), AppRelease("0.1.4", 17.6f, "Nov 2"))
+
+    val feed: UpdateFeed get() = UpdateFeed(installed, available, history)
 }

@@ -33,4 +33,4 @@ fun formatTimeLeft(item: ContinueItem): String {
 }
 
 /** "Circle Aoi · 4:12" (Figma track rows). */
-fun Track.meta(): String = "$artist · ${formatDuration(durationMs)}"
+fun Track.meta(): String = listOf(artist, formatDuration(durationMs).takeIf { durationMs > 0 }.orEmpty()).filter { it.isNotEmpty() }.joinToString(" · ")

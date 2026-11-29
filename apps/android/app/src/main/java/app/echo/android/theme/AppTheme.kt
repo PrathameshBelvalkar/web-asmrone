@@ -26,6 +26,8 @@ fun ThemeSettings.toThemeConfig(): ThemeConfig = ThemeConfig(
     seed = Color(seedColor.toInt()),
     dynamicPlayerColor = dynamicPlayerColor,
     animations = animations,
+    blurredPlayerBackground = blurredPlayerBackground,
+    biggerCovers = biggerCovers,
 )
 
 /** [ThemeConfig] edits from the UI → stored settings (keeps the fields the design system doesn't know). */
