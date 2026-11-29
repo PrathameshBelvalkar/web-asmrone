@@ -5,13 +5,26 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.util.Base64
 
 /**
- * hentaiasmr.moe ids (`extension/hasmr/constants.ts`). Ids from this source start with `hasmr:`. Album = work (the
- * RJ code, lowercase), track = one MP3 of a work, actor and circle = artists.
+ * hentaiasmr.moe ids (`extension/hasmr/constants.ts`). Ids from this source start with `hasmr:`. Album = work (its
+ * page's name: `rj01742594` or `rj305210-<title>`; one code can have several pages), track = one MP3 of a work, actor and circle = artists.
  */
 public object HasmrIds {
     public const val PREFIX: String = "hasmr:"
     public const val SITE: String = "https://hentaiasmr.moe"
-    public const val AUDIO_HOST: String = "cdn.hentaiasmr.moe"
+
+    /**
+     * Where a work's audio may come from: the site's own servers (`cdn`, `cdn3`, `cdn16`, `cdn-otome`, …) and the
+     * one outside media server its player uses.
+     */
+    private val AUDIO_HOST = Regex("^(?:[a-z0-9-]+\\.hentaiasmr\\.moe|raw\\.kiko-play-niptan\\.one)$")
+    private val AUDIO_FILE = Regex("\\.(?:mp3|m4a)$", RegexOption.IGNORE_CASE)
+
+    /** The address, escaped, when it is an audio file on one of the allowed servers; null for anything else. */
+    public fun audioUrl(value: String): String? {
+        val url = value.toHttpUrlOrNull() ?: return null
+        val ok = url.scheme == "https" && url.port == 443 && AUDIO_HOST.matches(url.host) && AUDIO_FILE.containsMatchIn(url.encodedPath)
+        return url.toString().takeIf { ok }
+    }
 
     public fun isHasmrId(id: String): Boolean = id.startsWith(PREFIX)
     public fun workAlbumId(slug: String): String = "$PREFIX$slug"
@@ -31,9 +44,7 @@ public object HasmrIds {
         } catch (e: IllegalArgumentException) {
             return null
         }
-        val parsed = url.toHttpUrlOrNull() ?: return null
-        val ok = parsed.scheme == "https" && parsed.host == AUDIO_HOST && MP3_PATH.matches(parsed.encodedPath)
-        return url.takeIf { ok }
+        return audioUrl(url)
     }
 
     /** The work slug inside an album or track id (`hasmr:rj01742594` or `hasmr:rj01742594#2`). */
@@ -43,5 +54,4 @@ public object HasmrIds {
     internal fun resolve(base: String, href: String): HttpUrl? = base.toHttpUrlOrNull()?.resolve(href)
 
     private val STREAM_ID = Regex("^hasmr:m:([A-Za-z0-9_-]+)$")
-    private val MP3_PATH = Regex("^/mf/\\d+/(?:\\d+|output)\\.mp3$")
 }

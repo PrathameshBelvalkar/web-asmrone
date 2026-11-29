@@ -117,8 +117,9 @@ class HasmrTest {
     fun `reads works from the new addresses and leaves out the video items`() {
         val listing = HasmrParsers.parseListing(fixture("home-2026-11.html"), site)
         assertEquals(8, listing.cards.size)
-        assertTrue(listing.cards.all { Regex("^rj\\d+$").matches(it.slug) })
-        assertEquals("rj01433986", listing.cards[0].slug)
+        // The whole name is the id: one code can have several posts.
+        assertTrue(listing.cards.all { Regex("^rj\\d+(-[^/]+)?$").matches(it.slug) })
+        assertTrue(listing.cards[0].slug.startsWith("rj01433986-%e3"))
         assertTrue(listing.cards.none { Regex("^RJ\\d+", RegexOption.IGNORE_CASE).containsMatchIn(it.title) })
         assertEquals("$site/page/2", listing.nextUrl)
     }
@@ -142,9 +143,46 @@ class HasmrTest {
     @Test
     fun `the new pages match the TypeScript goldens`() {
         Goldens.assertMatches("hasmr", "home-2026-11.html", "parseListing", EchoJson.encodeToJsonElement(HasmrListing.serializer(), HasmrParsers.parseListing(fixture("home-2026-11.html"), site)))
-        listOf("work-rj01433986.html" to "rj01433986", "work-rj01678993.html" to "rj01678993", "work-rj01025237-output.html" to "rj01025237").forEach { (f, slug) ->
+        listOf("work-rj336386-single.html" to "rj336386", "work-rj01642271-2.html" to "rj01642271-2", "work-rj01433986.html" to "rj01433986", "work-rj01678993.html" to "rj01678993", "work-rj01025237-output.html" to "rj01025237").forEach { (f, slug) ->
             Goldens.assertMatches("hasmr", f, "parseWork", EchoJson.encodeToJsonElement(HasmrWork.serializer(), HasmrParsers.parseWork(fixture(f), "$site/$slug.html")))
         }
+    }
+
+    // --- audio on other servers ---
+
+    @Test
+    fun `reads one file on another of the site's servers, not its subtitles, with its length`() {
+        val work = HasmrParsers.parseWork(fixture("work-rj336386-single.html"), site)
+        assertEquals(listOf(HasmrTrack(1, "https://cdn3.hentaiasmr.moe/asmr/RJ336386.mp3")), work.tracks)
+        val album = HasmrMappers.workToAlbum(work, "rj336386", "W", "W")
+        assertEquals((51 * 60 + 46) * 1000L, HasmrMappers.workToTracks(work, album, "rj336386").single().duration)
+    }
+
+    @Test
+    fun `reads the playlist of the outside media server`() {
+        val work = HasmrParsers.parseWork(fixture("work-rj01642271-2.html"), site)
+        assertEquals((1..6).toList(), work.tracks.map { it.number })
+        val url = work.tracks[0].url
+        assertTrue(url.startsWith("https://raw.kiko-play-niptan.one/media/stream/"))
+        assertEquals(url, HasmrIds.decodeStreamId(HasmrIds.streamId(url)))
+    }
+
+    @Test
+    fun `keeps the names the player gives, escapes addresses, and drops ads and other hosts`() {
+        val html = """<script>
+            playlist.push({ file: "https://cdn.hentaiasmr.moe/otome/01_お散歩 配信.mp3", image: "x", title: "01_お散歩 配信.mp3" });
+            playlist.push({ file: "https:\/\/cdn.hentaiasmr.moe\/otome\/02.mp3", image: "x", title: "Track 2" });
+            playlist.push({ file: "https://cdn.hentaiasmr.moe/otome/02.mp3", image: "x", title: "again" });
+            jwplayer("ad").setup({ file: "https://ads.example/x.mp3" }); jwplayer("ad").setup({ file: "https://cdn.hentaiasmr.moe/x.mp4" });
+            jwplayer("e").setup({ file: "https://evilhentaiasmr.moe/x.mp3" });
+        </script>"""
+        assertEquals(
+            listOf(
+                HasmrTrack(1, "https://cdn.hentaiasmr.moe/otome/01_%E3%81%8A%E6%95%A3%E6%AD%A9%20%E9%85%8D%E4%BF%A1.mp3", "01_お散歩 配信.mp3"),
+                HasmrTrack(2, "https://cdn.hentaiasmr.moe/otome/02.mp3"),
+            ),
+            HasmrParsers.parseWork(html, site).tracks,
+        )
     }
 
     // --- address allow-list and streams ---
@@ -155,6 +193,7 @@ class HasmrTest {
         assertTrue(allowed("/"))
         assertTrue(allowed("/page/2"))
         assertTrue(allowed(workPath))
+        assertTrue(allowed("/rj01433986-%e3%82%84.html"))
         assertTrue(allowed("/category/otome/page/2"))
         assertTrue(allowed("/?s=abc"))
         assertTrue(allowed("/?filter=most-viewed"))

@@ -72,6 +72,7 @@ describe('hentaiasmr.moe parsers', () => {
     expect(work.tracks[0]).toEqual({
       number: 1,
       url: 'https://cdn.hentaiasmr.moe/mf/165721/1.mp3',
+      title: null,
     });
     // The embedded ad videos come from other hosts and are never played.
     expect(work.tracks.every((t) => t.url.startsWith('https://cdn.hentaiasmr.moe/'))).toBe(true);
@@ -102,8 +103,9 @@ describe('hentaiasmr.moe pages since 2026-11', () => {
   it('reads works from the new addresses (/rjNNN-<title>.html) and leaves out the video items', () => {
     const listing = parseListing(fixture('home-2026-11.html'), SITE);
     expect(listing.cards).toHaveLength(8);
-    expect(listing.cards.every((c) => /^rj\d+$/.test(c.slug))).toBe(true);
-    expect(listing.cards[0]?.slug).toBe('rj01433986');
+    // The whole name is the id: one code can have several posts.
+    expect(listing.cards.every((c) => /^rj\d+(-[^/]+)?$/.test(c.slug))).toBe(true);
+    expect(listing.cards[0]?.slug).toMatch(/^rj01433986-%e3/);
     expect(listing.cards.some((c) => /^RJ\d+/i.test(c.title))).toBe(false);
     expect(listing.nextUrl).toBe(`${SITE}/page/2`);
   });
@@ -119,10 +121,49 @@ describe('hentaiasmr.moe pages since 2026-11', () => {
   it('plays a work whose audio is one output.mp3 as track 1', () => {
     const work = parseWork(fixture('work-rj01025237-output.html'), SITE);
     expect(work.tracks).toEqual([
-      { number: 1, url: 'https://cdn.hentaiasmr.moe/mf/85896/output.mp3' },
+      { number: 1, url: 'https://cdn.hentaiasmr.moe/mf/85896/output.mp3', title: null },
     ]);
     const url = 'https://cdn.hentaiasmr.moe/mf/85896/output.mp3';
     expect(decodeStreamId(streamId(url))).toBe(url);
+  });
+});
+
+describe('hentaiasmr.moe audio on other servers', () => {
+  it('reads one file on another of the site’s servers, not its subtitles', () => {
+    const work = parseWork(fixture('work-rj336386-single.html'), SITE);
+    expect(work.tracks).toEqual([
+      { number: 1, url: 'https://cdn3.hentaiasmr.moe/asmr/RJ336386.mp3', title: null },
+    ]);
+    expect(work.durationSec).toBe(51 * 60 + 46);
+  });
+
+  it('reads the playlist of the outside media server', () => {
+    const work = parseWork(fixture('work-rj01642271-2.html'), SITE);
+    expect(work.tracks.map((t) => t.number)).toEqual([1, 2, 3, 4, 5, 6]);
+    const url = work.tracks[0]!.url;
+    expect(url).toMatch(/^https:\/\/raw\.kiko-play-niptan\.one\/media\/stream\//);
+    expect(decodeStreamId(streamId(url))).toBe(url);
+  });
+
+  it('keeps the names the player gives, escapes addresses, and drops ads and other hosts', () => {
+    const work = parseWork(
+      `<script>
+        playlist.push({ file: "https://cdn.hentaiasmr.moe/otome/01_お散歩 配信.mp3", image: "x", title: "01_お散歩 配信.mp3" });
+        playlist.push({ file: "https:\\/\\/cdn.hentaiasmr.moe\\/otome\\/02.mp3", image: "x", title: "Track 2" });
+        playlist.push({ file: "https://cdn.hentaiasmr.moe/otome/02.mp3", image: "x", title: "again" });
+        jwplayer("ad").setup({ file: "https://ads.example/x.mp3" }); jwplayer("ad").setup({ file: "https://cdn.hentaiasmr.moe/x.mp4" });
+        jwplayer("e").setup({ file: "https://evilhentaiasmr.moe/x.mp3" });
+      </script>`,
+      SITE,
+    );
+    expect(work.tracks).toEqual([
+      {
+        number: 1,
+        url: 'https://cdn.hentaiasmr.moe/otome/01_%E3%81%8A%E6%95%A3%E6%AD%A9%20%E9%85%8D%E4%BF%A1.mp3',
+        title: '01_お散歩 配信.mp3',
+      },
+      { number: 2, url: 'https://cdn.hentaiasmr.moe/otome/02.mp3', title: null },
+    ]);
   });
 });
 
@@ -131,6 +172,7 @@ describe('hentaiasmr.moe address allow-list and streams', () => {
     expect(isAllowedAddress(new URL('/', SITE))).toBe(true);
     expect(isAllowedAddress(new URL('/page/2', SITE))).toBe(true);
     expect(isAllowedAddress(new URL(WORK, SITE))).toBe(true);
+    expect(isAllowedAddress(new URL('/rj01433986-%e3%82%84.html', SITE))).toBe(true);
     expect(isAllowedAddress(new URL('/category/otome/page/2', SITE))).toBe(true);
     expect(isAllowedAddress(new URL('/?s=abc', SITE))).toBe(true);
     expect(isAllowedAddress(new URL('/?filter=most-viewed', SITE))).toBe(true);

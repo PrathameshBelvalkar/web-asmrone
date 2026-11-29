@@ -21,7 +21,7 @@ interface CachedPage {
 
 const CHALLENGE = /cdn-cgi\/challenge-platform|Just a moment/;
 const PATH_OK =
-  /^\/(?:page\/\d+\/?|rj\d+\.html|(?:category|tag|actor)\/[^/]+\/?(?:page\/\d+\/?)?|tags\/?|voice-actors\/?|%E4%BB%8A%E9%80%B1%E4%BA%BA%E6%B0%97%E3%81%AE\/?)?$/i;
+  /^\/(?:page\/\d+\/?|rj\d+(?:-[^/]*)?\.html|(?:category|tag|actor)\/[^/]+\/?(?:page\/\d+\/?)?|tags\/?|voice-actors\/?|%E4%BB%8A%E9%80%B1%E4%BA%BA%E6%B0%97%E3%81%AE\/?)?$/i;
 const FILTERS = new Set(['latest', 'popular', 'most-viewed']);
 
 /**

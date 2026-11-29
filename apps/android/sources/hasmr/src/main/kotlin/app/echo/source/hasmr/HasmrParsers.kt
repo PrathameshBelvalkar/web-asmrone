@@ -17,7 +17,7 @@ public data class WeightedTag(val slug: String, val name: String, val weight: Do
 
 @Serializable
 public data class HasmrCard(
-    /** Work slug, lowercase (`rj01742594`). The work's address is `/<slug>.html`. */
+    /** Work slug, lowercase (`rj01742594`, `rj01433986-<title>` percent-encoded). The work's address is `/<slug>.html`. */
     val slug: String,
     val title: String,
     val cover: String?,
@@ -35,10 +35,12 @@ public data class HasmrListing(
 
 @Serializable
 public data class HasmrTrack(
-    /** Track number from the file name, starting at 1. */
+    /** Place in the player's list, starting at 1. */
     val number: Int,
-    /** The MP3's address on the site's audio host. */
+    /** The audio file's address on one of the allowed servers. */
     val url: String,
+    /** The player's name for it, or null when it's only "Track 3". */
+    val title: String? = null,
 )
 
 @Serializable
@@ -124,7 +126,7 @@ public object HasmrParsers {
             val alt = img?.attr("alt").orEmpty()
             // Since 2026-11 link titles start with the code: "RJ01433986 – Title".
             val title = link?.attr("title").orEmpty().replace(RJ_REPEATED, "").trim().ifEmpty { alt.replace(ALT_PREFIX, "").trim() }
-                .ifEmpty { slug.uppercase() }
+                .ifEmpty { (CODE.find(slug)?.value ?: slug).uppercase() }
             cards += HasmrCard(
                 slug = slug,
                 title = title,
@@ -178,15 +180,14 @@ public object HasmrParsers {
         val circle = CIRCLE.find(description)?.groupValues?.get(1)?.trim()
         val voices = (VOICE.find(description)?.groupValues?.get(1) ?: "").split("/").map { it.trim() }.filter { it.isNotEmpty() }
 
-        val tracks = LinkedHashMap<Int, String>()
-        var postId: String? = null
-        for (match in TRACK_ANY.findAll(html)) {
-            val parsed = TRACK_URL.matchEntire(match.value) ?: continue
-            if (postId == null) postId = parsed.groupValues[1]
-            if (parsed.groupValues[1] != postId) continue
-            val number = if (parsed.groupValues[2] == "output") 1 else parsed.groupValues[2].toInt()
-            if (number !in tracks) tracks[number] = match.value
+        val tracks = mutableListOf<HasmrTrack>()
+        for (match in PLAYER_FILE.findAll(html)) {
+            val url = HasmrIds.audioUrl(match.groupValues[1].replace("\\/", "/")) ?: continue
+            if (tracks.any { it.url == url }) continue
+            val name = Jsoup.parse(match.groupValues[2]).body().wholeText().trim()
+            tracks += HasmrTrack(tracks.size + 1, url, name.takeUnless { it.isEmpty() || NUMBERED.matches(it) })
         }
+        val postId = tracks.firstOrNull()?.let { POST_FOLDER.find(it.url)?.groupValues?.get(1) }
 
         val categories = mutableListOf<NamedLink>()
         val tags = mutableListOf<NamedLink>()
@@ -225,7 +226,7 @@ public object HasmrParsers {
             tags = tags,
             actors = actors,
             durationSec = parseIsoDuration(doc.selectFirst("meta[itemprop=duration]")?.attr("content")),
-            tracks = tracks.entries.sortedBy { it.key }.map { (n, url) -> HasmrTrack(n, url) },
+            tracks = tracks,
         )
     }
 
@@ -236,18 +237,23 @@ public object HasmrParsers {
     private val ISO_DURATION = Regex("^P(?:(\\d+)D)?T(?:(\\d+(?:\\.\\d+)?)H)?(?:(\\d+(?:\\.\\d+)?)M)?(?:(\\d+(?:\\.\\d+)?)S)?$")
 
     /**
-     * A work's address: `/rj01742594.html`, or since 2026-11 `/rj01433986-<title>.html` (the old form redirects to
-     * it). The RJ code is the work's id either way. `/video-…` items (anime videos, not audio) are left out.
+     * A work's address: `/rj01742594.html`, or since 2026-11 `/rj01433986-<title>.html`. The whole name is the work's
+     * id: `/rj305210.html` and `/rj305210-<title>.html` are different posts. `/video-…` items (anime videos) are left out.
      */
-    private val WORK_HREF = Regex("/(rj\\d+)(?:-[^/]*)?\\.html$", RegexOption.IGNORE_CASE)
+    private val WORK_HREF = Regex("/(rj\\d+(?:-[^/]*)?)\\.html$", RegexOption.IGNORE_CASE)
+    private val CODE = Regex("^rj\\d+")
     private val ALT_PREFIX = Regex("^\\[RJ\\d+]\\s*-?\\s*", RegexOption.IGNORE_CASE)
     private val SPACES = Regex("\\s+")
     private val FONT_SIZE = Regex("font-size:\\s*([\\d.]+)px")
     private val CIRCLE = Regex("Circle\\s*:\\s*(.+?)\\s*Release\\s*:")
     private val VOICE = Regex("Voice\\s*:\\s*(.+?)\\s*Age Ratings\\s*:")
-    /** Numbered files (`1.mp3`, `2.mp3`) or, on some works, one `output.mp3` (track 1). */
-    private val TRACK_ANY = Regex("https://cdn\\.hentaiasmr\\.moe/mf/\\d+/(?:\\d+|output)\\.mp3")
-    private val TRACK_URL = Regex("^https://cdn\\.hentaiasmr\\.moe/mf/(\\d+)/(\\d+|output)\\.mp3$")
+    /**
+     * The page's player lists the work's audio: `jwplayer("player").setup({ file: "…" })`, or one `playlist.push({
+     * file: "…", image: "…", title: "…" })` per track. (Subtitles and ads are `file:` entries too; audioUrl drops those.)
+     */
+    private val PLAYER_FILE = Regex("\\bfile:\\s*\"([^\"]+)\"(?:,\\s*image:\\s*\"[^\"]*\",\\s*title:\\s*\"([^\"]*)\")?")
+    private val NUMBERED = Regex("^Track \\d+$", RegexOption.IGNORE_CASE)
+    private val POST_FOLDER = Regex("/mf/(\\d+)/")
     private val SITE_SUFFIX = Regex("\\s+-\\s+Hentai ASMR\\s*$", RegexOption.IGNORE_CASE)
     private val RJ_PREFIX = Regex("^\\[RJ\\d+]\\s*", RegexOption.IGNORE_CASE)
     private val RJ_REPEATED = Regex("^RJ\\d+\\s*[–-]\\s*", RegexOption.IGNORE_CASE)

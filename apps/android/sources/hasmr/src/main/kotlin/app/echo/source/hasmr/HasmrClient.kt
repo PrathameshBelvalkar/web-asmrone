@@ -52,7 +52,7 @@ public class HasmrClient(
         private const val BUSY = "hentaiasmr.moe is limiting requests right now. Try again later."
 
         private val PATH_OK = Regex(
-            "^/(?:page/\\d+/?|rj\\d+\\.html|(?:category|tag|actor)/[^/]+/?(?:page/\\d+/?)?|tags/?|voice-actors/?|" +
+            "^/(?:page/\\d+/?|rj\\d+(?:-[^/]*)?\\.html|(?:category|tag|actor)/[^/]+/?(?:page/\\d+/?)?|tags/?|voice-actors/?|" +
                 "%E4%BB%8A%E9%80%B1%E4%BA%BA%E6%B0%97%E3%81%AE/?)?$",
             RegexOption.IGNORE_CASE,
         )

@@ -3,7 +3,7 @@ import { HASMR_SITE } from '../constants.js';
 import { imageUrl, parseClock, parseCount } from './common.js';
 
 export interface HasmrCard {
-  /** Work slug, lowercase (e.g. `rj01742594`). The work's address is `/<slug>.html`. */
+  /** Work slug, lowercase (e.g. `rj01742594`, `rj01433986-<title>` percent-encoded). The work's address is `/<slug>.html`. */
   readonly slug: string;
   readonly title: string;
   readonly cover: string | null;
@@ -19,10 +19,10 @@ export interface HasmrListing {
 }
 
 /**
- * A work's address: `/rj01742594.html`, or since 2026-11 `/rj01433986-<title>.html` (the old form redirects to it).
- * The RJ code is the work's id either way. `/video-…` items (anime videos, not audio) are left out.
+ * A work's address: `/rj01742594.html`, or since 2026-11 `/rj01433986-<title>.html`. The whole name is the work's id:
+ * `/rj305210.html` and `/rj305210-<title>.html` are different posts. `/video-…` items (anime videos) are left out.
  */
-const WORK_HREF = /\/(rj\d+)(?:-[^/]*)?\.html$/i;
+const WORK_HREF = /\/(rj\d+(?:-[^/]*)?)\.html$/i;
 
 /**
  * The works on a listing page (`article.loop-video` cards) and the link to the next page.
@@ -47,7 +47,7 @@ export function parseListing(html: string, pageUrl: string): HasmrListing {
       // Since 2026-11 link titles start with the code: "RJ01433986 – Title".
       (link.attr('title') ?? '').replace(/^RJ\d+\s*[–-]\s*/i, '').trim() ||
       alt.replace(/^\[RJ\d+\]\s*-?\s*/i, '').trim() ||
-      slug.toUpperCase();
+      (/^rj\d+/.exec(slug)?.[0] ?? slug).toUpperCase();
     cards.push({
       slug,
       title,

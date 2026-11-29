@@ -240,7 +240,7 @@ class RemoteAsmrRepository(
             SourceId.JNET -> album.subtitle?.split(" · ").orEmpty()
             else -> emptyList()
         }
-        val code = album.extras["rjCode"] ?: album.extras["slug"]?.uppercase()?.takeIf { it.startsWith("RJ") }
+        val code = album.extras["rjCode"] ?: album.extras["slug"]?.let { RJ_CODE.find(it) }?.value?.uppercase()
         val uiTracks = list.map { toTrack(it, album, owner, cover) }
         return Work(
             id = album.id,
@@ -293,6 +293,7 @@ class RemoteAsmrRepository(
         private const val SUGGESTIONS = 8
         private val STARS = Regex("^[★☆]+$")
         private val SPACES = Regex("\\s+")
+        private val RJ_CODE = Regex("^rj\\d+", RegexOption.IGNORE_CASE)
 
         /** The home row behind 1.4's tabs (Popular, New, Recommended) on each source; null: not offered. */
         private val FEED_ROWS: Map<SourceId, List<String?>> = mapOf(

@@ -87,11 +87,12 @@ public object HasmrMappers {
     public fun workToTracks(work: HasmrWork, album: Album, slug: String): List<Track> = work.tracks.map { track ->
         Track(
             id = HasmrIds.trackId(slug, track.number),
-            title = "Track ${track.number}",
+            title = track.title ?: "Track ${track.number}",
             cover = album.cover,
             album = album,
             artists = album.artists,
-            duration = null,
+            // The page gives the work's length only: that of its one file, when there is one.
+            duration = if (work.tracks.size == 1) album.duration else null,
             streamables = listOf(Streamable.server(HasmrIds.streamId(track.url), 0)),
             isPlayable = Playable.Yes,
             extras = mapOf("number" to track.number.toString()),
