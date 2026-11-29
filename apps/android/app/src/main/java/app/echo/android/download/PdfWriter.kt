@@ -72,7 +72,7 @@ internal class PdfWriter(private val out: OutputStream, private val title: Strin
         fixed(2, "<< /Type /Pages /Count $pages /Kids [$kids] >>")
         // UTF-16 with a byte-order mark: titles are often Japanese.
         val hex = (Char(0xFEFF) + title).toByteArray(Charsets.UTF_16BE).joinToString("") { "%02X".format(it) }
-        fixed(3, "<< /Title <$hex> /Producer (Echo) >>")
+        fixed(3, "<< /Title <$hex> /Producer (Nekohub) >>")
         val table = written
         text("xref\n0 ${offsets.size + 1}\n0000000000 65535 f \n")
         offsets.forEach { text("%010d 00000 n \n".format(java.util.Locale.ROOT, it)) }

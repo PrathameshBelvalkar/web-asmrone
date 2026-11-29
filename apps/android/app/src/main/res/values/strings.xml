@@ -62,7 +62,7 @@
     <string name="state_not_found_title">Page not found</string>
     <string name="state_not_found_body">This page doesn’t exist or has moved.</string>
     <string name="state_blocked_title">Not available here</string>
-    <string name="state_blocked_body">Echo\u2019s content rules leave this out.</string>
+    <string name="state_blocked_body">Nekohub\u2019s content rules leave this out.</string>
     <string name="state_busy_title">The source is busy</string>
     <string name="state_busy_body">Try again in a little while.</string>
     <string name="state_no_video_title">No video for this title</string>
