@@ -6,6 +6,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.echo.data.db.EchoDatabase
 import app.echo.data.model.Artist
 import app.echo.data.model.ArtistKind
+import app.echo.data.model.Gallery
 import app.echo.data.model.Section
 import app.echo.data.repository.PlaySource
 import app.echo.data.repository.QueueStore
@@ -143,6 +144,22 @@ class MigrationTest {
         assertEquals(true, playlists.isFollowing("circle:X").first())
         playlists.setFollowing(artist, false)
         assertEquals(emptyList<Artist>(), playlists.following.first())
+    }
+
+    @Test
+    fun `4 to 5 adds gallery bookmarks`() = runTest {
+        createAt(4) {}
+        var now = 0L
+        val library = RoomLibraryRepository(openCurrent()) { ++now }
+        val first = Gallery("1", "One", "Artist", 20, "EN", coverUrl = "https://x/1.jpg")
+        val second = Gallery("2", "Two", null, 5, "")
+        library.setBookmarked(first, true)
+        library.setBookmarked(second, true)
+        assertEquals(listOf(second, first), library.bookmarks.first())
+        assertEquals(true, library.isBookmarked("1").first())
+        library.setBookmarked(first, false)
+        assertEquals(listOf(second), library.bookmarks.first())
+        assertEquals(false, library.isBookmarked("1").first())
     }
 
     @Test

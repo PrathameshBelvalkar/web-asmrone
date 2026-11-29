@@ -12,9 +12,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
     entities = [
         ListenHistoryEntity::class, ReadHistoryEntity::class, WatchHistoryEntity::class,
         PlaylistEntity::class, PlaylistTrackEntity::class, LikedTrackEntity::class, LikedWorkEntity::class,
-        QueueItemEntity::class, QueueStateEntity::class, FollowedArtistEntity::class, ReaderPrefsEntity::class, SearchHistoryEntity::class,
+        QueueItemEntity::class, QueueStateEntity::class, FollowedArtistEntity::class, BookmarkedGalleryEntity::class, ReaderPrefsEntity::class, SearchHistoryEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = true,
 )
 abstract class EchoDatabase : RoomDatabase() {
@@ -69,8 +69,18 @@ abstract class EchoDatabase : RoomDatabase() {
             }
         }
 
+        /** v5: bookmarked galleries (2.5). */
+        val MIGRATION_4_5: Migration = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `bookmarked_gallery` (`galleryId` TEXT NOT NULL, `sourceId` TEXT NOT NULL, `title` TEXT NOT NULL, " +
+                        "`artist` TEXT, `coverUrl` TEXT, `pageCount` INTEGER NOT NULL, `language` TEXT NOT NULL, `savedAt` INTEGER NOT NULL, PRIMARY KEY(`galleryId`))",
+                )
+            }
+        }
+
         /** Every migration, oldest first. */
-        val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+        val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
 
         /** For tests and previews. */
         fun inMemory(context: Context): EchoDatabase =

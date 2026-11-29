@@ -10,6 +10,8 @@ import app.echo.data.model.AsmrFeedKind
 import app.echo.data.model.AsmrHome
 import app.echo.data.model.AsmrSearchResults
 import app.echo.data.model.Gallery
+import app.echo.data.model.MangaRange
+import app.echo.data.model.TagGalleries
 import app.echo.data.model.HentaiTitle
 import app.echo.data.model.Idol
 import app.echo.data.model.Movie
@@ -24,7 +26,6 @@ import app.echo.core.model.music.StreamRequest
 import app.echo.data.model.HentaiDetails
 import app.echo.data.model.HentaiFilter
 import app.echo.data.model.IdolFilter
-import app.echo.data.model.PageImage
 import app.echo.data.model.Paged
 import app.echo.data.model.TagKind
 import app.echo.data.model.TagSort
@@ -70,17 +71,16 @@ interface AsmrRepository {
 }
 
 interface MangaRepository {
-    fun browse(tab: Int): Flow<Load<List<Gallery>>>
+    /** 2.1: tab 0 New · 1 Popular, in one [language] ("JP", "EN", "ZH"; null for all). Pages start at 1. */
+    fun browse(tab: Int, language: String?, page: Int): Flow<Load<Paged<Gallery>>>
+    fun search(query: String, language: String?, page: Int): Flow<Load<Paged<Gallery>>>
     fun gallery(id: String): Flow<Load<Gallery>>
-    fun search(query: String): Flow<Load<List<Gallery>>>
-    fun tags(): Flow<Load<List<Tag>>>
-    fun byTag(tagId: String): Flow<Load<List<Gallery>>>
-    fun byArtist(name: String): Flow<Load<List<Gallery>>>
-    fun artists(): Flow<Load<List<Tag>>>
-    /** 2.6 reader / 2.9 thumbnails: the gallery's page images. */
-    fun pages(galleryId: String): Flow<Load<List<PageImage>>>
+    /** 2.4: the galleries of a tag, artist, … by [GalleryTag.id]. */
+    fun byTag(id: String, range: MangaRange, page: Int): Flow<Load<TagGalleries>>
     /** 2.3 / 2.11 index pages: names of one [kind], from [letter] (`a`–`z`, `#`; null for all). [page] starts at 1. */
     fun tagIndex(kind: TagKind, letter: Char?, sort: TagSort, page: Int): Flow<Load<Paged<Tag>>>
+    /** Names of [kind] that contain [query], best first. */
+    fun searchTags(kind: TagKind, query: String): Flow<Load<List<Tag>>>
 }
 
 interface JavRepository {

@@ -19,6 +19,7 @@ import app.echo.core.model.music.PagedData
 import app.echo.core.model.music.QuickSearchItem
 import app.echo.core.model.music.WorkList
 import app.echo.core.model.music.SettingKeys
+import app.echo.core.rules.ContentRules
 import app.echo.core.text.decodeURIComponent
 import app.echo.data.model.Artist
 import app.echo.data.model.ArtistKind
@@ -284,7 +285,9 @@ class RemoteAsmrRepository(
             emit(emptyList())
             if (asmr.sfwOnly) return@flow
             service.setSettings(sourceSettings(settings.settings.first()))
-            emit(service.forSource(source).popularSearches().map { SuggestedSearch(it.label, it.query) })
+            // Never offers what the content rules name.
+            val offered = service.forSource(source).popularSearches().filterNot { ContentRules.BLOCKED_WORD.containsMatchIn(it.label) }
+            emit(offered.map { SuggestedSearch(it.label, it.query) })
         }.catch { e -> if (e is CancellationException) throw e }
     }
 

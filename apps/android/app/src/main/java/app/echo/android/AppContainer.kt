@@ -17,6 +17,7 @@ import app.echo.core.http.EchoHttp
 import app.echo.core.http.ImageHeaders
 import app.echo.core.translation.FileTranslationStore
 import app.echo.services.AsmrService
+import app.echo.services.MangaService
 import timber.log.Timber
 import app.echo.data.DataModule
 import app.echo.data.fake.FakeAsmrRepository
@@ -125,7 +126,7 @@ class AppContainer(context: Context) {
     private val real by lazy {
         Catalog(
             RemoteAsmrRepository(settings, asmrService, imageHeaders) { Timber.w(it, "ASMR source") },
-            RemoteMangaRepository(),
+            RemoteMangaRepository(MangaService.create(http)) { Timber.w(it, "Manga source") },
             RemoteJavRepository(),
             RemoteHentaiRepository(),
         )

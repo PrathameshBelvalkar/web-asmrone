@@ -28,7 +28,8 @@ import app.echo.data.model.HentaiOrder
 import app.echo.data.model.IdolFacet
 import app.echo.data.model.IdolFilter
 import app.echo.data.model.IdolOrder
-import app.echo.data.model.PageImage
+import app.echo.data.model.MangaRange
+import app.echo.data.model.TagGalleries
 import app.echo.data.model.Paged
 import app.echo.data.model.TagKind
 import app.echo.data.model.TagSort
@@ -135,17 +136,23 @@ class FakeAsmrRepository(private val config: FakeConfig) : AsmrRepository {
 
 class FakeMangaRepository(private val config: FakeConfig) : MangaRepository {
     private val c = FakeCatalog
-    override fun browse(tab: Int) = config.serve { c.galleries.drop(tab * 3) + c.galleries.take(tab * 3) }
+    override fun browse(tab: Int, language: String?, page: Int) = config.serve {
+        (c.galleries.drop(tab * 3) + c.galleries.take(tab * 3)).filter { language == null || it.language == language }.page(page, PAGE)
+    }
     override fun gallery(id: String) = config.serve { c.galleries.firstOrNull { it.id == id } }
-    override fun search(query: String) = config.serve { c.galleries.filter { it.title.matches(query) || it.tags.any { t -> t.matches(query) } } }
-    override fun tags() = config.serve { c.tags }
-    override fun byTag(tagId: String) = config.serve { c.galleries.filterIndexed { i, _ -> i % 2 == tagId.length % 2 } }
-    override fun byArtist(name: String) = config.serve { c.galleries.filter { it.artist == name } }
-    override fun artists() = config.serve { c.mangaArtists }
-
-    /** No images in the fake catalogue: blank addresses, which the reader draws as page placeholders. */
-    override fun pages(galleryId: String) = config.serve {
-        c.galleries.firstOrNull { it.id == galleryId }?.let { g -> (1..g.pageCount).map { PageImage(it, url = "", thumbUrl = "") } }
+    override fun search(query: String, language: String?, page: Int) = config.serve {
+        c.galleries.filter { g -> (g.title.matches(query) || g.tags.any { it.name.matches(query) }) && (language == null || g.language == language) }.page(page, PAGE)
+    }
+    override fun byTag(id: String, range: MangaRange, page: Int) = config.serve {
+        val indexed = (c.tags + c.mangaArtists).firstOrNull { it.id == id }
+        val found = when {
+            indexed != null -> c.galleries.filterIndexed { i, _ -> i % 2 == id.length % 2 }
+            else -> c.galleries.filter { g -> (g.artists + g.tags).any { it.id == id } }
+        }
+        TagGalleries(indexed?.name ?: id.substringAfter(':'), indexed?.count ?: found.size, found.page(page, PAGE)).takeIf { found.isNotEmpty() }
+    }
+    override fun searchTags(kind: TagKind, query: String) = config.serve {
+        (if (kind == TagKind.ARTIST) c.mangaArtists else c.tags).filter { it.name.contains(query, ignoreCase = true) }
     }
 
     override fun tagIndex(kind: TagKind, letter: Char?, sort: TagSort, page: Int) = config.serve {
@@ -157,6 +164,7 @@ class FakeMangaRepository(private val config: FakeConfig) : MangaRepository {
 
     private companion object {
         const val INDEX_PAGE = 30
+        const val PAGE = 25
     }
 }
 

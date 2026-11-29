@@ -1,6 +1,16 @@
 package app.echo.android.feature.manga.search
 
-import app.echo.designsystem.component.echo.CoverKeys
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import app.echo.android.ui.FullWidth
+import app.echo.android.ui.LoadMoreAtEnd
+import app.echo.android.ui.MoreIndicator
+import app.echo.android.ui.PagedItems
+import app.echo.android.ui.PagedLoader
+import app.echo.android.feature.manga.MangaCard
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -38,9 +48,7 @@ import app.echo.android.ui.echoViewModel
 import app.echo.data.model.Gallery
 import app.echo.data.repository.Load
 import app.echo.data.repository.MangaRepository
-import app.echo.data.repository.map
 import app.echo.designsystem.component.echo.EmptyState
-import app.echo.designsystem.component.echo.GalleryCard
 import app.echo.designsystem.component.m3e.ChipRow
 import app.echo.designsystem.component.m3e.ChipSpec
 import app.echo.designsystem.component.m3e.CoverGrid
@@ -55,43 +63,46 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 
 /** [results] is null until something is typed: the screen shows its prompt. */
 data class MangaSearchUiState(
     val query: String = "",
     val language: MangaLanguage = MangaLanguage.ALL,
-    val results: Load<List<Gallery>>? = null,
+    val results: PagedItems<Gallery>? = null,
 )
 
+@OptIn(FlowPreview::class)
 class MangaSearchViewModel(private val manga: MangaRepository) : ViewModel() {
     private val query = MutableStateFlow("")
     private val language = MutableStateFlow(MangaLanguage.ALL)
-    private val reloads = MutableStateFlow(0)
-    /** The last results shown: kept while the next query loads, so the grid doesn't jump to the top. */
-    private var shown: List<Gallery> = emptyList()
+    /** What the results are for: the query once typing pauses. */
+    private var asked = "" to MangaLanguage.ALL
+    private val loader = PagedLoader(viewModelScope, Gallery::id) { page -> manga.search(asked.first, asked.second.code, page) }
 
-    val state: StateFlow<MangaSearchUiState> = combine(query, language, reloads) { q, l, _ -> q to l }
-        .flatMapLatest { (q, l) ->
-            if (q.isBlank()) {
-                flowOf(MangaSearchUiState(q, l, null))
-            } else {
-                manga.search(q).map { load ->
-                    val filtered = load.map { list -> list.filter { l.matches(it.language) } }
-                    if (filtered is Load.Content) shown = filtered.value
-                    val keep = if (filtered is Load.Loading && shown.isNotEmpty()) Load.Content(shown) else filtered
-                    MangaSearchUiState(q, l, keep)
-                }
+    val state: StateFlow<MangaSearchUiState> = combine(query, language, loader.state) { q, l, results ->
+        MangaSearchUiState(q, l, if (q.isBlank()) null else results)
+    }.stateIn(viewModelScope, SharingStarted.Lazily, MangaSearchUiState())
+
+    init {
+        viewModelScope.launch {
+            combine(query.debounce(TYPING_MS), language) { q, l -> q.trim() to l }.distinctUntilChanged().collect { wanted ->
+                asked = wanted
+                if (wanted.first.isEmpty()) loader.clear() else loader.restart()
             }
         }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MangaSearchUiState())
+    }
 
     fun setQuery(text: String) { query.value = text }
     fun setLanguage(language: MangaLanguage) { this.language.value = language }
-    fun retry() { reloads.value += 1 }
+    fun retry() = loader.restart()
+    fun more() = loader.more()
+    fun retryMore() = loader.retryMore()
+
+    private companion object {
+        /** The site answers one request a second: ask when typing pauses. */
+        const val TYPING_MS = 500L
+    }
 }
 
 @Composable
@@ -106,6 +117,8 @@ fun MangaSearchRoute(shell: ShellActions, source: Source, contentPadding: Paddin
         onLanguage = vm::setLanguage,
         onRetry = vm::retry,
         onGallery = { shell.open(Route.Gallery(it)) },
+        onMore = vm::more,
+        onRetryMore = vm::retryMore,
     )
 }
 
@@ -121,6 +134,8 @@ fun MangaSearchScreen(
     onRetry: () -> Unit,
     onGallery: (String) -> Unit,
     modifier: Modifier = Modifier,
+    onMore: () -> Unit = {},
+    onRetryMore: () -> Unit = {},
 ) {
     Box(modifier.fillMaxSize().testTag("screen:2.2")) {
         Column(Modifier.fillMaxSize()) {
@@ -143,32 +158,34 @@ fun MangaSearchScreen(
                     EchoIcons.Search, stringResource(R.string.manga_search_prompt_title),
                     stringResource(R.string.manga_search_prompt_body), Modifier.padding(top = EchoSpacing.xxl),
                 )
-                results is Load.Content -> {
+                results.items is Load.Content -> {
                     Text(
-                        stringResource(R.string.manga_results, results.value.size),
+                        stringResource(R.string.manga_results, results.list.size.toString() + if (results.hasMore) "+" else ""),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = EchoSpacing.screenMargin + EchoSpacing.s, vertical = EchoSpacing.xs),
                     )
+                    val grid = rememberLazyGridState()
+                    LoadMoreAtEnd(grid, results.list.size, results.hasMore, onMore)
                     CoverGrid(
                         columns = 3,
                         modifier = Modifier.weight(1f),
+                        state = grid,
                         contentPadding = PaddingValues(
                             start = EchoSpacing.screenMargin,
                             end = EchoSpacing.screenMargin,
                             bottom = contentPadding.calculateBottomPadding() + EchoSpacing.l,
                         ),
                     ) {
-                        items(results.value, key = { it.id }) { gallery ->
-                            GalleryCard(
-                                title = gallery.title, artist = gallery.artist, image = gallery.coverUrl,
-                                onClick = { onGallery(gallery.id) }, pages = gallery.pageCount, language = gallery.language,
-                                sharedKey = CoverKeys.gallery(gallery.id),
-                            )
-                        }
+                        items(results.list, key = { it.id }) { gallery -> MangaCard(gallery, { onGallery(gallery.id) }) }
+                        if (results.hasMore) item(span = FullWidth) { MoreIndicator(results.moreFailed, onRetryMore) }
                     }
                 }
-                else -> Box(Modifier.fillMaxWidth()) { LoadFallback(results, onRetry) }
+                results.items is Load.Empty -> EmptyState(
+                    EchoIcons.Search, stringResource(R.string.results_no_matches_title),
+                    stringResource(R.string.results_no_matches_body, "3hentai", state.query), Modifier.padding(top = EchoSpacing.xxl),
+                )
+                else -> Box(Modifier.fillMaxWidth()) { LoadFallback(results.items, onRetry) }
             }
         }
     }
@@ -181,7 +198,7 @@ private fun MangaSearchScreenPreview(@PreviewParameter(EchoPreviewThemes::class)
         MangaSearchScreen(
             state = MangaSearchUiState(
                 query = "orita",
-                results = Load.Content((1..6).map { Gallery("g$it", "Gallery title placeholder", "Artist Name", 20 + it * 3, "JP") }),
+                results = PagedItems(Load.Content((1..6).map { Gallery("g$it", "Gallery title placeholder", "Artist Name", 20 + it * 3, "JP") })),
             ),
             contentPadding = PaddingValues(), onBack = {}, onQuery = {}, onLanguage = {}, onRetry = {}, onGallery = {},
         )

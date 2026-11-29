@@ -1,6 +1,5 @@
 package app.echo.data.remote
 
-import app.echo.data.model.Gallery
 import app.echo.data.model.GenreGroup
 import app.echo.data.model.HentaiDetails
 import app.echo.data.model.HentaiFilter
@@ -12,17 +11,13 @@ import app.echo.data.model.Movie
 import app.echo.data.model.MovieList
 import app.echo.data.model.NewsCategory
 import app.echo.data.model.NewsPost
-import app.echo.data.model.PageImage
 import app.echo.data.model.Paged
 import app.echo.data.model.Shelf
 import app.echo.data.model.Tag
-import app.echo.data.model.TagKind
-import app.echo.data.model.TagSort
 import app.echo.data.model.VideoStream
 import app.echo.data.repository.HentaiRepository
 import app.echo.data.repository.JavRepository
 import app.echo.data.repository.Load
-import app.echo.data.repository.MangaRepository
 import kotlinx.coroutines.flow.Flow
 
 /*
@@ -30,20 +25,6 @@ import kotlinx.coroutines.flow.Flow
  * screens keep their shape. Each section is filled in its phase of docs/android/coding.md (ASMR 3, Manga 4, JAV 5,
  * Hentai 6; ASMR is RemoteAsmrRepository); until then a call reports UNSUPPORTED, which screens show as "not available from this source".
  */
-
-/** Manga: 3hentai. */
-class RemoteMangaRepository : MangaRepository {
-    override fun browse(tab: Int): Flow<Load<List<Gallery>>> = unsupported("manga browse")
-    override fun gallery(id: String): Flow<Load<Gallery>> = unsupported("manga gallery")
-    override fun search(query: String): Flow<Load<List<Gallery>>> = unsupported("manga search")
-    override fun tags(): Flow<Load<List<Tag>>> = unsupported("manga tags")
-    override fun byTag(tagId: String): Flow<Load<List<Gallery>>> = unsupported("manga by tag")
-    override fun byArtist(name: String): Flow<Load<List<Gallery>>> = unsupported("manga by artist")
-    override fun artists(): Flow<Load<List<Tag>>> = unsupported("manga artists")
-    override fun pages(galleryId: String): Flow<Load<List<PageImage>>> = unsupported("manga pages")
-    override fun tagIndex(kind: TagKind, letter: Char?, sort: TagSort, page: Int): Flow<Load<Paged<Tag>>> =
-        unsupported("manga index")
-}
 
 /** JAV: javdatabase for the catalogue, jav.guru for streams. */
 class RemoteJavRepository : JavRepository {

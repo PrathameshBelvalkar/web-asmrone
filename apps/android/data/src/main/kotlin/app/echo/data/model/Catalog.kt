@@ -89,18 +89,32 @@ data class Gallery(
     val id: String,
     val title: String,
     val artist: String?,
+    /** 0 when a list doesn't say (3hentai's don't). */
     val pageCount: Int,
+    /** "JP", "EN", "ZH" …; empty when unknown. */
     val language: String,
     val category: String = "Doujinshi",
     val coverUrl: String? = null,
-    val tags: List<String> = emptyList(),
+    val tags: List<GalleryTag> = emptyList(),
     val addedOn: String = "2026-11-18",
-    val parodies: List<String> = emptyList(),
-    val characters: List<String> = emptyList(),
-    val groups: List<String> = emptyList(),
-    /** The page images, when the source lists them with the gallery (3hentai does); else [MangaRepository.pages]. */
+    val parodies: List<GalleryTag> = emptyList(),
+    val characters: List<GalleryTag> = emptyList(),
+    val groups: List<GalleryTag> = emptyList(),
+    val artists: List<GalleryTag> = listOfNotNull(artist?.let { GalleryTag("artist:$it", it) }),
+    /** Covers to try when [coverUrl] isn't there (3hentai sometimes answers with a page instead of the image). */
+    val coverFallbacks: List<String> = emptyList(),
+    /** The page images, when the source lists them with the gallery (3hentai does). */
     val pages: List<PageImage> = emptyList(),
 )
+
+/** A tag, artist, series … of a gallery. [id] opens its list (2.4): "tag:big-breasts", "artist:orita". */
+data class GalleryTag(val id: String, val name: String)
+
+/** 2.4: one tag's (artist's, …) galleries, a page at a time. */
+data class TagGalleries(val name: String?, val count: Int?, val galleries: Paged<Gallery>)
+
+/** 2.4 New · 24h · 7 days · All time. */
+enum class MangaRange { NEW, DAY, WEEK, ALL }
 
 /** One page of a gallery (2.6 reader, 2.9 thumbnails). Sizes are in pixels, when the source gives them. */
 data class PageImage(val number: Int, val url: String, val thumbUrl: String, val width: Int? = null, val height: Int? = null)

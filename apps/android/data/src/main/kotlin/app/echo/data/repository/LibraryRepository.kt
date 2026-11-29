@@ -1,5 +1,6 @@
 package app.echo.data.repository
 
+import app.echo.data.db.BookmarkedGalleryEntity
 import app.echo.data.db.FollowedArtistEntity
 import app.echo.data.db.QueueStateEntity
 import app.echo.data.model.Artist
@@ -60,6 +61,11 @@ interface LibraryRepository {
 
     /** Records where a Hentai episode is (H.11 Theater); H.9, H.7 and 0.2 read it back. */
     suspend fun saveEpisodeProgress(title: HentaiTitle, episode: Int, positionMs: Long, durationMs: Long, finished: Boolean)
+
+    /** Galleries bookmarked on 2.5, newest first. */
+    val bookmarks: Flow<List<Gallery>>
+    fun isBookmarked(galleryId: String): Flow<Boolean>
+    suspend fun setBookmarked(gallery: Gallery, bookmarked: Boolean)
 
     fun recentSearches(section: Section): Flow<List<String>>
     suspend fun addSearch(section: Section, query: String)
@@ -179,6 +185,19 @@ class RoomLibraryRepository(private val db: EchoDatabase, private val now: () ->
             ReadHistoryEntity(
                 galleryId = gallery.id, sourceId = Sources.threeHentai.id, title = gallery.title, artist = gallery.artist,
                 coverUrl = gallery.coverUrl, page = page, pageCount = gallery.pageCount, updatedAt = now(), finished = finished,
+            ),
+        )
+    }
+
+    override val bookmarks: Flow<List<Gallery>> = db.playlists().bookmarks().map { list ->
+        list.map { Gallery(it.galleryId, it.title, it.artist, it.pageCount, it.language, coverUrl = it.coverUrl) }
+    }
+    override fun isBookmarked(galleryId: String): Flow<Boolean> = db.playlists().isBookmarked(galleryId)
+    override suspend fun setBookmarked(gallery: Gallery, bookmarked: Boolean) {
+        if (!bookmarked) return db.playlists().removeBookmark(gallery.id)
+        db.playlists().bookmark(
+            BookmarkedGalleryEntity(
+                gallery.id, Sources.threeHentai.id, gallery.title, gallery.artist, gallery.coverUrl, gallery.pageCount, gallery.language, now(),
             ),
         )
     }

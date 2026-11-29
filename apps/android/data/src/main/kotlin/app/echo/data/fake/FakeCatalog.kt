@@ -4,6 +4,7 @@ import app.echo.data.model.Artist
 import app.echo.data.model.ArtistKind
 import app.echo.data.model.Episode
 import app.echo.data.model.Gallery
+import app.echo.data.model.GalleryTag
 import app.echo.data.model.GenreGroup
 import app.echo.data.model.HentaiTag
 import app.echo.data.model.HentaiTagCategory
@@ -84,6 +85,8 @@ object FakeCatalog {
 
     // Manga -----------------------------------------------------------------------------------------------------
 
+    private fun galleryTags(vararg names: String) = names.map { GalleryTag("tag:$it", it) }
+
     val galleries: List<Gallery> = (1..24).map { i ->
         Gallery(
             id = "g$i", title = "Gallery title placeholder that wraps", artist = "Artist Name",
@@ -91,8 +94,8 @@ object FakeCatalog {
             pageCount = listOf(52, 40, 40, 24, 24).getOrElse(i - 1) { 20 + i * 3 },
             language = if (i % 3 == 0) "EN" else "JP",
             // The 2.5 chips (series, characters, group) are tags too, so tapping one finds galleries.
-            tags = listOf("Full color", "Romance", "Vanilla").take(1 + i % 3) + listOf("Series name", "Character A", "Character B", "Group name"),
-            parodies = listOf("Series name"), characters = listOf("Character A", "Character B"), groups = listOf("Group name"),
+            tags = galleryTags(*arrayOf("Full color", "Romance", "Vanilla").take(1 + i % 3).toTypedArray(), "Series name", "Character A", "Character B", "Group name"),
+            parodies = galleryTags("Series name"), characters = galleryTags("Character A", "Character B"), groups = galleryTags("Group name"),
         )
     }
 

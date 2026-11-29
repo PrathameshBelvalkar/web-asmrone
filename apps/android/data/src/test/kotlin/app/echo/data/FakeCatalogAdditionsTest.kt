@@ -50,12 +50,8 @@ class FakeCatalogAdditionsTest {
     }
 
     @Test
-    fun `manga pages and index pages`() = runTest {
+    fun `manga index pages`() = runTest {
         val repo = FakeMangaRepository(config)
-        val gallery = FakeCatalog.galleries.first()
-        val pages = repo.pages(gallery.id).result().value()
-        assertEquals((1..gallery.pageCount).toList(), pages.map { it.number })
-
         val b = repo.tagIndex(TagKind.ARTIST, 'b', TagSort.AZ, 1).result().value()
         assertTrue(b.items.isNotEmpty() && b.items.all { it.name.startsWith("B") })
         assertEquals(b.items.map { it.name }.sorted(), b.items.map { it.name })

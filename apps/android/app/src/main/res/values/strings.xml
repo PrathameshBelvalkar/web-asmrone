@@ -213,6 +213,7 @@
     <string name="library_chip_watching">Watching</string>
     <string name="library_chip_playlists">Playlists</string>
     <string name="library_continue">Continue</string>
+    <string name="library_bookmarks">Bookmarked galleries</string>
     <string name="library_listening">Listening</string>
     <string name="library_watching">JAV / Hentai</string>
     <string name="library_empty_body">Everything you play, read and watch shows up here.</string>
@@ -250,7 +251,7 @@
     <string name="manga_new">New</string>
     <string name="manga_popular">Popular</string>
     <string name="manga_continue_reading">Continue reading</string>
-    <string name="manga_results">%1$d RESULTS</string>
+    <string name="manga_results">%1$s RESULTS</string>
     <string name="manga_search_prompt_title">Search 3hentai</string>
     <string name="manga_search_prompt_body">Titles, artists and tags.</string>
     <string name="manga_search_tags_hint">Search tags</string>
@@ -272,7 +273,10 @@
     <string name="manga_bookmark_cd">Bookmark</string>
     <string name="manga_share_cd">Share</string>
     <string name="manga_read_percent">%1$d%%</string>
-    <string name="manga_gallery_meta">%1$d pages · %2$s · %3$s</string>
+    <plurals name="manga_pages">
+        <item quantity="one">%1$d page</item>
+        <item quantity="other">%1$d pages</item>
+    </plurals>
     <string name="manga_added">Added %1$s</string>
     <string name="manga_group_tags">Tags</string>
     <string name="manga_group_artists">Artists</string>

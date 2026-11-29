@@ -1,5 +1,16 @@
 package app.echo.android.feature.manga
 
+import app.echo.data.model.MangaRange
+import app.echo.data.repository.MangaRepository
+import app.echo.data.repository.map
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import androidx.compose.ui.unit.Dp
+import app.echo.data.model.Gallery
+import app.echo.designsystem.component.echo.CoverKeys
+import app.echo.designsystem.component.echo.CoverSource
+import app.echo.designsystem.component.echo.GalleryCard
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Box
 import app.echo.android.ui.ErrorState
@@ -14,7 +25,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import app.echo.android.R
 import app.echo.data.repository.ErrorKind
-import app.echo.data.model.Tag
 import app.echo.data.repository.Load
 import app.echo.designsystem.component.echo.EmptyState
 import app.echo.designsystem.component.echo.EmptyStateAction
@@ -32,9 +42,6 @@ enum class MangaLanguage(val code: String?, @StringRes val label: Int) {
 
     fun matches(language: String) = code == null || code == language
 }
-
-/** A letter group of tags or artists (2.3, 2.11). [letter] is empty for the "Popular" sort, which has no groups. */
-data class LetterGroup<T>(val letter: String, val items: List<T>)
 
 /**
  * Loading, empty and error states for a [Load] (Figma 0.4 and the Manga screens). Content draws nothing here: the
@@ -73,22 +80,32 @@ fun languageName(code: String): String = when (code) {
     else -> code
 }
 
-/** The sort on 2.3 and 2.11: A–Z groups by letter, Popular is one list by gallery count. */
-enum class TagSort { AZ, POPULAR }
+/** A gallery's cover, with the other addresses to try. */
+fun Gallery.cover(): Any? = coverUrl?.let { if (coverFallbacks.isEmpty()) it else CoverSource(listOf(it) + coverFallbacks) }
 
-/** Filters by name, then sorts: A–Z gives letter groups, Popular one group with no letter. */
-fun groupTags(tags: List<Tag>, query: String, sort: TagSort): List<LetterGroup<Tag>> {
-    val matching = tags.filter { query.isBlank() || it.name.contains(query, ignoreCase = true) }
-    return when (sort) {
-        TagSort.AZ -> matching.sortedBy { it.name }
-            .groupBy { it.name.first().uppercaseChar().toString() }
-            .map { (letter, items) -> LetterGroup(letter, items) }
-        TagSort.POPULAR -> listOf(LetterGroup("", matching.sortedByDescending { it.count }))
+/** A gallery in a grid or row. Lists don't say how many pages there are, and sometimes not the language. */
+@Composable
+fun MangaCard(gallery: Gallery, onClick: () -> Unit, modifier: Modifier = Modifier, width: Dp? = null) = GalleryCard(
+    title = gallery.title, artist = gallery.artist, image = gallery.cover(), onClick = onClick, modifier = modifier,
+    pages = gallery.pageCount.takeIf { it > 0 }, language = gallery.language.ifEmpty { null }, width = width,
+    sharedKey = CoverKeys.gallery(gallery.id),
+)
+
+/** The gallery's page on 3hentai (2.5 Share / Open, 2.6 ⋮). */
+fun galleryUrl(id: String): String = "https://3hentai.to/d/$id/"
+
+/** A tag's or artist's list on 3hentai (2.4 Open). */
+fun tagUrl(tagId: String): String = "https://3hentai.to/${tagId.substringBefore(':')}/${tagId.substringAfter(':')}/"
+
+/** "More by …" (2.5, 2.10): the other galleries of a gallery's first artist, or of its group. */
+fun MangaRepository.moreBy(load: Load<Gallery>): Flow<Load<List<Gallery>>> {
+    val gallery = (load as? Load.Content)?.value
+    val by = gallery?.artists?.firstOrNull() ?: gallery?.groups?.firstOrNull()
+    return when {
+        by != null -> byTag(by.id, MangaRange.NEW, 1).map { found -> found.map { page -> page.galleries.items.filter { it.id != gallery?.id }.take(MORE_BY) } }
+        load is Load.Loading -> flowOf(Load.Loading)
+        else -> flowOf(Load.Empty)
     }
 }
 
-/** The gallery's page on 3hentai (2.5 Share / Open, 2.6 ⋮). */
-fun galleryUrl(id: String): String = "https://3hentai.net/d/$id"
-
-/** A tag's or artist's list on 3hentai (2.4 Open). */
-fun tagUrl(tagId: String): String = "https://3hentai.net/search?q=${android.net.Uri.encode(tagId)}"
+private const val MORE_BY = 8

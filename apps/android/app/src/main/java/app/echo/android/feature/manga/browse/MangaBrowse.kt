@@ -1,6 +1,11 @@
 package app.echo.android.feature.manga.browse
 
-import app.echo.designsystem.component.echo.CoverKeys
+import androidx.compose.foundation.lazy.rememberLazyListState
+import app.echo.android.ui.LoadMoreAtEnd
+import app.echo.android.ui.MoreIndicator
+import app.echo.android.ui.PagedItems
+import app.echo.android.ui.PagedLoader
+import app.echo.android.feature.manga.MangaCard
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -46,11 +51,9 @@ import app.echo.data.model.Source
 import app.echo.data.repository.LibraryRepository
 import app.echo.data.repository.Load
 import app.echo.data.repository.MangaRepository
-import app.echo.data.repository.map
 import app.echo.designsystem.component.echo.ContinueCard
 import app.echo.designsystem.component.echo.ShelfHeader
 import app.echo.designsystem.icon.EchoIcons
-import app.echo.designsystem.component.echo.GalleryCard
 import app.echo.designsystem.component.m3e.ButtonStyle
 import app.echo.designsystem.component.m3e.ComponentSize
 import app.echo.designsystem.component.m3e.ConnectedButtonGroup
@@ -68,34 +71,38 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 
 data class MangaBrowseUiState(
     /** 0 New · 1 Popular (the connected group). */
     val tab: Int = 0,
     val language: MangaLanguage = MangaLanguage.ALL,
-    val galleries: Load<List<Gallery>> = Load.Loading,
+    val galleries: PagedItems<Gallery> = PagedItems(),
     val continueReading: List<ContinueItem> = emptyList(),
 )
 
 class MangaBrowseViewModel(private val manga: MangaRepository, library: LibraryRepository) : ViewModel() {
     private val tab = MutableStateFlow(0)
     private val language = MutableStateFlow(MangaLanguage.ALL)
-    private val reloads = MutableStateFlow(0)
+    private val loader = PagedLoader(viewModelScope, Gallery::id) { page -> manga.browse(tab.value, language.value.code, page) }
 
-    private val galleries = combine(tab, language, reloads) { t, l, _ -> t to l }.flatMapLatest { (t, l) ->
-        manga.browse(t).map { load -> load.map { list -> list.filter { l.matches(it.language) } } }
+    val state: StateFlow<MangaBrowseUiState> =
+        combine(tab, language, loader.state, library.continueIn(Section.MANGA), ::MangaBrowseUiState)
+            .stateIn(viewModelScope, SharingStarted.Lazily, MangaBrowseUiState())
+
+    init { loader.restart() }
+
+    fun setTab(index: Int) = change { tab.value = index }
+    fun setLanguage(language: MangaLanguage) = change { this.language.value = language }
+    fun retry() = loader.restart()
+    fun more() = loader.more()
+    fun retryMore() = loader.retryMore()
+
+    private fun change(set: () -> Unit) {
+        loader.clear()
+        set()
+        loader.restart()
     }
-
-    val state: StateFlow<MangaBrowseUiState> = combine(tab, language, galleries, library.continueIn(Section.MANGA)) { t, l, g, c ->
-        MangaBrowseUiState(t, l, g, c)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MangaBrowseUiState())
-
-    fun setTab(index: Int) { tab.value = index }
-    fun setLanguage(language: MangaLanguage) { this.language.value = language }
-    fun retry() { reloads.value += 1 }
 }
 
 @Composable
@@ -118,6 +125,8 @@ fun MangaBrowseRoute(shell: ShellActions, source: Source, contentPadding: Paddin
         onGallery = { shell.open(Route.Gallery(it)) },
         onContinue = { shell.open(it.openRoute()) },
         onLibrary = { shell.open(Route.Library) },
+        onMore = vm::more,
+        onRetryMore = vm::retryMore,
     )
 }
 
@@ -140,6 +149,8 @@ fun MangaBrowseScreen(
     onContinue: (ContinueItem) -> Unit,
     onLibrary: () -> Unit,
     modifier: Modifier = Modifier,
+    onMore: () -> Unit = {},
+    onRetryMore: () -> Unit = {},
 ) {
     Box(modifier.fillMaxSize().testTag("screen:2.1")) {
         Column(Modifier.fillMaxSize()) {
@@ -158,8 +169,11 @@ fun MangaBrowseScreen(
             )
             Controls(state, onTab, onLanguage)
             // Rows of three cards, not a grid: shelf headers keep the screen margin, the cards keep the gaps.
+            val listState = rememberLazyListState()
+            LoadMoreAtEnd(listState, state.galleries.list.size, state.galleries.hasMore, onMore)
             LazyColumn(
                 Modifier.weight(1f),
+                state = listState,
                 contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding() + EchoSpacing.l),
             ) {
                 if (state.continueReading.isNotEmpty()) {
@@ -177,25 +191,19 @@ fun MangaBrowseScreen(
                         }
                     }
                 }
-                item(key = "new-header") { ShelfHeader(stringResource(R.string.manga_new)) }
-                val galleries = state.galleries
+                item(key = "new-header") { ShelfHeader(stringResource(if (state.tab == 1) R.string.manga_popular else R.string.manga_new)) }
+                val galleries = state.galleries.items
                 if (galleries is Load.Content) {
                     items(galleries.value.chunked(3), key = { row -> row.first().id }) { row ->
                         Row(
                             Modifier.fillMaxWidth().padding(horizontal = EchoSpacing.screenMargin, vertical = EchoSpacing.xs),
                             horizontalArrangement = Arrangement.spacedBy(EchoSpacing.coverRowGap),
                         ) {
-                            row.forEach { gallery ->
-                                GalleryCard(
-                                    title = gallery.title, artist = gallery.artist, image = gallery.coverUrl,
-                                    onClick = { onGallery(gallery.id) }, modifier = Modifier.weight(1f),
-                                    pages = gallery.pageCount, language = gallery.language,
-                                    sharedKey = CoverKeys.gallery(gallery.id),
-                                )
-                            }
+                            row.forEach { gallery -> MangaCard(gallery, { onGallery(gallery.id) }, Modifier.weight(1f)) }
                             repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
                         }
                     }
+                    if (state.galleries.hasMore) item(key = "more") { MoreIndicator(state.galleries.moreFailed, onRetryMore) }
                 } else {
                     item(key = "fallback") { LoadFallback(galleries, onRetry) }
                 }
@@ -247,8 +255,8 @@ private fun MangaBrowseScreenPreview(@PreviewParameter(EchoPreviewThemes::class)
     Surface {
         MangaBrowseScreen(
             state = MangaBrowseUiState(
-                galleries = Load.Content(
-                    (1..6).map { Gallery("g$it", "Gallery title placeholder", "Artist Name", 20 + it * 3, "JP") },
+                galleries = PagedItems(
+                    Load.Content((1..6).map { Gallery("g$it", "Gallery title placeholder", "Artist Name", 20 + it * 3, "JP") }),
                 ),
             ),
             sourceName = "3hentai", sectionIcon = app.echo.designsystem.icon.EchoIcons.MenuBook, profileInitial = "P", contentPadding = PaddingValues(),

@@ -55,6 +55,12 @@ class FakeLibrary(items: List<ContinueItem> = emptyList()) : LibraryRepository {
     override suspend fun removeHistory(section: Section, id: String) {
         items.value = items.value.filterNot { it.section == section && it.id == id }
     }
+    private val marked = MutableStateFlow<List<app.echo.data.model.Gallery>>(emptyList())
+    override val bookmarks: Flow<List<app.echo.data.model.Gallery>> = marked
+    override fun isBookmarked(galleryId: String) = marked.map { l -> l.any { it.id == galleryId } }
+    override suspend fun setBookmarked(gallery: app.echo.data.model.Gallery, bookmarked: Boolean) {
+        marked.value = marked.value.filterNot { it.id == gallery.id } + if (bookmarked) listOf(gallery) else emptyList()
+    }
     override fun recentSearches(section: Section) = searches.map { it[section].orEmpty() }
     override suspend fun addSearch(section: Section, query: String) {
         searches.value = searches.value + (section to (listOf(query) + searches.value[section].orEmpty().minus(query)))

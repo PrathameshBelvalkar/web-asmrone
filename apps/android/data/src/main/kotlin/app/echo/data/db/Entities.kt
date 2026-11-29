@@ -120,6 +120,19 @@ data class QueueStateEntity(
     @androidx.room.ColumnInfo(defaultValue = "WORK") val playSource: String = "WORK",
 )
 
+/** A gallery bookmarked on 2.5. */
+@Entity(tableName = "bookmarked_gallery")
+data class BookmarkedGalleryEntity(
+    @PrimaryKey val galleryId: String,
+    val sourceId: String,
+    val title: String,
+    val artist: String?,
+    val coverUrl: String?,
+    val pageCount: Int,
+    val language: String,
+    val savedAt: Long,
+)
+
 /** An artist followed on 1.6. */
 @Entity(tableName = "followed_artist")
 data class FollowedArtistEntity(@PrimaryKey val artistId: String, val name: String, val circle: Boolean, val imageUrl: String?, val followedAt: Long)

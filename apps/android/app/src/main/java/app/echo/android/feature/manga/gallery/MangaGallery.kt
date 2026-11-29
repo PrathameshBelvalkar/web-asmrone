@@ -1,5 +1,12 @@
 package app.echo.android.feature.manga.gallery
 
+import androidx.compose.ui.res.pluralStringResource
+import app.echo.android.feature.manga.MangaCard
+import app.echo.android.feature.manga.cover
+import app.echo.android.feature.manga.moreBy
+import app.echo.data.model.GalleryTag
+import app.echo.designsystem.component.echo.ArtistImage
+import kotlinx.coroutines.launch
 import app.echo.designsystem.component.echo.CoverKeys
 import app.echo.android.feature.manga.galleryUrl
 import app.echo.android.ui.shareText
@@ -7,7 +14,6 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalContext
 import app.echo.designsystem.component.echo.CoverImage
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -58,8 +64,6 @@ import app.echo.data.model.Section
 import app.echo.data.repository.LibraryRepository
 import app.echo.data.repository.Load
 import app.echo.data.repository.MangaRepository
-import app.echo.data.repository.map
-import app.echo.designsystem.component.echo.GalleryCard
 import app.echo.designsystem.component.echo.MediaHeader
 import app.echo.designsystem.component.echo.MediaHeaderStyle
 import app.echo.designsystem.component.echo.ShelfHeader
@@ -85,7 +89,6 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 
@@ -97,28 +100,23 @@ data class MangaGalleryUiState(
     val bookmarked: Boolean = false,
 )
 
-class MangaGalleryViewModel(private val id: String, private val manga: MangaRepository, library: LibraryRepository) : ViewModel() {
+class MangaGalleryViewModel(private val id: String, private val manga: MangaRepository, private val library: LibraryRepository) : ViewModel() {
     private val reloads = MutableStateFlow(0)
-    private val bookmark = MutableStateFlow(false)
-    private val gallery: Flow<Load<Gallery>> = reloads.flatMapLatest { manga.gallery(id) }
+    private val gallery: StateFlow<Load<Gallery>> = reloads.flatMapLatest { manga.gallery(id) }
+        .stateIn(viewModelScope, SharingStarted.Lazily, Load.Loading)
 
-    private val moreBy: Flow<Load<List<Gallery>>> = gallery.flatMapLatest { load ->
-        val current = (load as? Load.Content)?.value
-        val artist = current?.artist
-        when {
-            artist != null -> manga.byArtist(artist).map { it.map { list -> list.filter { g -> g.id != id }.take(8) } }
-            load is Load.Loading -> flowOf(Load.Loading)
-            else -> flowOf(Load.Empty)
-        }
-    }
+    private val moreBy: Flow<Load<List<Gallery>>> = gallery.flatMapLatest { load -> manga.moreBy(load) }
 
     private val progress: Flow<ContinueItem?> = library.history(Section.MANGA).map { rows -> rows.firstOrNull { it.id == id } }
 
-    val state: StateFlow<MangaGalleryUiState> = combine(gallery, progress, moreBy, bookmark) { g, p, more, marked ->
+    val state: StateFlow<MangaGalleryUiState> = combine(gallery, progress, moreBy, library.isBookmarked(id)) { g, p, more, marked ->
         MangaGalleryUiState(g, p, more, marked)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MangaGalleryUiState())
+    }.stateIn(viewModelScope, SharingStarted.Lazily, MangaGalleryUiState())
 
-    fun toggleBookmark() { bookmark.value = !bookmark.value }
+    fun toggleBookmark() {
+        val loaded = (gallery.value as? Load.Content)?.value ?: return
+        viewModelScope.launch { library.setBookmarked(loaded, !state.value.bookmarked) }
+    }
     fun retry() { reloads.value += 1 }
 }
 
@@ -188,25 +186,27 @@ private fun GalleryBody(
 ) {
     val resumePage = state.progress?.takeIf { !it.finished && it.page > 0 }?.page
     val tagRows = listOf(
-        Triple(R.string.manga_group_parodies, gallery.parodies, "tag:"),
-        Triple(R.string.manga_group_characters, gallery.characters, "tag:"),
-        Triple(R.string.manga_group_tags, gallery.tags, "tag:"),
-        Triple(R.string.manga_group_artists, listOfNotNull(gallery.artist), "artist:"),
-        Triple(R.string.manga_group_groups, gallery.groups, "tag:"),
+        R.string.manga_group_parodies to gallery.parodies,
+        R.string.manga_group_characters to gallery.characters,
+        R.string.manga_group_tags to gallery.tags,
+        R.string.manga_group_artists to gallery.artists,
+        R.string.manga_group_groups to gallery.groups,
     ).filter { it.second.isNotEmpty() }
     LazyColumn(contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding() + EchoSpacing.l)) {
         item {
             MediaHeader(
                 title = gallery.title,
                 artist = gallery.artist,
-                meta = listOf(
-                    stringResource(R.string.manga_gallery_meta, gallery.pageCount, languageName(gallery.language), gallery.category),
-                    stringResource(R.string.manga_added, gallery.addedOn),
+                meta = listOfNotNull(
+                    listOf(
+                        pluralStringResource(R.plurals.manga_pages, gallery.pageCount, gallery.pageCount), languageName(gallery.language), gallery.category,
+                    ).filter { it.isNotEmpty() }.joinToString(" · "),
+                    gallery.addedOn.takeIf { it.isNotEmpty() }?.let { stringResource(R.string.manga_added, it) },
                 ),
-                cover = gallery.coverUrl,
+                cover = gallery.cover(),
                 style = MediaHeaderStyle.Gallery,
                 coverKey = CoverKeys.gallery(gallery.id),
-                onArtistClick = gallery.artist?.let { artist -> { onTag("artist:$artist") } },
+                onArtistClick = (gallery.artists.firstOrNull() ?: gallery.groups.firstOrNull())?.let { tag -> { onTag(tag.id) } },
             )
         }
         item {
@@ -249,8 +249,8 @@ private fun GalleryBody(
                 }
             }
         }
-        items(tagRows) { (label, names, prefix) ->
-            TagRow(stringResource(label), names, avatars = prefix == "artist:") { index -> onTag(prefix + names[index]) }
+        items(tagRows) { (label, tags) ->
+            TagRow(stringResource(label), tags.map { it.name }, avatars = label == R.string.manga_group_artists) { index -> onTag(tags[index].id) }
         }
         item {
             ShelfHeader(
@@ -265,7 +265,7 @@ private fun GalleryBody(
                 horizontalArrangement = Arrangement.spacedBy(EchoSpacing.s),
             ) {
                 row.forEach { page ->
-                    PageThumb(page, Modifier.weight(1f), onClick = { onOpenReader(page) })
+                    PageThumb(page, gallery.pages.getOrNull(page - 1)?.thumbUrl, Modifier.weight(1f), onClick = { onOpenReader(page) })
                 }
                 repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
             }
@@ -277,11 +277,7 @@ private fun GalleryBody(
             item {
                 CoverRow(state.moreBy.value.size) { i ->
                     val more = state.moreBy.value[i]
-                    GalleryCard(
-                        title = more.title, artist = more.artist, image = more.coverUrl,
-                        onClick = { onGallery(more.id) }, width = 128.dp, pages = more.pageCount, language = more.language,
-                        sharedKey = CoverKeys.gallery(more.id),
-                    )
+                    MangaCard(more, { onGallery(more.id) }, width = 128.dp)
                 }
             }
         }
@@ -313,7 +309,7 @@ private fun TagRow(label: String, names: List<String>, avatars: Boolean = false,
                     onClick = { onClick(index) },
                     label = { Text(name) },
                     leadingIcon = if (avatars) {
-                        { CoverImage(null, null, Modifier.size(ArtistAvatarSize), shape = CircleShape) }
+                        { ArtistImage(null, Modifier.size(ArtistAvatarSize)) }
                     } else {
                         null
                     },
@@ -324,9 +320,11 @@ private fun TagRow(label: String, names: List<String>, avatars: Boolean = false,
 }
 
 @Composable
-private fun PageThumb(page: Int, modifier: Modifier, onClick: () -> Unit) {
+private fun PageThumb(page: Int, thumb: String?, modifier: Modifier, onClick: () -> Unit) {
     Column(modifier.clickable(onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally) {
-        PageMock(Modifier.fillMaxWidth().aspectRatio(0.7f).clip(MaterialTheme.shapes.extraSmall))
+        val box = Modifier.fillMaxWidth().aspectRatio(0.7f)
+        if (thumb.isNullOrEmpty()) PageMock(box.clip(MaterialTheme.shapes.extraSmall))
+        else CoverImage(thumb, null, box, shape = MaterialTheme.shapes.extraSmall)
         Text("$page", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
@@ -341,7 +339,7 @@ private fun MangaGalleryScreenPreview(@PreviewParameter(EchoPreviewThemes::class
         MangaGalleryScreen(
             state = MangaGalleryUiState(
                 gallery = Load.Content(
-                    Gallery("g1", "Gallery title placeholder", "Artist Name", 52, "JP", tags = listOf("Full color", "Romance")),
+                    Gallery("g1", "Gallery title placeholder", "Artist Name", 52, "JP", tags = listOf(GalleryTag("tag:full-color", "Full color"), GalleryTag("tag:romance", "Romance"))),
                 ),
                 progress = ContinueItem(
                     section = Section.MANGA, id = "g1", title = "Gallery title", page = 34, pageCount = 52, updatedAt = 1, finished = false,

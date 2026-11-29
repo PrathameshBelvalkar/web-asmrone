@@ -1,6 +1,15 @@
 package app.echo.android.feature.manga.taglist
 
-import app.echo.designsystem.component.echo.CoverKeys
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import app.echo.android.ui.FullWidth
+import app.echo.android.ui.LoadMoreAtEnd
+import app.echo.android.ui.MoreIndicator
+import app.echo.android.ui.PagedItems
+import app.echo.android.ui.PagedLoader
+import app.echo.android.feature.manga.MangaCard
+import app.echo.data.model.MangaRange
+import app.echo.data.repository.map
+import kotlinx.coroutines.flow.map
 import app.echo.android.feature.manga.tagUrl
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.foundation.layout.Box
@@ -31,72 +40,68 @@ import app.echo.android.navigation.Route
 import app.echo.android.navigation.ShellActions
 import app.echo.android.ui.echoViewModel
 import app.echo.data.model.Gallery
-import app.echo.data.model.Tag
 import app.echo.data.repository.Load
 import app.echo.data.repository.MangaRepository
-import app.echo.android.feature.manga.itemsOrEmpty
 import app.echo.designsystem.component.m3e.ConnectedButtonGroup
 import app.echo.designsystem.component.m3e.ConnectedOption
 import app.echo.designsystem.component.m3e.CoverGrid
 import app.echo.designsystem.component.m3e.EchoFlexibleAppBar
 import app.echo.designsystem.component.m3e.EchoIconButton
-import app.echo.designsystem.component.echo.GalleryCard
 import app.echo.designsystem.icon.EchoIcons
 import app.echo.designsystem.preview.EchoPreviewTheme
 import app.echo.designsystem.preview.EchoPreviewThemes
 import app.echo.designsystem.preview.EchoScreenPreviews
 import app.echo.designsystem.theme.EchoTheme
 import app.echo.designsystem.tokens.EchoSpacing
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 
-/**
- * [title] and [count] are the tag, artist or name this list is for. Ids are "tag-…" / "artist-…" from the catalogue
- * (2.3, 2.11), or "tag:name" / "artist:name" from a gallery's chips (2.5).
- */
+/** [title] and [count] are the tag, artist or name this list is for; [id] is "tag:big-breasts", "artist:orita" …. */
 data class MangaTagListUiState(
     val title: String = "",
     val isArtist: Boolean = false,
-    val count: Int = 0,
-    /** 0 New · 1 24h · 2 7 days · 3 All time. The catalogue has no dates yet, so this only shows the choice. */
-    val range: Int = 0,
-    val galleries: Load<List<Gallery>> = Load.Loading,
+    /** Null until the source says. */
+    val count: Int? = null,
+    val range: MangaRange = MangaRange.NEW,
+    val galleries: PagedItems<Gallery> = PagedItems(),
+    val id: String = "",
 )
 
 class MangaTagListViewModel(private val id: String, private val manga: MangaRepository) : ViewModel() {
-    private val range = MutableStateFlow(0)
-    private val reloads = MutableStateFlow(0)
-
-    private val galleries: Flow<Load<List<Gallery>>> = reloads.flatMapLatest {
-        when {
-            id.startsWith("artist:") -> manga.byArtist(id.removePrefix("artist:"))
-            id.startsWith("tag:") -> manga.search(id.removePrefix("tag:"))
-            else -> manga.byTag(id)
+    private val range = MutableStateFlow(MangaRange.NEW)
+    private val tag = MutableStateFlow<Pair<String?, Int?>>(null to null)
+    private val loader = PagedLoader(viewModelScope, Gallery::id) { page ->
+        manga.byTag(id, range.value, page).map { load ->
+            if (load is Load.Content) tag.value = (load.value.name ?: tag.value.first) to (load.value.count ?: tag.value.second)
+            load.map { it.galleries }
         }
     }
 
-    private val catalogued: Flow<Tag?> = combine(manga.tags(), manga.artists()) { tags, artists ->
-        (tags.itemsOrEmpty() + artists.itemsOrEmpty()).firstOrNull { it.id == id }
-    }
-
-    val state: StateFlow<MangaTagListUiState> = combine(catalogued, galleries, range) { tag, load, r ->
-        val named = id.startsWith("artist:") || id.startsWith("tag:")
+    val state: StateFlow<MangaTagListUiState> = combine(tag, loader.state, range) { (name, count), galleries, r ->
         MangaTagListUiState(
-            title = if (named) id.substringAfter(':') else tag?.name.orEmpty(),
-            isArtist = id.startsWith("artist:") || tag?.id?.startsWith("artist-") == true,
-            count = tag?.count ?: load.itemsOrEmpty().size,
+            // Until the page names itself: the name in the address.
+            title = name ?: android.net.Uri.decode(id.substringAfter(':')).replace('-', ' '),
+            isArtist = id.startsWith("artist"),
+            count = count,
             range = r,
-            galleries = load,
+            galleries = galleries,
+            id = id,
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MangaTagListUiState())
+    }.stateIn(viewModelScope, SharingStarted.Lazily, MangaTagListUiState())
 
-    fun setRange(index: Int) { range.value = index }
-    fun retry() { reloads.value += 1 }
+    init { loader.restart() }
+
+    fun setRange(index: Int) {
+        loader.clear()
+        range.value = MangaRange.entries[index]
+        loader.restart()
+    }
+    fun retry() = loader.restart()
+    fun more() = loader.more()
+    fun retryMore() = loader.retryMore()
 }
 
 @Composable
@@ -111,6 +116,8 @@ fun MangaTagListRoute(id: String, shell: ShellActions, contentPadding: PaddingVa
         onRange = vm::setRange,
         onRetry = vm::retry,
         onGallery = { shell.open(Route.Gallery(it)) },
+        onMore = vm::more,
+        onRetryMore = vm::retryMore,
     )
 }
 
@@ -125,11 +132,12 @@ fun MangaTagListScreen(
     onRetry: () -> Unit,
     onGallery: (String) -> Unit,
     modifier: Modifier = Modifier,
+    onMore: () -> Unit = {},
+    onRetryMore: () -> Unit = {},
 ) {
-    val subtitle = stringResource(
-        if (state.isArtist) R.string.manga_artist_subtitle else R.string.manga_tag_subtitle,
-        formatCount(state.count),
-    )
+    val subtitle = state.count?.let {
+        stringResource(if (state.isArtist) R.string.manga_artist_subtitle else R.string.manga_tag_subtitle, formatCount(it))
+    }
     Box(modifier.fillMaxSize().testTag("screen:2.4")) {
         Column(Modifier.fillMaxSize()) {
             EchoFlexibleAppBar(
@@ -139,7 +147,7 @@ fun MangaTagListScreen(
             ) {
                 EchoIconButton(EchoIcons.Search, stringResource(app.echo.designsystem.R.string.echo_cd_search), onSearch)
                 val uri = LocalUriHandler.current
-                EchoIconButton(EchoIcons.OpenInNew, stringResource(R.string.manga_open_cd), { uri.openUri(tagUrl(state.title)) })
+                EchoIconButton(EchoIcons.OpenInNew, stringResource(R.string.manga_open_cd), { uri.openUri(tagUrl(state.id)) })
             }
             ConnectedButtonGroup(
                 options = listOf(
@@ -148,32 +156,30 @@ fun MangaTagListScreen(
                     ConnectedOption(stringResource(R.string.manga_range_7d)),
                     ConnectedOption(stringResource(R.string.manga_range_all)),
                 ),
-                selected = state.range,
+                selected = state.range.ordinal,
                 onSelect = onRange,
                 equalWidth = false,
                 modifier = Modifier.padding(horizontal = EchoSpacing.screenMargin, vertical = EchoSpacing.s),
             )
             val galleries = state.galleries
-            if (galleries is Load.Content) {
+            if (galleries.items is Load.Content) {
+                val grid = rememberLazyGridState()
+                LoadMoreAtEnd(grid, galleries.list.size, galleries.hasMore, onMore)
                 CoverGrid(
                     columns = 3,
                     modifier = Modifier.weight(1f),
+                    state = grid,
                     contentPadding = PaddingValues(
-                            start = EchoSpacing.screenMargin,
-                            end = EchoSpacing.screenMargin,
-                            bottom = contentPadding.calculateBottomPadding() + EchoSpacing.l,
+                        start = EchoSpacing.screenMargin,
+                        end = EchoSpacing.screenMargin,
+                        bottom = contentPadding.calculateBottomPadding() + EchoSpacing.l,
                     ),
                 ) {
-                    items(galleries.value, key = { it.id }) { gallery ->
-                        GalleryCard(
-                            title = gallery.title, artist = gallery.artist, image = gallery.coverUrl,
-                            onClick = { onGallery(gallery.id) }, pages = gallery.pageCount, language = gallery.language,
-                            sharedKey = CoverKeys.gallery(gallery.id),
-                        )
-                    }
+                    items(galleries.list, key = { it.id }) { gallery -> MangaCard(gallery, { onGallery(gallery.id) }) }
+                    if (galleries.hasMore) item(span = FullWidth) { MoreIndicator(galleries.moreFailed, onRetryMore) }
                 }
             } else {
-                LoadFallback(galleries, onRetry)
+                LoadFallback(galleries.items, onRetry)
             }
         }
     }
@@ -185,8 +191,8 @@ private fun MangaTagListScreenPreview(@PreviewParameter(EchoPreviewThemes::class
     Surface {
         MangaTagListScreen(
             state = MangaTagListUiState(
-                title = "Atag name 1", count = 1100, range = 3,
-                galleries = Load.Content((1..6).map { Gallery("g$it", "Gallery title placeholder", "Artist Name", 20 + it * 3, "JP") }),
+                title = "Atag name 1", count = 1100, range = MangaRange.ALL,
+                galleries = PagedItems(Load.Content((1..6).map { Gallery("g$it", "Gallery title placeholder", "Artist Name", 20 + it * 3, "JP") })),
             ),
             contentPadding = PaddingValues(), onBack = {}, onSearch = {}, onRange = {}, onRetry = {}, onGallery = {},
         )

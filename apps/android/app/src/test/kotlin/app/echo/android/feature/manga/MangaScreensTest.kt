@@ -3,11 +3,14 @@ package app.echo.android.feature.manga
 import app.echo.android.feature.manga.browse.MangaBrowseViewModel
 import app.echo.android.testing.FakeLibrary
 import app.echo.android.testing.MainDispatcherRule
+import app.echo.android.feature.manga.gallery.MangaGalleryViewModel
+import app.echo.data.fake.FakeCatalog
 import app.echo.data.fake.FakeConfig
 import app.echo.data.fake.FakeMangaRepository
 import app.echo.data.model.ReaderSettings
 import app.echo.data.model.ReadingMode
-import app.echo.data.model.Tag
+import app.echo.data.model.TagKind
+import app.echo.data.model.TagSort
 import app.echo.data.model.TapZones
 import app.echo.data.repository.GalleryReaderPrefs
 import app.echo.data.repository.Load
@@ -26,37 +29,48 @@ class MangaScreensTest {
     fun `the language filter keeps only galleries in that language`() = runTest {
         val vm = MangaBrowseViewModel(FakeMangaRepository(FakeConfig(latencyMs = 0)), FakeLibrary())
         vm.setLanguage(MangaLanguage.ENGLISH)
-        val state = vm.state.first { it.language == MangaLanguage.ENGLISH && it.galleries is Load.Content }
-        val list = (state.galleries as Load.Content).value
-        assertTrue(list.isNotEmpty())
+        val list = vm.state.first { it.language == MangaLanguage.ENGLISH && it.galleries.list.isNotEmpty() }.galleries.list
         assertTrue(list.all { it.language == "EN" })
     }
 
+    private fun index(sort: TagSort) = MangaIndexViewModel(TagKind.TAG, FakeMangaRepository(FakeConfig(latencyMs = 0)), sort)
+
     @Test
-    fun `A to Z groups tags by their first letter`() {
-        val groups = groupTags(
-            listOf(Tag("1", "Banana", 1), Tag("2", "Apple", 2), Tag("3", "Avocado", 3)),
-            query = "", sort = TagSort.AZ,
-        )
-        assertEquals(listOf("A", "B"), groups.map { it.letter })
-        assertEquals(listOf("Apple", "Avocado"), groups[0].items.map { it.name })
+    fun `A to Z shows one letter's names at a time`() = runTest {
+        val vm = index(TagSort.AZ)
+        vm.setLetter('b')
+        val names = vm.state.first { it.letter == 'b' && it.names.list.isNotEmpty() }.names.list
+        assertTrue(names.all { it.name.lowercase().startsWith("b") })
     }
 
     @Test
-    fun `Popular is one list by gallery count, with no letter groups`() {
-        val groups = groupTags(
-            listOf(Tag("1", "Banana", 1), Tag("2", "Apple", 2), Tag("3", "Avocado", 30)),
-            query = "", sort = TagSort.POPULAR,
-        )
-        assertEquals(1, groups.size)
-        assertEquals("", groups[0].letter)
-        assertEquals(listOf("Avocado", "Apple", "Banana"), groups[0].items.map { it.name })
+    fun `Popular is by gallery count, whatever the letter`() = runTest {
+        val names = index(TagSort.POPULAR).state.first { it.names.list.isNotEmpty() }.names.list
+        assertEquals(names.sortedByDescending { it.count }, names)
+        assertTrue(names.map { it.name.first() }.distinct().size > 1)
     }
 
     @Test
-    fun `the query filters tags by name, ignoring case`() {
-        val groups = groupTags(listOf(Tag("1", "Banana", 1), Tag("2", "Apple", 2)), query = "ANA", sort = TagSort.AZ)
-        assertEquals(listOf("Banana"), groups.flatMap { it.items }.map { it.name })
+    fun `the query finds names, ignoring case`() = runTest {
+        val vm = index(TagSort.POPULAR)
+        val some = vm.state.first { it.names.list.isNotEmpty() }.names.list.first().name
+        vm.setQuery(some.uppercase())
+        val found = vm.state.first { it.query.isNotEmpty() && it.names.list.isNotEmpty() && it.names.list.all { t -> t.name.contains(some, ignoreCase = true) } }
+        assertEquals(some, found.names.list.first().name)
+    }
+
+    @Test
+    fun `a bookmark is kept in the library`() = runTest {
+        val library = FakeLibrary()
+        val manga = FakeMangaRepository(FakeConfig(latencyMs = 0))
+        val id = FakeCatalog.galleries.first().id
+        val vm = MangaGalleryViewModel(id, manga, library)
+        vm.state.first { it.gallery is Load.Content }
+        vm.toggleBookmark()
+        vm.state.first { it.bookmarked }
+        assertEquals(listOf(id), library.bookmarks.first().map { it.id })
+        vm.toggleBookmark()
+        vm.state.first { !it.bookmarked }
     }
 
     @Test

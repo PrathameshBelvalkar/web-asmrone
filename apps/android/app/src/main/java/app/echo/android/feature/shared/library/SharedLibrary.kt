@@ -1,5 +1,7 @@
 package app.echo.android.feature.shared.library
 
+import app.echo.android.feature.manga.MangaCard
+import app.echo.data.model.Gallery
 import kotlinx.coroutines.launch
 import app.echo.android.feature.shared.TrackExtra
 import app.echo.android.feature.shared.LocalTrackActions
@@ -78,8 +80,9 @@ data class SharedLibraryUiState(
     val listening: List<ContinueItem> = emptyList(),
     /** Recent JAV and Hentai items, newest first (3 rows). */
     val watching: List<ContinueItem> = emptyList(),
+    val bookmarks: List<Gallery> = emptyList(),
 ) {
-    val isEmpty get() = continueItems.isEmpty() && listening.isEmpty() && watching.isEmpty()
+    val isEmpty get() = continueItems.isEmpty() && listening.isEmpty() && watching.isEmpty() && bookmarks.isEmpty()
 }
 
 private const val SHELF_ROWS = 3
@@ -90,12 +93,13 @@ class SharedLibraryViewModel(private val library: LibraryRepository) : ViewModel
         (jav + hentai).sortedByDescending { it.updatedAt }
     }
 
-    val state: StateFlow<SharedLibraryUiState> = combine(filter, library.continueAll, library.history(Section.ASMR), watching) { f, cont, listen, watch ->
+    val state: StateFlow<SharedLibraryUiState> = combine(filter, library.continueAll, library.history(Section.ASMR), watching, library.bookmarks) { f, cont, listen, watch, marked ->
         SharedLibraryUiState(
             filter = f,
             continueItems = cont.filter { f.includes(it.section) },
             listening = if (f == LibraryFilter.READING) emptyList() else listen.take(SHELF_ROWS),
             watching = if (f == LibraryFilter.ALL) watch.take(SHELF_ROWS) else emptyList(),
+            bookmarks = if (f == LibraryFilter.LISTENING) emptyList() else marked,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SharedLibraryUiState())
 
@@ -118,6 +122,7 @@ fun SharedLibraryRoute(shell: ShellActions, contentPadding: PaddingValues) {
         // What a hidden section left in the database isn't shown.
         state = state.copy(
             continueItems = state.continueItems.filter { it.section in sections }, watching = state.watching.filter { it.section in sections },
+            bookmarks = state.bookmarks.takeIf { Section.MANGA in sections }.orEmpty(),
         ),
         sections = sections,
         profileInitial = shell.profileInitial,
@@ -135,6 +140,7 @@ fun SharedLibraryRoute(shell: ShellActions, contentPadding: PaddingValues) {
         onShowListening = { shell.open(Route.History) },
         onShowWatching = { shell.open(Route.JavLibrary) },
         onRemove = vm::remove,
+        onGallery = { shell.open(Route.Gallery(it)) },
     )
 }
 
@@ -157,6 +163,7 @@ fun SharedLibraryScreen(
     modifier: Modifier = Modifier,
     onRemove: (ContinueItem) -> Unit = {},
     sections: Set<Section> = Section.entries.toSet(),
+    onGallery: (String) -> Unit = {},
 ) {
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Box(modifier.fillMaxSize().testTag("screen:0.2")) {
@@ -229,6 +236,12 @@ fun SharedLibraryScreen(
                                 item { ListeningRow(row, onClick = { onListen(i) }, onRemove = { onRemove(row) }) }
                             }
                         }
+                    }
+                }
+                if (state.bookmarks.isNotEmpty()) {
+                    item(key = "bookmarks-header") { ShelfHeader(stringResource(R.string.library_bookmarks)) }
+                    item(key = "bookmarks") {
+                        CoverRow(state.bookmarks.size) { i -> MangaCard(state.bookmarks[i], { onGallery(state.bookmarks[i].id) }, width = 112.dp) }
                     }
                 }
                 if (state.watching.isNotEmpty()) {

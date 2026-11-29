@@ -1,5 +1,9 @@
 package app.echo.designsystem.component.echo
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.Canvas
@@ -23,6 +27,9 @@ import app.echo.designsystem.preview.EchoThemesPreview
 import app.echo.designsystem.tokens.EchoSpacing
 import coil3.compose.SubcomposeAsyncImage
 
+/** A cover with other addresses to try, in order, when the first one isn't an image (3hentai). */
+data class CoverSource(val urls: List<String>)
+
 /**
  * A cover with a shape (Figma: every "Cover", "Thumbnail", "Art" box). With no image, or while loading, it shows
  * Figma's placeholder: surfaceContainerHighest with a thin cross in outlineVariant.
@@ -43,7 +50,18 @@ fun CoverImage(
     if (contentDescription != null) m = m.semantics { this.contentDescription = contentDescription }
     if (shape != null) m = m.clip(shape)
     if (onClick != null) m = m.clickable(onClick = onClick)
-    if (image == null) {
+    if (image is CoverSource) {
+        var at by remember(image) { mutableIntStateOf(0) }
+        SubcomposeAsyncImage(
+            model = image.urls.getOrNull(at),
+            contentDescription = contentDescription,
+            modifier = m,
+            contentScale = ContentScale.Crop,
+            onError = { if (at < image.urls.lastIndex) at++ },
+            loading = { CoverPlaceholder(Modifier.fillMaxSize()) },
+            error = { CoverPlaceholder(Modifier.fillMaxSize()) },
+        )
+    } else if (image == null) {
         CoverPlaceholder(m)
     } else {
         SubcomposeAsyncImage(

@@ -1,5 +1,7 @@
 package app.echo.android.feature.manga.end
 
+import app.echo.android.feature.manga.cover
+import app.echo.android.feature.manga.moreBy
 import app.echo.designsystem.component.echo.CoverKeys
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.safeDrawing
@@ -32,7 +34,6 @@ import app.echo.android.ui.echoViewModel
 import app.echo.data.model.Gallery
 import app.echo.data.repository.Load
 import app.echo.data.repository.MangaRepository
-import app.echo.data.repository.map
 import app.echo.designsystem.component.echo.EndOfGallery
 import app.echo.designsystem.component.echo.GalleryCard
 import app.echo.designsystem.component.echo.ReaderTheme
@@ -50,8 +51,6 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 
 data class MangaEndUiState(
@@ -61,19 +60,12 @@ data class MangaEndUiState(
 
 class MangaEndViewModel(private val id: String, private val manga: MangaRepository) : ViewModel() {
     private val reloads = MutableStateFlow(0)
-    private val gallery = reloads.flatMapLatest { manga.gallery(id) }
+    private val gallery = reloads.flatMapLatest { manga.gallery(id) }.stateIn(viewModelScope, SharingStarted.Lazily, Load.Loading)
 
-    private val moreBy = gallery.flatMapLatest { load ->
-        val artist = (load as? Load.Content)?.value?.artist
-        if (artist != null) {
-            manga.byArtist(artist).map { it.map { list -> list.filter { g -> g.id != id }.take(8) } }
-        } else {
-            flowOf<Load<List<Gallery>>>(if (load is Load.Loading) Load.Loading else Load.Empty)
-        }
-    }
+    private val moreBy = gallery.flatMapLatest { load -> manga.moreBy(load) }
 
     val state: StateFlow<MangaEndUiState> = combine(gallery, moreBy) { g, more -> MangaEndUiState(g, more) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MangaEndUiState())
+        .stateIn(viewModelScope, SharingStarted.Lazily, MangaEndUiState())
 
     fun retry() { reloads.value += 1 }
 }
@@ -87,7 +79,7 @@ fun MangaEndRoute(id: String, shell: ShellActions) {
         onBack = { shell.returnTo(Route.Gallery(id)) },
         onReadAgain = { shell.replace(Route.Reader(id, 1)) },
         onGallery = { shell.open(Route.Gallery(it)) },
-        onArtist = { shell.open(Route.TagList("artist:$it")) },
+        onArtist = { shell.open(Route.TagList(it)) },
         onRetry = vm::retry,
     )
 }
@@ -127,7 +119,7 @@ fun MangaEndScreen(
                                 R.string.reader_end_summary, gallery.value.title, gallery.value.pageCount,
                                 (gallery.value.pageCount * SECONDS_PER_PAGE / 60).coerceAtLeast(1),
                             ),
-                            cover = gallery.value.coverUrl,
+                            cover = gallery.value.cover(),
                             backLabel = stringResource(R.string.reader_back_to_gallery),
                             readAgainLabel = stringResource(R.string.reader_read_again),
                             onBack = onBack,
@@ -140,14 +132,14 @@ fun MangaEndScreen(
                             ShelfHeader(
                                 stringResource(R.string.manga_more_by, gallery.value.artist.orEmpty()),
                                 Modifier.padding(top = EchoSpacing.s),
-                                onClick = { gallery.value.artist?.let(onArtist) },
+                                onClick = { (gallery.value.artists.firstOrNull() ?: gallery.value.groups.firstOrNull())?.let { onArtist(it.id) } },
                             )
                         }
                         item {
                             CoverRow(more.value.size) { i ->
                                 val item = more.value[i]
                                 // Figma 2.10: three 112 dp covers fit across, title only, no badges.
-                                GalleryCard(title = item.title, artist = null, image = item.coverUrl, onClick = { onGallery(item.id) }, sharedKey = CoverKeys.gallery(item.id), width = 112.dp)
+                                GalleryCard(title = item.title, artist = null, image = item.cover(), onClick = { onGallery(item.id) }, sharedKey = CoverKeys.gallery(item.id), width = 112.dp)
                             }
                         }
                     }

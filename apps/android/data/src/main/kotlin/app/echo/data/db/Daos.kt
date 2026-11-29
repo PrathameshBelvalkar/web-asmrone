@@ -114,6 +114,11 @@ interface PlaylistDao {
     @Upsert suspend fun likeWork(entry: LikedWorkEntity)
     @Query("DELETE FROM liked_work WHERE workId = :workId") suspend fun unlikeWork(workId: String)
 
+    @Query("SELECT * FROM bookmarked_gallery ORDER BY savedAt DESC") fun bookmarks(): Flow<List<BookmarkedGalleryEntity>>
+    @Query("SELECT EXISTS(SELECT 1 FROM bookmarked_gallery WHERE galleryId = :galleryId)") fun isBookmarked(galleryId: String): Flow<Boolean>
+    @Upsert suspend fun bookmark(entry: BookmarkedGalleryEntity)
+    @Query("DELETE FROM bookmarked_gallery WHERE galleryId = :galleryId") suspend fun removeBookmark(galleryId: String)
+
     @Query("SELECT * FROM followed_artist ORDER BY followedAt DESC") fun followed(): Flow<List<FollowedArtistEntity>>
     @Query("SELECT EXISTS(SELECT 1 FROM followed_artist WHERE artistId = :artistId)") fun isFollowed(artistId: String): Flow<Boolean>
     @Upsert suspend fun follow(entry: FollowedArtistEntity)
