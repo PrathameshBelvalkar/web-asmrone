@@ -17,7 +17,6 @@ import app.echo.data.model.Work
 import app.echo.data.repository.AsmrRepository
 import app.echo.data.repository.ErrorKind
 import kotlinx.coroutines.flow.flow
-import app.echo.data.model.PlaylistPrivacy
 import app.echo.data.model.Section
 import app.echo.data.repository.Load
 import kotlinx.coroutines.flow.first
@@ -59,7 +58,7 @@ class AsmrSearchViewModelsTest {
 
     @Test
     fun `1_3 loads all kinds, filters and matching playlists`() = runTest {
-        val playlists = FakePlaylists().apply { create("Rain collection", PlaylistPrivacy.PUBLIC); create("For the train", PlaylistPrivacy.PRIVATE) }
+        val playlists = FakePlaylists().apply { create("Rain collection"); create("For the train") }
         val vm = AsmrResultsViewModel("rain", FakeAsmrRepository(FakeConfig(latencyMs = 0)), playlists, FakePlayerController(backgroundScope))
         vm.state.test {
             var s = awaitItem()

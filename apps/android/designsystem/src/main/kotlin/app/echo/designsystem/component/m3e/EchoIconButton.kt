@@ -64,8 +64,10 @@ fun EchoIconButton(
     enabled: Boolean = true,
     /** Shows the loading indicator instead of the icon; the button still works. */
     loading: Boolean = false,
+    /** A container between the M3 sizes (the player's play button). */
+    containerSize: DpSize? = null,
 ) {
-    val container = containerSize(size, width)
+    val container = containerSize ?: containerSize(size, width)
     val iconSize = iconSize(size)
     val content: @Composable () -> Unit = {
         if (loading) LoadingIndicator(

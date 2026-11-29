@@ -4,7 +4,6 @@ import android.database.sqlite.SQLiteDatabase
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import app.echo.data.db.EchoDatabase
-import app.echo.data.model.PlaylistPrivacy
 import app.echo.data.model.Section
 import app.echo.data.model.Track
 import app.echo.data.repository.RoomLibraryRepository
@@ -101,11 +100,28 @@ class MigrationTest {
     }
 
     @Test
+    fun `2 to 3 leaves a track that was added twice in once, and the rest can be reordered and removed`() = runTest {
+        createAt(2) {
+            execSQL("INSERT INTO playlist (id, name, privacy, createdAt) VALUES (7, 'Milf', 'PRIVATE', 10), (8, 'Other', 'PUBLIC', 11)")
+            listOf("7, 0, 'a'", "7, 1, 'a'", "7, 2, 'b'", "7, 3, 'a'", "7, 4, 'c'", "8, 0, 'a'").forEach {
+                execSQL("INSERT INTO playlist_track (playlistId, position, trackId, workId, sourceId, title, artist, durationMs) VALUES ($it, 'w', 'asmrone', 't', 'A', 1000)")
+            }
+        }
+        val playlists = RoomPlaylistRepository(openCurrent()) { 0 }
+        assertEquals(listOf("a", "b", "c"), playlists.tracks(7).first().map { it.id })
+        assertEquals(listOf("a"), playlists.tracks(8).first().map { it.id })
+        playlists.remove(7, position = 1) // the second row on screen
+        assertEquals(listOf("a", "c"), playlists.tracks(7).first().map { it.id })
+        playlists.move(7, 0, 1)
+        assertEquals(listOf("c", "a"), playlists.tracks(7).first().map { it.id })
+    }
+
+    @Test
     fun `a chapter keeps its offsets in a playlist and in liked tracks`() = runTest {
         val db = openCurrent()
         val playlists = RoomPlaylistRepository(db) { 0 }
         val chapter = Track("jasmr:151994#2", "jasmr:151994", "jasmr", "Part 2", "Circle", null, 60_000, startMs = 120_000, endMs = 180_000)
-        val id = playlists.create("Chapters", PlaylistPrivacy.PRIVATE)
+        val id = playlists.create("Chapters")
         playlists.add(id, chapter)
         playlists.setLiked(chapter, true)
         assertEquals(chapter, playlists.tracks(id).first().single())

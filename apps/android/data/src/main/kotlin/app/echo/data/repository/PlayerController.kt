@@ -29,11 +29,14 @@ data class PlayerState(
     val failed: Boolean = false,
     /** Where the player goes after this track (shuffle, repeat), or null when the order is the queue's. */
     val nextIndex: Int? = null,
+    /** Where it goes back to, likewise. */
+    val previousIndex: Int? = null,
 ) {
     val current: Track? get() = queue.getOrNull(index)
     val durationMs: Long get() = current?.durationMs ?: 0
     val progress: Float get() = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
     val next: Track? get() = if (nextIndex != null) queue.getOrNull(nextIndex) else queue.getOrNull(index + 1)
+    val previous: Track? get() = queue.getOrNull(previousIndex ?: (index - 1))
     val hasNext: Boolean get() = index < queue.lastIndex || repeat
 }
 
@@ -47,6 +50,8 @@ interface PlayerController {
     fun seekToFraction(fraction: Float) = seekTo((state.value.durationMs * fraction).toLong())
     fun next()
     fun previous()
+    /** The track before, however far into this one (a swipe); [previous] starts this one over first. */
+    fun previousTrack() = previous()
     fun skipTo(index: Int)
     fun move(from: Int, to: Int)
     fun remove(index: Int)

@@ -48,6 +48,7 @@ class SwitchingPlayerController(
     override fun seekTo(positionMs: Long) = active.seekTo(positionMs)
     override fun next() = active.next()
     override fun previous() = active.previous()
+    override fun previousTrack() = active.previousTrack()
     override fun skipTo(index: Int) = active.skipTo(index)
     override fun move(from: Int, to: Int) = active.move(from, to)
     override fun remove(index: Int) = active.remove(index)

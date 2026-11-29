@@ -4,7 +4,6 @@ import androidx.test.core.app.ApplicationProvider
 import app.echo.data.db.EchoDatabase
 import app.echo.data.db.FakeSeeder
 import app.echo.data.db.ReadHistoryEntity
-import app.echo.data.model.PlaylistPrivacy
 import app.echo.data.model.Section
 import app.echo.data.model.Track
 import app.echo.data.repository.RoomLibraryRepository
@@ -89,13 +88,25 @@ class DatabaseTest {
 
     @Test
     fun `playlist reorder renumbers positions`() = runTest {
-        val id = playlists.create("Mix", PlaylistPrivacy.PRIVATE)
+        val id = playlists.create("Mix")
         listOf("one", "two", "three").forEach { playlists.add(id, Track(it, "w", "asmrone", it, "A", null, 1000)) }
         playlists.move(id, from = 0, to = 2)
         assertEquals(listOf("two", "three", "one"), playlists.tracks(id).first().map { it.id })
         playlists.remove(id, position = 1)
         assertEquals(listOf("two", "one"), playlists.tracks(id).first().map { it.id })
         assertEquals(2, playlists.playlists.first().single().trackCount)
+    }
+
+    @Test
+    fun `a track is in a playlist once, and can be added again after it was removed`() = runTest {
+        val id = playlists.create("Mix")
+        val t = Track("one", "w", "asmrone", "one", "A", null, 1000)
+        assertTrue(playlists.add(id, t))
+        assertFalse(playlists.add(id, t))
+        assertEquals(1, playlists.tracks(id).first().size)
+        assertTrue(playlists.add(playlists.create("Other"), t))
+        playlists.remove(id, position = 0)
+        assertTrue(playlists.add(id, t))
     }
 
     @Test

@@ -50,19 +50,18 @@ interface HistoryDao {
 }
 
 /** A playlist with its track count and its first track's cover, for 1.12. */
-data class PlaylistSummary(val id: Long, val name: String, val privacy: PlaylistPrivacy, val createdAt: Long, val trackCount: Int, val coverUrl: String?)
+data class PlaylistSummary(val id: Long, val name: String, val createdAt: Long, val trackCount: Int, val coverUrl: String?)
 
 @Dao
 interface PlaylistDao {
     @Insert suspend fun insert(playlist: PlaylistEntity): Long
 
-    @Query("UPDATE playlist SET name = :name, privacy = :privacy WHERE id = :id")
-    suspend fun update(id: Long, name: String, privacy: PlaylistPrivacy)
+    @Query("UPDATE playlist SET name = :name WHERE id = :id") suspend fun rename(id: Long, name: String)
 
     @Query("DELETE FROM playlist WHERE id = :id") suspend fun delete(id: Long)
 
     @Query(
-        "SELECT p.id, p.name, p.privacy, p.createdAt, COUNT(t.position) AS trackCount, " +
+        "SELECT p.id, p.name, p.createdAt, COUNT(t.position) AS trackCount, " +
             "(SELECT c.coverUrl FROM playlist_track c WHERE c.playlistId = p.id ORDER BY c.position LIMIT 1) AS coverUrl FROM playlist p " +
             "LEFT JOIN playlist_track t ON t.playlistId = p.id GROUP BY p.id ORDER BY p.createdAt",
     )
@@ -81,8 +80,16 @@ interface PlaylistDao {
     @Query("SELECT * FROM playlist_track WHERE playlistId = :playlistId ORDER BY position")
     suspend fun tracksOnce(playlistId: Long): List<PlaylistTrackEntity>
 
-    suspend fun add(playlistId: Long, track: TrackFields) =
+    @Query("SELECT EXISTS(SELECT 1 FROM playlist_track WHERE playlistId = :playlistId AND trackId = :trackId)")
+    suspend fun hasTrack(playlistId: Long, trackId: String): Boolean
+
+    /** At the end; false when it's already in the playlist. */
+    @Transaction
+    suspend fun add(playlistId: Long, track: TrackFields): Boolean {
+        if (hasTrack(playlistId, track.trackId)) return false
         insertTracks(listOf(PlaylistTrackEntity(playlistId, nextPosition(playlistId), track)))
+        return true
+    }
 
     /** 1.7 drag to reorder: move [from] to [to] and renumber 0…n. */
     @Transaction
@@ -94,9 +101,10 @@ interface PlaylistDao {
         insertTracks(list.mapIndexed { i, t -> t.copy(position = i) })
     }
 
+    /** The track at [index] in the list, as the screen counts (stored positions can have gaps). */
     @Transaction
-    suspend fun remove(playlistId: Long, position: Int) {
-        val list = tracksOnce(playlistId).filterNot { it.position == position }
+    suspend fun remove(playlistId: Long, index: Int) {
+        val list = tracksOnce(playlistId).filterIndexed { i, _ -> i != index }
         clearTracks(playlistId)
         insertTracks(list.mapIndexed { i, t -> t.copy(position = i) })
     }

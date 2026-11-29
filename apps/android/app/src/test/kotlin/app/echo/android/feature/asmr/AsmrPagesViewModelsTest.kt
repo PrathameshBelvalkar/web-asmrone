@@ -12,7 +12,6 @@ import app.echo.data.fake.FakePlayerController
 import app.echo.data.model.AsmrFeedKind
 import app.echo.data.model.FeedPeriod
 import app.echo.android.feature.shared.AddToPlaylistViewModel
-import app.echo.data.model.PlaylistPrivacy
 import app.echo.data.repository.ErrorKind
 import app.echo.data.repository.Load
 import kotlinx.coroutines.flow.first
@@ -44,7 +43,7 @@ class AsmrPagesViewModelsTest {
     @Test
     fun `1_5 work, like is stored, add to playlist adds every track`() = runTest {
         val playlists = FakePlaylists()
-        val id = playlists.create("Sleep queue", PlaylistPrivacy.PRIVATE)
+        val id = playlists.create("Sleep queue")
         val vm = AsmrWorkViewModel("w1", asmr, playlists, FakePlayerController(backgroundScope))
         vm.state.test {
             var s = awaitItem()
@@ -54,6 +53,10 @@ class AsmrPagesViewModelsTest {
             while (!s.liked) s = awaitItem()
             val add = AddToPlaylistViewModel(playlists)
             add.add(id, work.tracks).join()
+            assertEquals(work.tracks.size, playlists.tracks(id).first().size)
+            var new = true
+            add.add(id, work.tracks) { new = it }.join() // again: nothing is added twice
+            assertEquals(false, new)
             assertEquals(work.tracks.size, playlists.tracks(id).first().size)
             add.create(" Night ", work.tracks.take(2)).join()
             val made = playlists.playlists.first().first { it.name == "Night" }

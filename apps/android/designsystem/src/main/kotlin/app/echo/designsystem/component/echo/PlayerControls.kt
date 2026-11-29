@@ -11,6 +11,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
 import app.echo.designsystem.R
 import app.echo.designsystem.component.m3e.ComponentSize
 import app.echo.designsystem.component.m3e.EchoIconButton
@@ -46,9 +48,9 @@ data class PlaybackActions(
 )
 
 /**
- * Seek slider, elapsed / remaining, and the transport row: shuffle · previous (tonal, wide) · play/pause (filled,
- * wide, square) · next · repeat. [large] is the full player (1.8, L play button); otherwise the compact version
- * (Figma "Echo · Player controls (compact)", 1.10 Lyrics, M play button).
+ * Seek slider, elapsed / remaining, and the transport row: shuffle · previous (tonal) · play/pause (filled, wide,
+ * square) · next · repeat. [large] is the full player (1.8): a play button
+ * between M3's M and L; otherwise M, under the lyrics (1.10).
  */
 @Composable
 fun PlayerControls(
@@ -85,9 +87,10 @@ fun PlayerControls(
                 contentDescription = stringResource(if (state.isPlaying) R.string.echo_cd_pause else R.string.echo_cd_play),
                 onClick = actions.onPlayPause,
                 style = IconButtonStyle.Filled,
-                size = if (large) ComponentSize.L else ComponentSize.M,
+                size = ComponentSize.M,
                 shape = IconButtonShape.Square,
                 width = IconButtonWidth.Wide,
+                containerSize = if (large) LargePlay else null,
                 loading = state.loading,
             )
             EchoIconButton(
@@ -98,6 +101,9 @@ fun PlayerControls(
         }
     }
 }
+
+/** M3's M (56 × 72) is small for a full screen, L (96 × 128) takes it over. */
+private val LargePlay = DpSize(104.dp, 76.dp)
 
 @Composable
 private fun Time(text: String) =

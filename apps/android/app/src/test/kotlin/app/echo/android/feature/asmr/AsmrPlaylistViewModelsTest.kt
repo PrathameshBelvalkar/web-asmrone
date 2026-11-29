@@ -9,7 +9,6 @@ import app.echo.android.testing.FakePlaylists
 import app.echo.android.testing.MainDispatcherRule
 import app.echo.data.fake.FakeCatalog
 import app.echo.data.fake.FakePlayerController
-import app.echo.data.model.PlaylistPrivacy
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -22,7 +21,7 @@ class AsmrPlaylistViewModelsTest {
 
     @Test
     fun `1_12 lists playlists, switches tabs, creates`() = runTest {
-        val repo = FakePlaylists().apply { create("Sleep queue", PlaylistPrivacy.PRIVATE) }
+        val repo = FakePlaylists().apply { create("Sleep queue") }
         val vm = AsmrPlaylistsViewModel(repo, FakeLibrary())
         vm.state.test {
             var s = awaitItem()
@@ -39,9 +38,9 @@ class AsmrPlaylistViewModelsTest {
     }
 
     @Test
-    fun `1_7 reorder is saved, privacy toggles, rename keeps privacy`() = runTest {
+    fun `1_7 reorder and rename are saved`() = runTest {
         val repo = FakePlaylists()
-        val id = repo.create("Sleep queue", PlaylistPrivacy.PRIVATE)
+        val id = repo.create("Sleep queue")
         tracks.forEach { repo.add(id, it) }
         val vm = AsmrPlaylistViewModel(id, repo, FakePlayerController(backgroundScope))
         vm.state.test {
@@ -49,11 +48,8 @@ class AsmrPlaylistViewModelsTest {
             while (s.tracks.size < 3) s = awaitItem()
             vm.move(0, 2).join()
             assertEquals(listOf(tracks[1], tracks[2], tracks[0]).map { it.id }, repo.tracks(id).first().map { it.id })
-            vm.togglePrivacy().join()
-            while (s.playlist?.privacy != PlaylistPrivacy.PUBLIC) s = awaitItem()
             vm.rename("Night queue").join()
             while (s.playlist?.name != "Night queue") s = awaitItem()
-            assertEquals(PlaylistPrivacy.PUBLIC, s.playlist?.privacy)
             cancelAndIgnoreRemainingEvents()
         }
     }

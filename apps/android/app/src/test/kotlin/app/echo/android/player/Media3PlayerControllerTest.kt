@@ -155,6 +155,65 @@ class Media3PlayerControllerTest {
     }
 
     @Test
+    fun `repeat goes on from the last track to the first, without it the queue ends`() {
+        play(3)
+        c.toggleRepeat()
+        until("repeat") { c.state.value.repeat }
+        c.next()
+        until("first again") { c.state.value.index == 0 }
+        c.previous()
+        until("last again") { c.state.value.index == 3 }
+        c.toggleRepeat()
+        until("no repeat") { !c.state.value.repeat }
+        c.next()
+        until("ended") { !c.state.value.isPlaying }
+        assertEquals(3, c.state.value.index)
+        c.playPause() // from the start of the last track
+        until("plays again") { player.isPlaying }
+    }
+
+    @Test
+    fun `repeat with one track plays it again`() {
+        c.play(queue.take(1), 0, "Work")
+        until("items") { player.mediaItemCount == 1 }
+        c.toggleRepeat()
+        until("repeat") { c.state.value.repeat }
+        c.next()
+        until("again") { player.isPlaying && c.state.value.positionMs < 5_000 }
+        assertEquals("t1", c.state.value.current?.id)
+    }
+
+    @Test
+    fun `shuffle plays every track once from where it was turned on, and off goes back to the queue's order`() {
+        player.addListener(ShuffleFromCurrent(player))
+        repeat(5) {
+            // Paused: the fake media plays (and goes on to the next track) at once.
+            c.stop()
+            play(2)
+            player.pause()
+            c.skipTo(2)
+            c.toggleShuffle()
+            if (!player.shuffleModeEnabled) c.toggleShuffle()
+            until("shuffle") { c.state.value.shuffle && c.state.value.index == 2 }
+            val heard = mutableListOf(c.state.value.current?.id)
+            while (c.state.value.next != null) {
+                val next = c.state.value.next?.id
+                c.next()
+                until("next") { c.state.value.current?.id == next }
+                heard += next
+            }
+            assertEquals("t3", heard.first())
+            assertEquals(setOf("t1", "t2", "t3", "t4"), heard.toSet())
+            assertEquals(4, heard.size)
+        }
+        c.toggleShuffle()
+        until("off") { !c.state.value.shuffle }
+        c.skipTo(1)
+        until("second") { c.state.value.index == 1 }
+        assertEquals("t3", c.state.value.next?.id)
+    }
+
+    @Test
     fun `the sleep timer pauses, and turning it off cancels it`() {
         play()
         c.setSleepTimer(15)

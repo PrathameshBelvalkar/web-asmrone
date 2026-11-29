@@ -2,7 +2,6 @@ package app.echo.android.testing
 
 import app.echo.data.model.ContinueItem
 import app.echo.data.model.Playlist
-import app.echo.data.model.PlaylistPrivacy
 import app.echo.data.model.Section
 import app.echo.data.model.Track
 import app.echo.data.repository.LibraryRepository
@@ -82,16 +81,20 @@ class FakePlaylists : PlaylistRepository {
     override suspend fun setWorkLiked(work: app.echo.data.model.Work, liked: Boolean) {
         likedWorkList.value = if (liked) likedWorkList.value + work else likedWorkList.value.filterNot { it.id == work.id }
     }
-    override suspend fun create(name: String, privacy: PlaylistPrivacy): Long {
+    override suspend fun create(name: String): Long {
         val id = nextId++
-        lists.value = lists.value + (id to (Playlist(id, name, privacy, 0) to emptyList()))
+        lists.value = lists.value + (id to (Playlist(id, name, 0) to emptyList()))
         return id
     }
-    override suspend fun rename(id: Long, name: String, privacy: PlaylistPrivacy) {
-        lists.value[id]?.let { (p, t) -> lists.value = lists.value + (id to (p.copy(name = name, privacy = privacy) to t)) }
+    override suspend fun rename(id: Long, name: String) {
+        lists.value[id]?.let { (p, t) -> lists.value = lists.value + (id to (p.copy(name = name) to t)) }
     }
     override suspend fun delete(id: Long) { lists.value = lists.value - id }
-    override suspend fun add(playlistId: Long, track: Track) = update(playlistId) { it + track }
+    override suspend fun add(playlistId: Long, track: Track): Boolean {
+        if (lists.value[playlistId]?.second.orEmpty().any { it.id == track.id }) return false
+        update(playlistId) { it + track }
+        return true
+    }
     override suspend fun move(playlistId: Long, from: Int, to: Int) = update(playlistId) { it.toMutableList().apply { add(to, removeAt(from)) } }
     override suspend fun remove(playlistId: Long, position: Int) = update(playlistId) { it.filterIndexed { i, _ -> i != position } }
     override suspend fun setLiked(track: Track, liked: Boolean) {

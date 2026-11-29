@@ -46,7 +46,6 @@ import app.echo.android.ui.formatDuration
 import app.echo.android.ui.formatTimeLeft
 import app.echo.data.model.ContinueItem
 import app.echo.data.model.Playlist
-import app.echo.data.model.PlaylistPrivacy
 import app.echo.data.model.Section
 import app.echo.data.model.Track
 import app.echo.data.model.Work
@@ -95,9 +94,9 @@ class AsmrPlaylistsViewModel(private val repo: PlaylistRepository, library: Libr
 
     fun setTab(t: PlaylistsTab) { tab.value = t }
     fun create(name: String, onCreated: (Long) -> Unit = {}) = viewModelScope.launch {
-        onCreated(repo.create(name.trim(), PlaylistPrivacy.PRIVATE))
+        onCreated(repo.create(name.trim()))
     }
-    fun rename(playlist: Playlist, name: String) = viewModelScope.launch { repo.rename(playlist.id, name.trim(), playlist.privacy) }
+    fun rename(playlist: Playlist, name: String) = viewModelScope.launch { repo.rename(playlist.id, name.trim()) }
     fun delete(id: Long) = viewModelScope.launch { repo.delete(id) }
 }
 
@@ -213,11 +212,7 @@ fun AsmrPlaylistsScreen(
                                 item {
                                     SegmentedListItem(
                                         headline = p.name,
-                                        supporting = pluralStringResource(
-                                            R.plurals.playlist_privacy_count, p.trackCount,
-                                            stringResource(if (p.privacy == PlaylistPrivacy.PUBLIC) R.string.playlist_public else R.string.playlist_private),
-                                            p.trackCount,
-                                        ),
+                                        supporting = pluralStringResource(R.plurals.results_tracks_count, p.trackCount, p.trackCount),
                                         onClick = { onPlaylist(p.id) },
                                         leading = { CoverImage(p.coverUrl, null, Modifier.size(52.dp), shape = MaterialTheme.shapes.small) },
                                         trailing = { PlaylistMenu(p, onRename, onDelete) },
@@ -283,9 +278,9 @@ private fun AsmrPlaylistsScreenPreview(@PreviewParameter(EchoPreviewThemes::clas
         AsmrPlaylistsScreen(
             AsmrPlaylistsUiState(
                 playlists = listOf(
-                    Playlist(1, "Sleep queue", PlaylistPrivacy.PRIVATE, 18), Playlist(2, "Rain collection", PlaylistPrivacy.PUBLIC, 42),
-                    Playlist(3, "Morning wind-down", PlaylistPrivacy.PRIVATE, 9), Playlist(4, "Ear cleaning best of", PlaylistPrivacy.PUBLIC, 27),
-                    Playlist(5, "For the train", PlaylistPrivacy.PRIVATE, 6),
+                    Playlist(1, "Sleep queue", 18), Playlist(2, "Rain collection", 42),
+                    Playlist(3, "Morning wind-down", 9), Playlist(4, "Ear cleaning best of", 27),
+                    Playlist(5, "For the train", 6),
                 ),
             ),
             "P", PaddingValues(), {}, {}, {}, {}, {}, {}, {},

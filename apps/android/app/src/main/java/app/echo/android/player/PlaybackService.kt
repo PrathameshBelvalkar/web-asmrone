@@ -65,6 +65,7 @@ class PlaybackService : MediaSessionService() {
                 player.setSeekForwardIncrementMs(it)
             }
         }
+        player.addListener(ShuffleFromCurrent(player))
         player.addListener(object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
                 Timber.w(error, "Playback failed")

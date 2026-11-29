@@ -89,14 +89,18 @@ class Media3PlayerController(
         val turn = ++generation
         // Shown at once; the service may take a moment to start.
         _state.update {
-            it.copy(queue = queue, index = start, positionMs = 0, isPlaying = true, isLoading = true, failed = false, nextIndex = null, playingFrom = playingFrom, playSource = source)
+            it.copy(queue = queue, index = start, positionMs = 0, isPlaying = true, isLoading = true, failed = false, nextIndex = null, previousIndex = null, playingFrom = playingFrom, playSource = source)
         }
         scope.launch {
             val p = connected() ?: return@launch
             val settings = store.settings()
             val from = if (settings.resume) store.position(queue[start])?.let { resumePoint(it, queue[start], settings) } else null
             if (turn != generation) return@launch
+            // Shuffle stays on for a new queue, in an order of its own that starts at this track.
+            val shuffled = p.shuffleModeEnabled
+            if (shuffled) p.shuffleModeEnabled = false
             p.setMediaItems(queue.map(item), start, from ?: 0)
+            if (shuffled) p.shuffleModeEnabled = true
             p.setPlaybackSpeed(settings.defaultSpeed)
             p.prepare()
             p.play()
@@ -133,6 +137,11 @@ class Media3PlayerController(
     override fun previous() = withPlayer { p ->
         saveNow()
         if (p.currentPosition > RESTART_THRESHOLD_MS || !p.hasPreviousMediaItem()) p.seekTo(0) else p.seekToPreviousMediaItem()
+    }
+
+    override fun previousTrack() = withPlayer { p ->
+        saveNow()
+        if (p.hasPreviousMediaItem()) p.seekToPreviousMediaItem()
     }
 
     override fun skipTo(index: Int) = withPlayer { p ->
@@ -264,6 +273,7 @@ class Media3PlayerController(
             isLoading = p.playWhenReady && p.playbackState == Player.STATE_BUFFERING,
             failed = p.playerError != null,
             nextIndex = p.nextMediaItemIndex.takeIf { it in queue.indices } ?: -1,
+            previousIndex = p.previousMediaItemIndex.takeIf { it in queue.indices } ?: -1,
         )
         if (p.isPlaying) startTicking()
     }

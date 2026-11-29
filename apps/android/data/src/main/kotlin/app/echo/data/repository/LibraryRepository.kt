@@ -16,7 +16,6 @@ import app.echo.data.model.ContinueItem
 import app.echo.data.model.Gallery
 import app.echo.data.model.Sources
 import app.echo.data.model.Playlist
-import app.echo.data.model.PlaylistPrivacy
 import app.echo.data.model.Section
 import app.echo.data.model.Track
 import app.echo.data.model.Work
@@ -24,7 +23,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
-import app.echo.data.db.PlaylistPrivacy as DbPrivacy
 
 /**
  * History and "continue" lists across sections (0.2 Library, 0.3 History, the Continue shelves, 3.12, H.9),
@@ -74,10 +72,11 @@ interface PlaylistRepository {
     fun isLiked(trackId: String): Flow<Boolean>
     fun isWorkLiked(workId: String): Flow<Boolean>
 
-    suspend fun create(name: String, privacy: PlaylistPrivacy): Long
-    suspend fun rename(id: Long, name: String, privacy: PlaylistPrivacy)
+    suspend fun create(name: String): Long
+    suspend fun rename(id: Long, name: String)
     suspend fun delete(id: Long)
-    suspend fun add(playlistId: Long, track: Track)
+    /** False when the playlist already has the track: a track is in a playlist once. */
+    suspend fun add(playlistId: Long, track: Track): Boolean
     suspend fun move(playlistId: Long, from: Int, to: Int)
     suspend fun remove(playlistId: Long, position: Int)
     suspend fun setLiked(track: Track, liked: Boolean)
@@ -176,7 +175,7 @@ class RoomPlaylistRepository(private val db: EchoDatabase, private val now: () -
     private val dao = db.playlists()
 
     override val playlists: Flow<List<Playlist>> = dao.playlists().map { list ->
-        list.map { Playlist(it.id, it.name, it.privacy.toModel(), it.trackCount, it.coverUrl) }
+        list.map { Playlist(it.id, it.name, it.trackCount, it.coverUrl) }
     }
     override val liked: Flow<List<Track>> = dao.liked().map { list -> list.map { it.track.toTrack() } }
     override val likedWorks: Flow<List<Work>> = dao.likedWorks().map { list ->
@@ -186,9 +185,8 @@ class RoomPlaylistRepository(private val db: EchoDatabase, private val now: () -
     override fun isLiked(trackId: String): Flow<Boolean> = dao.isLiked(trackId)
     override fun isWorkLiked(workId: String): Flow<Boolean> = dao.isWorkLiked(workId)
 
-    override suspend fun create(name: String, privacy: PlaylistPrivacy): Long =
-        dao.insert(PlaylistEntity(name = name, privacy = privacy.toDb(), createdAt = now()))
-    override suspend fun rename(id: Long, name: String, privacy: PlaylistPrivacy) = dao.update(id, name, privacy.toDb())
+    override suspend fun create(name: String): Long = dao.insert(PlaylistEntity(name = name, createdAt = now()))
+    override suspend fun rename(id: Long, name: String) = dao.rename(id, name)
     override suspend fun delete(id: Long) = dao.delete(id)
     override suspend fun add(playlistId: Long, track: Track) = dao.add(playlistId, track.toFields())
     override suspend fun move(playlistId: Long, from: Int, to: Int) = dao.move(playlistId, from, to)
@@ -221,5 +219,3 @@ private fun WatchHistoryEntity.toItem() = ContinueItem(
 
 internal fun TrackFields.toTrack() = Track(trackId, workId, sourceId, title, artist, coverUrl, durationMs, startMs, endMs)
 internal fun Track.toFields() = TrackFields(id, workId, sourceId, title, artist, coverUrl, durationMs, startMs, endMs)
-private fun DbPrivacy.toModel() = if (this == DbPrivacy.PUBLIC) PlaylistPrivacy.PUBLIC else PlaylistPrivacy.PRIVATE
-private fun PlaylistPrivacy.toDb() = if (this == PlaylistPrivacy.PUBLIC) DbPrivacy.PUBLIC else DbPrivacy.PRIVATE

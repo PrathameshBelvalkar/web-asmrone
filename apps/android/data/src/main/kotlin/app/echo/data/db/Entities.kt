@@ -64,7 +64,8 @@ enum class PlaylistPrivacy { PRIVATE, PUBLIC }
 data class PlaylistEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val name: String,
-    val privacy: PlaylistPrivacy,
+    /** Not used any more (playlists are only ever on this device); kept so the table stays as it is. */
+    val privacy: PlaylistPrivacy = PlaylistPrivacy.PRIVATE,
     val createdAt: Long,
 )
 
@@ -86,7 +87,8 @@ data class TrackFields(
     tableName = "playlist_track",
     primaryKeys = ["playlistId", "position"],
     foreignKeys = [ForeignKey(PlaylistEntity::class, ["id"], ["playlistId"], onDelete = ForeignKey.CASCADE)],
-    indices = [Index("playlistId")],
+    // A track is in a playlist once.
+    indices = [Index("playlistId"), Index("playlistId", "trackId", unique = true)],
 )
 data class PlaylistTrackEntity(
     val playlistId: Long,

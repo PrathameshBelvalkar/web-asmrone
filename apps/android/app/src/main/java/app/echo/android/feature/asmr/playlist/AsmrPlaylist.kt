@@ -54,7 +54,6 @@ import app.echo.android.ui.formatDuration
 import app.echo.android.ui.formatTotal
 import app.echo.data.fake.FakeCatalog
 import app.echo.data.model.Playlist
-import app.echo.data.model.PlaylistPrivacy
 import app.echo.data.model.Track
 import app.echo.data.repository.PlaySource
 import app.echo.data.repository.PlayerController
@@ -106,14 +105,7 @@ class AsmrPlaylistViewModel(private val id: Long, private val repo: PlaylistRepo
     fun move(from: Int, to: Int) = viewModelScope.launch { repo.move(id, from, to) }
     fun remove(position: Int) = viewModelScope.launch { repo.remove(id, position) }
 
-    /** The lock toggle: private ↔ public. */
-    fun togglePrivacy() = viewModelScope.launch {
-        state.value.playlist?.let { p ->
-            repo.rename(id, p.name, if (p.privacy == PlaylistPrivacy.PRIVATE) PlaylistPrivacy.PUBLIC else PlaylistPrivacy.PRIVATE)
-        }
-    }
-
-    fun rename(name: String) = viewModelScope.launch { state.value.playlist?.let { repo.rename(id, name.trim(), it.privacy) } }
+    fun rename(name: String) = viewModelScope.launch { repo.rename(id, name.trim()) }
     fun delete(onDone: () -> Unit) = viewModelScope.launch { repo.delete(id); onDone() }
 }
 
@@ -129,7 +121,7 @@ fun AsmrPlaylistRoute(id: Long, shell: ShellActions, contentPadding: PaddingValu
             val list = if (shuffle) state.tracks.shuffled() else state.tracks
             shell.play(list, index, state.playlist?.name.orEmpty(), PlaySource.PLAYLIST)
         },
-        onPrivacy = vm::togglePrivacy, onMove = vm::move, onAddTracks = { shell.open(Route.AsmrSearch) },
+        onMove = vm::move, onAddTracks = { shell.open(Route.AsmrSearch) },
         onRemove = vm::remove, onDelete = { vm.delete(onDone = shell::back) },
     )
     if (renaming) {
@@ -140,7 +132,7 @@ fun AsmrPlaylistRoute(id: Long, shell: ShellActions, contentPadding: PaddingValu
     }
 }
 
-/** Figma 1.7 Playlist (35:811): header with a cover mosaic, Play / Shuffle / privacy, a reorderable list, Add tracks. */
+/** Figma 1.7 Playlist (35:811): header with a cover mosaic, Play / Shuffle, a reorderable list, Add tracks. */
 @Composable
 fun AsmrPlaylistScreen(
     state: AsmrPlaylistUiState,
@@ -148,7 +140,6 @@ fun AsmrPlaylistScreen(
     onBack: () -> Unit,
     onEdit: () -> Unit,
     onPlay: (index: Int, shuffle: Boolean) -> Unit,
-    onPrivacy: () -> Unit,
     onMove: (from: Int, to: Int) -> Unit,
     onAddTracks: () -> Unit,
     modifier: Modifier = Modifier,
@@ -214,11 +205,6 @@ fun AsmrPlaylistScreen(
                             stringResource(R.string.work_shuffle), { onPlay(0, true) }, style = ButtonStyle.Tonal, size = ComponentSize.M,
                             icon = EchoIcons.Shuffle, enabled = tracks.isNotEmpty(),
                         )
-                        Spacer(Modifier.weight(1f))
-                        EchoIconButton(
-                            EchoIcons.Lock, stringResource(R.string.playlist_private), onPrivacy, style = IconButtonStyle.Outlined,
-                            size = ComponentSize.M, checked = p?.privacy == PlaylistPrivacy.PRIVATE, checkedIcon = EchoIcons.LockFilled,
-                        )
                     }
                 }
                 if (state.loaded && tracks.isEmpty()) {
@@ -240,6 +226,10 @@ fun AsmrPlaylistScreen(
                                 .then(if (dragging) Modifier.shadow(EchoElevation.level5, MaterialTheme.shapes.largeIncreased) else Modifier)
                                 .longPressDraggableHandle(),
                             trailing = {
+                                EchoIconButton(
+                                    EchoIcons.MoreVert, stringResource(app.echo.designsystem.R.string.echo_cd_more),
+                                    { trackActions(t, listOf(TrackExtra(removeLabel, EchoIcons.Remove) { onRemove(i) })) },
+                                )
                                 Icon(
                                     painterResource(EchoIcons.DragHandle), stringResource(app.echo.designsystem.R.string.echo_cd_reorder),
                                     Modifier.draggableHandle().padding(EchoSpacing.s),
@@ -284,7 +274,6 @@ private fun Header(p: Playlist, tracks: List<Track>) {
             Text(
                 stringResource(
                     R.string.playlist_meta,
-                    stringResource(if (p.privacy == PlaylistPrivacy.PUBLIC) R.string.playlist_public else R.string.playlist_private),
                     pluralStringResource(R.plurals.results_tracks_count, tracks.size, tracks.size), formatTotal(tracks.sumOf { it.durationMs }),
                 ),
                 style = MaterialTheme.typography.bodyMedium,
@@ -300,8 +289,8 @@ private fun AsmrPlaylistScreenPreview(@PreviewParameter(EchoPreviewThemes::class
     Surface {
         val tracks = FakeCatalog.works.first().tracks
         AsmrPlaylistScreen(
-            AsmrPlaylistUiState(Playlist(1, "Sleep queue", PlaylistPrivacy.PRIVATE, tracks.size), tracks, tracks[1].id, true),
-            PaddingValues(), {}, {}, { _, _ -> }, {}, { _, _ -> }, {},
+            AsmrPlaylistUiState(Playlist(1, "Sleep queue", tracks.size), tracks, tracks[1].id, true),
+            PaddingValues(), {}, {}, { _, _ -> }, { _, _ -> }, {},
         )
     }
 }

@@ -7,7 +7,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.LocalContext
 import android.content.Intent
-import app.echo.designsystem.component.m3e.InfoChips
 import app.echo.android.feature.shared.AddToPlaylistSheet
 import app.echo.android.feature.shared.TrackExtra
 import app.echo.android.feature.shared.LocalTrackActions
@@ -174,6 +173,8 @@ private fun NowPlaying(state: PlayerUiState, vm: PlayerViewModel, nav: PlayerNav
             liked = state.liked,
             nextTitle = p.next?.title,
             nextCover = p.next?.coverUrl,
+            hasNext = p.next != null,
+            hasPrevious = p.previous != null,
             sleeping = p.sleepAt != null || p.sleepAtEndOfTrack,
             speedChanged = p.speed != 1f,
             error = stringResource(R.string.player_failed).takeIf { p.failed },
@@ -182,6 +183,7 @@ private fun NowPlaying(state: PlayerUiState, vm: PlayerViewModel, nav: PlayerNav
         ),
         actions = p.actions(vm.controller),
         onSkip = vm::skip,
+        onSwipe = { forward -> if (forward) vm.controller.next() else vm.controller.previousTrack() },
         skipSeconds = state.skipSeconds,
         onCollapse = nav.collapse,
         onMore = nav.openMore,
@@ -192,6 +194,7 @@ private fun NowPlaying(state: PlayerUiState, vm: PlayerViewModel, nav: PlayerNav
         labels = FullPlayerLabels(
             next = stringResource(R.string.player_next), upNext = stringResource(R.string.player_up_next),
             lyrics = stringResource(R.string.player_lyrics), sleep = stringResource(R.string.player_sleep),
+            endOfQueue = stringResource(R.string.player_end_of_queue),
         ),
         modifier = Modifier.testTag("screen:1.8"),
     )
@@ -274,6 +277,10 @@ private fun UpNext(state: PlayerUiState, vm: PlayerViewModel, nav: PlayerNav) {
                                 position = SegmentPosition(i, queue.size),
                                 modifier = Modifier.longPressDraggableHandle(),
                                 trailing = {
+                                    EchoIconButton(
+                                        EchoIcons.MoreVert, stringResource(app.echo.designsystem.R.string.echo_cd_more),
+                                        { trackActions(t, listOf(TrackExtra(removeLabel, EchoIcons.Remove) { c.remove(i) })) },
+                                    )
                                     Icon(
                                         painterResource(EchoIcons.DragHandle), stringResource(app.echo.designsystem.R.string.echo_cd_reorder),
                                         Modifier.draggableHandle().padding(EchoSpacing.s),
@@ -318,12 +325,8 @@ private fun Lyrics(state: PlayerUiState, vm: PlayerViewModel, nav: PlayerNav) {
             style = app.echo.designsystem.component.m3e.SmallAppBarStyle.Transparent,
         )
         PageSwitch(PlayerPage.Lyrics, nav.openPage)
-        // What these lyrics are: facts, not actions. The sites' own subtitles come in one language.
+        // The sites' own subtitles come in one language.
         val bilingual = state.lyrics.any { it.original != null }
-        if (state.lyrics.isNotEmpty()) {
-            val facts = if (bilingual) listOf(R.string.lyrics_synced, R.string.lyrics_translated, R.string.lyrics_english) else listOf(R.string.lyrics_synced)
-            InfoChips(facts.map { ChipSpec(stringResource(it)) })
-        }
         Box(Modifier.weight(1f)) {
             if (state.lyricsLoading) {
                 LoadingState()

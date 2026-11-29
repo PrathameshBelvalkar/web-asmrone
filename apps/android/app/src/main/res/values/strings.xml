@@ -42,6 +42,7 @@
     <string name="player_skip_forward">Skip forward</string>
     <string name="settings_skip_note">Double-tap the left or right of the cover in the player, or use the skip buttons on the lock screen.</string>
     <string name="player_failed">Couldn’t play this track. Press play to try again.</string>
+    <string name="player_end_of_queue">End of queue</string>
     <string name="player_next">Next</string>
     <string name="player_up_next">Up next</string>
     <string name="player_lyrics">Lyrics</string>
@@ -161,13 +162,7 @@
     <string name="playlists_name">Name</string>
     <string name="playlists_save">Save</string>
     <string name="playlists_empty_body">Like works and tracks to find them here.</string>
-    <string name="playlist_private">Private</string>
-    <string name="playlist_public">Public</string>
-    <plurals name="playlist_privacy_count">
-        <item quantity="one">%1$s · %2$d track</item>
-        <item quantity="other">%1$s · %2$d tracks</item>
-    </plurals>
-    <string name="playlist_meta">You · %1$s · %2$s · %3$s</string>
+    <string name="playlist_meta">%1$s · %2$s</string>
     <string name="playlist_rename">Rename playlist</string>
     <string name="playlist_add_tracks">Add tracks</string>
     <string name="playlist_empty_title">No tracks yet</string>
@@ -193,14 +188,12 @@
     <string name="sleep_body">Pauses the audio when the time is up, so you can fall asleep to it.</string>
     <string name="sleep_left">Pauses in %1$d min.</string>
     <string name="playlist_added">Added to %1$s</string>
+    <string name="playlist_already">Already in %1$s</string>
     <string name="sleep_off">Off</string>
     <string name="sleep_15">15 min</string>
     <string name="sleep_30">30 min</string>
     <string name="sleep_60">1 h</string>
     <string name="sleep_end">End of track</string>
-    <string name="lyrics_synced">Synced</string>
-    <string name="lyrics_translated">Translated</string>
-    <string name="lyrics_english">English</string>
     <string name="lyrics_both">Both</string>
     <string name="lyrics_en">EN</string>
     <string name="lyrics_jp">JP</string>

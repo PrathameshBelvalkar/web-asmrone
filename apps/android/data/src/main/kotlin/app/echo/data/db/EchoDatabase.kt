@@ -14,7 +14,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         PlaylistEntity::class, PlaylistTrackEntity::class, LikedTrackEntity::class, LikedWorkEntity::class,
         QueueItemEntity::class, QueueStateEntity::class, ReaderPrefsEntity::class, SearchHistoryEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 abstract class EchoDatabase : RoomDatabase() {
@@ -45,8 +45,21 @@ abstract class EchoDatabase : RoomDatabase() {
             }
         }
 
+        /** v3: a track is in a playlist once. Of a track added twice, the first place is kept. */
+        val MIGRATION_2_3: Migration = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "DELETE FROM `playlist_track` WHERE EXISTS (SELECT 1 FROM `playlist_track` f WHERE f.playlistId = `playlist_track`.playlistId " +
+                        "AND f.trackId = `playlist_track`.trackId AND f.position < `playlist_track`.position)",
+                )
+                db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS `index_playlist_track_playlistId_trackId` ON `playlist_track` (`playlistId`, `trackId`)",
+                )
+            }
+        }
+
         /** Every migration, oldest first. */
-        val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2)
+        val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3)
 
         /** For tests and previews. */
         fun inMemory(context: Context): EchoDatabase =

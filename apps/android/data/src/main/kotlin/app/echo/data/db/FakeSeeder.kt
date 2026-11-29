@@ -48,11 +48,11 @@ class FakeSeeder(private val db: EchoDatabase, private val now: () -> Long = Sys
             // 1.12 Playlists
             val p = db.playlists()
             listOf(
-                Triple("Sleep queue", PlaylistPrivacy.PRIVATE, 18), Triple("Rain collection", PlaylistPrivacy.PUBLIC, 42),
-                Triple("Morning wind-down", PlaylistPrivacy.PRIVATE, 9), Triple("Ear cleaning best of", PlaylistPrivacy.PUBLIC, 27),
-                Triple("For the train", PlaylistPrivacy.PRIVATE, 6),
-            ).forEachIndexed { i, (name, privacy, count) ->
-                val id = p.insert(PlaylistEntity(name = name, privacy = privacy, createdAt = t - (10 - i) * day))
+                "Sleep queue" to 18, "Rain collection" to 42,
+                "Morning wind-down" to 9, "Ear cleaning best of" to 27,
+                "For the train" to 6,
+            ).forEachIndexed { i, (name, count) ->
+                val id = p.insert(PlaylistEntity(name = name, createdAt = t - (10 - i) * day))
                 p.insertTracks(
                     (0 until count).map { n ->
                         PlaylistTrackEntity(id, n, track("t$i-$n", "w${n % 5 + 1}", "%02d · Track placeholder".format(n + 1)))
