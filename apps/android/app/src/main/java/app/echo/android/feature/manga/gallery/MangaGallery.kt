@@ -157,10 +157,10 @@ fun MangaGalleryScreen(
                 val loaded = (state.gallery as? Load.Content)?.value
                 val context = LocalContext.current
                 val uri = LocalUriHandler.current
-                EchoIconButton(EchoIcons.Share, stringResource(R.string.manga_share_cd), {
-                    loaded?.let { context.shareText("${it.title}\n${galleryUrl(it.id)}") }
-                })
-                EchoIconButton(EchoIcons.OpenInNew, stringResource(R.string.manga_open_cd), { loaded?.let { uri.openUri(galleryUrl(it.id)) } })
+                if (loaded != null) {
+                    EchoIconButton(EchoIcons.Share, stringResource(R.string.manga_share_cd), { context.shareText("${loaded.title}\n${galleryUrl(loaded.id)}") })
+                    EchoIconButton(EchoIcons.OpenInNew, stringResource(R.string.manga_open_cd), { uri.openUri(galleryUrl(loaded.id)) })
+                }
             }
             val gallery = state.gallery
             if (gallery is Load.Content) {

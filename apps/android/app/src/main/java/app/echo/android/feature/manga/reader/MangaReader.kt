@@ -1,5 +1,9 @@
 package app.echo.android.feature.manga.reader
 
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.runtime.snapshotFlow
+import app.echo.designsystem.component.m3e.EchoButton
+import app.echo.designsystem.component.m3e.ButtonStyle
 import android.content.res.Configuration
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.scrollBy
@@ -11,17 +15,13 @@ import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.key
-import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.DpSize
 import app.echo.data.model.ScaleType
 import app.echo.data.model.TapZones
 import app.echo.designsystem.component.echo.PageMockMargin
 import app.echo.designsystem.component.echo.TapZoneKind
 import app.echo.designsystem.component.echo.TapZonesGrid
-import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlin.math.abs
@@ -52,13 +52,11 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
-import app.echo.designsystem.component.echo.PageMock
 import app.echo.designsystem.theme.EchoShapes
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -319,6 +317,7 @@ fun MangaReaderScreen(
         ReaderSheet.PAGES -> ReaderPagesSheet(
             page = state.page,
             pageCount = (state.gallery as? Load.Content)?.value?.pageCount ?: 0,
+            thumbs = (state.gallery as? Load.Content)?.value?.pages.orEmpty().map { it.thumbUrl },
             onPage = { onPage(it); onCloseSheet() },
             onDismiss = onCloseSheet,
         )
@@ -338,10 +337,12 @@ private fun ReaderPages(
     onEnd: () -> Unit,
 ) {
     val settings = state.settings
+    val book = remember(gallery) { ReaderBook(gallery) }
+    PreloadPages(book, state.page, settings.cropBorders)
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     when (settings.readingMode) {
         ReadingMode.PAGED_RTL, ReadingMode.PAGED_LTR, ReadingMode.TWO_PAGES -> PagedReader(
-            pageCount = gallery.pageCount, page = state.page, settings = settings, vertical = false,
+            book = book, page = state.page, settings = settings, vertical = false,
             rtl = settings.readingMode == ReadingMode.PAGED_RTL,
             // Two pages: always in that mode; in the other paged modes when the screen is landscape and "Two pages
             // in landscape" is on.
@@ -349,10 +350,10 @@ private fun ReaderPages(
             onPage = onPage, onCentreTap = onCentreTap, onEnd = onEnd,
         )
         ReadingMode.PAGED_VERTICAL -> PagedReader(
-            pageCount = gallery.pageCount, page = state.page, settings = settings, vertical = true, rtl = false, spreads = false,
+            book = book, page = state.page, settings = settings, vertical = true, rtl = false, spreads = false,
             onPage = onPage, onCentreTap = onCentreTap, onEnd = onEnd,
         )
-        ReadingMode.LONG_STRIP, ReadingMode.LONG_STRIP_GAPS -> StripReader(gallery.pageCount, state.page, settings, onPage, onCentreTap)
+        ReadingMode.LONG_STRIP, ReadingMode.LONG_STRIP_GAPS -> StripReader(book, state.page, settings, onPage, onCentreTap, onEnd)
     }
 }
 
@@ -364,7 +365,7 @@ private fun ReaderPages(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun PagedReader(
-    pageCount: Int,
+    book: ReaderBook,
     page: Int,
     settings: ReaderSettings,
     vertical: Boolean,
@@ -374,6 +375,7 @@ private fun PagedReader(
     onCentreTap: () -> Unit,
     onEnd: () -> Unit,
 ) {
+    val pageCount = book.gallery.pageCount
     val slots = remember(pageCount, spreads) { (1..pageCount).chunked(if (spreads) 2 else 1) }
     fun slotOf(p: Int) = ((p.coerceIn(1, pageCount) - 1) / if (spreads) 2 else 1).coerceIn(0, slots.lastIndex)
     // One extra slot after the last page: reaching it means the gallery is finished. A fresh pager when spreads turn
@@ -424,7 +426,7 @@ private fun PagedReader(
             }
         }
     val slot: @Composable (Int) -> Unit = { index ->
-        if (index < slots.size) PageSlot(slots[index], rtl, settings, Modifier.fillMaxSize()) else Box(Modifier.fillMaxSize())
+        if (index < slots.size) PageSlot(book, slots[index], rtl, settings, Modifier.fillMaxSize().pinchZoom(active = pagerState.settledPage == index)) else Box(Modifier.fillMaxSize())
     }
     if (vertical) {
         VerticalPager(state = pagerState, modifier = modifier) { slot(it) }
@@ -435,16 +437,17 @@ private fun PagedReader(
 
 /** One pager slot: a single page at the chosen scale, or a two-page spread fitted to the screen. */
 @Composable
-private fun PageSlot(pages: List<Int>, rtl: Boolean, settings: ReaderSettings, modifier: Modifier) {
+private fun PageSlot(book: ReaderBook, pages: List<Int>, rtl: Boolean, settings: ReaderSettings, modifier: Modifier) {
     if (pages.size == 1) {
-        ScaledPage(pages.single(), settings.scaleType, settings.cropBorders, rtl, modifier)
+        ScaledPage(book, pages.single(), settings.scaleType, settings.cropBorders, rtl, modifier)
         return
     }
     // Right to left reads the right-hand page first.
     Box(modifier, contentAlignment = Alignment.Center) {
-        Row(Modifier.aspectRatio(pageRatio(settings.cropBorders) * pages.size)) {
+        // Both at one height, each as wide as its own shape makes it.
+        Row(Modifier.aspectRatio(pages.map { book.ratio(it, settings.cropBorders) }.sum())) {
             (if (rtl) pages.reversed() else pages).forEach { number ->
-                PageImage(number, settings.cropBorders, Modifier.weight(1f).fillMaxHeight())
+                ReaderPageImage(book, number, settings.cropBorders, Modifier.weight(book.ratio(number, settings.cropBorders)).fillMaxHeight())
             }
         }
     }
@@ -456,15 +459,16 @@ private fun PageSlot(pages: List<Int>, rtl: Boolean, settings: ReaderSettings, m
  * either way it overflows. Centred and letterboxed by the reader background where it's smaller than the screen.
  */
 @Composable
-private fun ScaledPage(number: Int, scale: ScaleType, crop: Boolean, rtl: Boolean, modifier: Modifier) {
-    val ratio = pageRatio(crop)
+private fun ScaledPage(book: ReaderBook, number: Int, scale: ScaleType, crop: Boolean, rtl: Boolean, modifier: Modifier) {
+    val ratio = book.ratio(number, crop)
+    val density = LocalDensity.current
     BoxWithConstraints(modifier) {
         val size = when (scale) {
             ScaleType.FIT_SCREEN ->
                 if (maxWidth / maxHeight < ratio) DpSize(maxWidth, maxWidth / ratio) else DpSize(maxHeight * ratio, maxHeight)
             ScaleType.FIT_WIDTH -> DpSize(maxWidth, maxWidth / ratio)
             ScaleType.FIT_HEIGHT -> DpSize(maxHeight * ratio, maxHeight)
-            ScaleType.ORIGINAL -> (PAGE_WIDTH * if (crop) 1 - 2 * PageMockMargin else 1f).let { DpSize(it, it / ratio) }
+            ScaleType.ORIGINAL -> (book.size(number, crop)?.let { (w, _) -> with(density) { w.toDp() } } ?: (PAGE_WIDTH * if (crop) 1 - 2 * PageMockMargin else 1f)).let { DpSize(it, it / ratio) }
         }
         Box(
             Modifier.fillMaxSize()
@@ -473,7 +477,7 @@ private fun ScaledPage(number: Int, scale: ScaleType, crop: Boolean, rtl: Boolea
                 .then(if (size.width > maxWidth) Modifier.horizontalScroll(rememberScrollState(), reverseScrolling = rtl) else Modifier),
             contentAlignment = Alignment.Center,
         ) {
-            PageImage(number, crop, Modifier.size(size))
+            ReaderPageImage(book, number, crop, Modifier.size(size))
         }
     }
 }
@@ -484,22 +488,28 @@ private fun ScaledPage(number: Int, scale: ScaleType, crop: Boolean, rtl: Boolea
  */
 @Composable
 private fun StripReader(
-    pageCount: Int,
+    book: ReaderBook,
     page: Int,
     settings: ReaderSettings,
     onPage: (Int) -> Unit,
     onCentreTap: () -> Unit,
+    onEnd: () -> Unit,
 ) {
+    val pageCount = book.gallery.pageCount
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = (page - 1).coerceIn(0, pageCount - 1))
     val scope = rememberCoroutineScope()
     val animate = settings.animatePageTransitions
     val zones = settings.tapZones
     val menusLabel = stringResource(R.string.reader_tap_menus)
-    LaunchedEffect(listState.firstVisibleItemIndex) { onPage(listState.firstVisibleItemIndex + 1) }
+    // The page at the top of the screen; at the end of the strip, the last page.
+    LaunchedEffect(listState) {
+        snapshotFlow { if (listState.atEnd()) pageCount else (listState.firstVisibleItemIndex + 1).coerceAtMost(pageCount) }
+            .collect { onPage(it) }
+    }
     LaunchedEffect(page) {
         val target = (page - 1).coerceIn(0, pageCount - 1)
         when {
-            listState.firstVisibleItemIndex == target -> Unit
+            listState.firstVisibleItemIndex == target || (target == pageCount - 1 && listState.atEnd()) -> Unit
             animate && abs(listState.firstVisibleItemIndex - target) == 1 -> listState.animateScrollToItem(target)
             else -> listState.scrollToItem(target)
         }
@@ -521,10 +531,18 @@ private fun StripReader(
         verticalArrangement = Arrangement.spacedBy(if (settings.readingMode == ReadingMode.LONG_STRIP_GAPS) EchoSpacing.s else 0.dp),
     ) {
         itemsIndexed(List(pageCount) { it }) { index, _ ->
-            PageImage(index + 1, settings.cropBorders, Modifier.fillMaxWidth().aspectRatio(pageRatio(settings.cropBorders)))
+            ReaderPageImage(book, index + 1, settings.cropBorders, Modifier.fillMaxWidth().aspectRatio(book.ratio(index + 1, settings.cropBorders)))
+        }
+        // The strip has no page to swipe past: a button opens 2.10.
+        item(key = "end") {
+            Box(Modifier.fillMaxWidth().padding(vertical = EchoSpacing.xxl), contentAlignment = Alignment.Center) {
+                EchoButton(stringResource(R.string.reader_finish), onEnd, style = ButtonStyle.Tonal, icon = EchoIcons.Check)
+            }
         }
     }
 }
+
+private fun LazyListState.atEnd() = layoutInfo.totalItemsCount > 0 && !canScrollForward
 
 private suspend fun LazyListState.scrollStrip(by: Float, animate: Boolean) {
     if (animate) animateScrollBy(by) else scrollBy(by)
@@ -533,18 +551,6 @@ private suspend fun LazyListState.scrollStrip(by: Float, animate: Boolean) {
 /** How far a tap scrolls the long strip, as a share of the screen. */
 private const val STRIP_STEP = 0.8f
 
-/** Width / height of a page (Figma: 412 × 640). Real pages will bring their own ratio. */
-private const val PAGE_RATIO = 412f / 640f
-/** A page's own width, for the Original scale type (the Figma page is 412 dp wide). */
-private val PAGE_WIDTH = 412.dp
-
-/**
- * Width / height of a page as drawn: with "Crop borders" the paper margin is gone on all four sides. The margin is a
- * share of the page's shorter side (its width), so the height loses as much as the width does.
- */
-private fun pageRatio(crop: Boolean) =
-    if (!crop) PAGE_RATIO else (1 - 2 * PageMockMargin) / (1 / PAGE_RATIO - 2 * PageMockMargin)
-
 /** Reader background setting (S.10 / 2.8): Black is the default, as in Figma. */
 @Composable
 private fun readerBackground(background: ReaderBackground) = when (background) {
@@ -552,32 +558,6 @@ private fun readerBackground(background: ReaderBackground) = when (background) {
     ReaderBackground.GRAY -> MaterialTheme.colorScheme.surfaceContainerHighest
     ReaderBackground.WHITE -> BaselineLightColorScheme.surface
     ReaderBackground.AUTO -> MaterialTheme.colorScheme.background
-}
-
-/**
- * A page filling [modifier]'s size: a placeholder panel until the sources give real images. With [crop], the page is
- * drawn larger than its box, centred, and the paper margin round it clipped away (real pages will need their blank
- * edges measured instead).
- */
-@Composable
-private fun PageImage(number: Int, crop: Boolean, modifier: Modifier) {
-    val described = Modifier.semantics { contentDescription = "Page $number" }
-    if (!crop) {
-        PageMock(modifier.then(described))
-        return
-    }
-    Box(modifier.then(described).clipToBounds()) {
-        PageMock(
-            Modifier.layout { measurable, constraints ->
-                val width = (constraints.maxWidth / (1 - 2 * PageMockMargin)).roundToInt()
-                val height = (width / PAGE_RATIO).roundToInt()
-                val placeable = measurable.measure(Constraints.fixed(width, height))
-                layout(constraints.maxWidth, constraints.maxHeight) {
-                    placeable.place((constraints.maxWidth - width) / 2, (constraints.maxHeight - height) / 2)
-                }
-            },
-        )
-    }
 }
 
 /** Status and navigation bars show with the menus and hide while reading (Figma 2.6 vs 2.7). */
@@ -677,6 +657,7 @@ private fun ReaderOverlays(
                 page = state.page,
                 pageCount = gallery.pageCount,
                 onPage = onPage,
+                thumbnail = { gallery.pages.getOrNull(it - 1)?.thumbUrl },
                 actions = listOf(
                     ReaderAction(
                         label = stringResource(if (rtl) R.string.reader_action_rtl else R.string.reader_action_ltr),

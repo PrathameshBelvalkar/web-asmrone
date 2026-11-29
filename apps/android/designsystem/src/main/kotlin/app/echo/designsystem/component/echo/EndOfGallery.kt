@@ -44,6 +44,8 @@ fun EndOfGallery(
     onBack: () -> Unit,
     onReadAgain: () -> Unit,
     modifier: Modifier = Modifier,
+    /** The last page's image; null for a stand-in. */
+    lastPage: Any? = null,
 ) = ReaderTheme {
     Column(
         modifier.fillMaxWidth().padding(vertical = EchoSpacing.sectionPadding),
@@ -52,7 +54,8 @@ fun EndOfGallery(
     ) {
         Box(Modifier.size(200.dp, 230.dp)) {
             // The last page, tilted behind the cover (Figma "Page" with five panels, 40% opacity).
-            PageMock(Modifier.size(150.dp, 210.dp).offset(40.dp, 6.dp).rotate(6f).graphicsLayer { alpha = 0.4f })
+            val behind = Modifier.size(150.dp, 210.dp).offset(40.dp, 6.dp).rotate(6f).graphicsLayer { alpha = 0.4f }
+            if (lastPage == null) PageMock(behind) else CoverImage(lastPage, null, behind, shape = MaterialTheme.shapes.extraLarge)
             CoverImage(cover, title, Modifier.size(150.dp, 210.dp).offset(20.dp, 10.dp), shape = MaterialTheme.shapes.extraLarge)
             Box(
                 Modifier.size(44.dp).offset(150.dp, 0.dp).clip(EchoShapes.Full).background(MaterialTheme.colorScheme.primary),

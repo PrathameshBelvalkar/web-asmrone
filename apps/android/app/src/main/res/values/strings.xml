@@ -60,7 +60,7 @@
     <string name="state_not_found_title">Page not found</string>
     <string name="state_not_found_body">This page doesn’t exist or has moved.</string>
     <string name="state_blocked_title">Not available here</string>
-    <string name="state_blocked_body">This source is blocked in your region.</string>
+    <string name="state_blocked_body">Echo\u2019s content rules leave this out.</string>
     <string name="state_busy_title">The source is busy</string>
     <string name="state_busy_body">Try again in a little while.</string>
     <string name="state_no_video_title">No video for this title</string>
@@ -332,6 +332,9 @@
     <string name="reader_first_page">First page</string>
     <string name="reader_last_page">Last page</string>
     <string name="reader_page_current">%1$d · Reading</string>
+    <string name="reader_page_label">Page %1$d</string>
+    <string name="reader_page_failed">Page %1$d couldn\u2019t load</string>
+    <string name="reader_finish">Finish</string>
     <string name="reader_end_title">You finished it</string>
     <string name="reader_end_summary">%1$s · %2$d pages · %3$d min</string>
     <string name="reader_back_to_gallery">Back to gallery</string>

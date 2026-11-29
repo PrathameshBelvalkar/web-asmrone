@@ -120,6 +120,7 @@ fun MangaEndScreen(
                                 (gallery.value.pageCount * SECONDS_PER_PAGE / 60).coerceAtLeast(1),
                             ),
                             cover = gallery.value.cover(),
+                            lastPage = gallery.value.pages.lastOrNull()?.thumbUrl,
                             backLabel = stringResource(R.string.reader_back_to_gallery),
                             readAgainLabel = stringResource(R.string.reader_read_again),
                             onBack = onBack,

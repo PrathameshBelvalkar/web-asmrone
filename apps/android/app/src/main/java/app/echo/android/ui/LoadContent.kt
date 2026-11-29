@@ -73,7 +73,7 @@ fun ErrorState(kind: ErrorKind, onRetry: () -> Unit, modifier: Modifier = Modifi
     }
     EmptyState(
         icon, stringResource(title), stringResource(body), modifier.testTag("state:error"),
-        // Trying again can't bring back a missing page or a feature the source doesn't have.
-        action = if (kind == ErrorKind.NOT_FOUND || kind == ErrorKind.UNSUPPORTED) null else retry,
+        // Trying again can't bring back a missing page, what the content rules refuse, or a feature the source lacks.
+        action = if (kind == ErrorKind.NOT_FOUND || kind == ErrorKind.BLOCKED || kind == ErrorKind.UNSUPPORTED) null else retry,
     )
 }

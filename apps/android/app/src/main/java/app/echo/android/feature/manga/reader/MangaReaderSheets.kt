@@ -1,5 +1,8 @@
 package app.echo.android.feature.manga.reader
 
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import app.echo.designsystem.component.echo.CoverImage
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
@@ -272,7 +275,7 @@ private fun Label(text: String) {
 /** Figma 2.9 Pages (28:2747): every page as a thumbnail with its number, the current one marked; first and last. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ReaderPagesSheet(page: Int, pageCount: Int, onPage: (Int) -> Unit, onDismiss: () -> Unit) {
+fun ReaderPagesSheet(page: Int, pageCount: Int, onPage: (Int) -> Unit, onDismiss: () -> Unit, thumbs: List<String> = emptyList()) {
     EchoSheet(onDismiss = onDismiss) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = EchoSpacing.screenMargin),
@@ -290,6 +293,8 @@ fun ReaderPagesSheet(page: Int, pageCount: Int, onPage: (Int) -> Unit, onDismiss
             )
         }
         LazyVerticalGrid(
+            // Opens at the page being read.
+            state = rememberLazyGridState(initialFirstVisibleItemIndex = ((page - 1) / 4 * 4 - 4).coerceAtLeast(0)),
             columns = GridCells.Fixed(4),
             modifier = Modifier.height(440.dp),
             contentPadding = PaddingValues(horizontal = EchoSpacing.screenMargin, vertical = EchoSpacing.s),
@@ -297,7 +302,7 @@ fun ReaderPagesSheet(page: Int, pageCount: Int, onPage: (Int) -> Unit, onDismiss
             horizontalArrangement = Arrangement.spacedBy(EchoSpacing.s),
         ) {
             gridItems((1..pageCount).toList(), key = { it }) { number ->
-                PageCell(number, current = number == page, onClick = { onPage(number) })
+                PageCell(number, thumbs.getOrNull(number - 1), current = number == page, onClick = { onPage(number) })
             }
         }
         Row(
@@ -324,7 +329,7 @@ fun ReaderPagesSheet(page: Int, pageCount: Int, onPage: (Int) -> Unit, onDismiss
 
 /** A page thumbnail with its number under it. The current page has a dark frame and a "34 · Reading" label. */
 @Composable
-private fun PageCell(number: Int, current: Boolean, onClick: () -> Unit) {
+private fun PageCell(number: Int, thumb: String?, current: Boolean, onClick: () -> Unit) {
     Column(Modifier.clickable(onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
             Modifier.fillMaxWidth()
@@ -335,7 +340,9 @@ private fun PageCell(number: Int, current: Boolean, onClick: () -> Unit) {
                     if (current) Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, MaterialTheme.shapes.small)
                     else Modifier,
                 ),
-        )
+        ) {
+            if (!thumb.isNullOrEmpty()) CoverImage(thumb, null, Modifier.fillMaxSize(), shape = null)
+        }
         Spacer(Modifier.height(EchoSpacing.xs))
         if (current) {
             Box(
