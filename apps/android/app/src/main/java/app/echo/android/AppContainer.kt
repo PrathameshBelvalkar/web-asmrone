@@ -100,12 +100,8 @@ class AppContainer(context: Context) {
         AsmrService.create(http, store) { message, e -> Timber.w(e, message) }
     }
 
-    /**
-     * FAKE or REAL, read once at start (a few ms from DataStore) so the first screen already uses the right one.
-     * Tests pin it with the `echo.catalog` system property. [setCatalogMode] switches it; screens built after that
-     * (the shell restarts) get the other repositories.
-     */
-    private val _catalogMode = MutableStateFlow(CatalogMode.forced() ?: runBlocking { settings.settings.first().catalogMode })
+    /** The real sites. Tests pin the fake catalogue with the `echo.catalog` system property; there is no switch in the app. */
+    private val _catalogMode = MutableStateFlow(CatalogMode.forced() ?: CatalogMode.DEFAULT)
     val catalogMode: CatalogMode get() = _catalogMode.value
 
     /** The profile; with the real catalogue, only the sections whose sites work are enabled in it. */
@@ -155,13 +151,6 @@ class AppContainer(context: Context) {
         fakePlayer = FakePlayerController(appScope),
         createReal = { media3Player(appContext, this) },
     )
-
-    /** S.11 debug: stores [mode] and uses it from now on. The caller restarts the shell so every screen reloads. */
-    suspend fun setCatalogMode(mode: CatalogMode) {
-        if (mode == CatalogMode.FAKE) data.seedFakeData()
-        settings.setCatalogMode(mode)
-        if (CatalogMode.forced() == null) _catalogMode.value = mode
-    }
 
     private class Catalog(val asmr: AsmrRepository, val manga: MangaRepository, val jav: JavRepository, val hentai: HentaiRepository)
 

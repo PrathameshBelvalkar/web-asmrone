@@ -166,16 +166,8 @@ fun EchoAppScaffold(vm: ShellViewModel, start: Route, nav: NavHostController = r
             }
             override fun clearAllData() { vm.clearAllData(onDone = ::restart) }
             override fun resetProfile() { vm.resetProfile(onDone = ::restart) }
-            override fun switchCatalog(mode: app.echo.data.model.CatalogMode) { vm.switchCatalog(mode, onDone = ::reload) }
             override fun startUpdate() = vm.startUpdate()
             override fun checkForUpdates() = vm.checkForUpdates()
-
-            /** The current section's Home with nothing behind it: every screen is built again (new repositories). */
-            private fun reload() {
-                showProfile = false
-                val section = vm.state.value?.source?.section ?: Section.ASMR
-                nav.navigate(SectionNav.root(section, Tab.HOME)) { popUpTo(nav.graph.id) { inclusive = true } }
-            }
 
             /** Back to O.1 with nothing behind it. */
             private fun restart() {

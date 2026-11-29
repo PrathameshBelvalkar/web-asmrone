@@ -26,7 +26,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -34,7 +33,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
-import app.echo.android.BuildConfig
 import app.echo.android.R
 import app.echo.android.container
 import app.echo.android.player.AudioCache
@@ -43,7 +41,6 @@ import app.echo.android.navigation.ShellActions
 import app.echo.android.ui.echoViewModel
 import app.echo.data.fake.FakeUpdates
 import app.echo.data.fake.UpdateFeed
-import app.echo.data.model.CatalogMode
 import app.echo.designsystem.component.m3e.ButtonStyle
 import app.echo.designsystem.component.m3e.ComponentSize
 import app.echo.designsystem.component.m3e.EchoButton
@@ -210,9 +207,6 @@ fun AboutRoute(shell: ShellActions) {
     AboutScreen(
         onBack = shell::back,
         onOpen = shell::open,
-        // Debug builds only: switch between FakeCatalog and the real sites.
-        catalogMode = if (BuildConfig.DEBUG) container.catalogMode else null,
-        onCatalogMode = shell::switchCatalog,
         updates = container.updates,
     )
 }
@@ -222,8 +216,6 @@ fun AboutRoute(shell: ShellActions) {
 fun AboutScreen(
     onBack: () -> Unit,
     onOpen: (Route) -> Unit,
-    catalogMode: CatalogMode? = null,
-    onCatalogMode: (CatalogMode) -> Unit = {},
     updates: UpdateFeed = FakeUpdates.feed,
 ) {
     val uri = LocalUriHandler.current
@@ -301,21 +293,5 @@ fun AboutScreen(
                 )
             }
         }
-        if (catalogMode != null) {
-            GroupLabel(stringResource(R.string.settings_group_debug))
-            val other = if (catalogMode == CatalogMode.FAKE) CatalogMode.REAL else CatalogMode.FAKE
-            SegmentedListItem(
-                headline = stringResource(R.string.settings_catalog),
-                supporting = stringResource(R.string.settings_catalog_summary),
-                onClick = { onCatalogMode(other) },
-                trailing = { ValueTrailing(stringResource(catalogMode.label())) },
-                modifier = Modifier.padding(horizontal = EchoSpacing.screenMargin).testTag("about:catalog"),
-            )
-        }
     }
-}
-
-private fun CatalogMode.label() = when (this) {
-    CatalogMode.FAKE -> R.string.settings_catalog_fake
-    CatalogMode.REAL -> R.string.settings_catalog_real
 }

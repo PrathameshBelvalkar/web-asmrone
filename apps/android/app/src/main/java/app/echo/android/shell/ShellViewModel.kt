@@ -154,12 +154,6 @@ class ShellViewModel(private val container: AppContainer) : ViewModel() {
         onDone()
     }
 
-    /** S.11 debug: the other catalogue, then [onDone] (the shell reopens Home, so screens rebuild with it). */
-    fun switchCatalog(mode: app.echo.data.model.CatalogMode, onDone: () -> Unit) = viewModelScope.launch {
-        container.setCatalogMode(mode)
-        onDone()
-    }
-
     /** S.12 Reset profile: name, avatar and age, then onboarding again. */
     fun resetProfile(onDone: () -> Unit) = viewModelScope.launch {
         container.profile.clear()

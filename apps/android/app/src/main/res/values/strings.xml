@@ -463,11 +463,6 @@
     <string name="settings_credit_mihon_summary">Apache-2.0</string>
     <string name="settings_oss_licences">Open-source licences</string>
     <!-- S.11 debug builds only -->
-    <string name="settings_group_debug">Debug</string>
-    <string name="settings_catalog">Catalogue</string>
-    <string name="settings_catalog_fake">Fake</string>
-    <string name="settings_catalog_real">Real</string>
-    <string name="settings_catalog_summary">Fake: Figma placeholders, no network. Real: the sites. Switching reopens Home.</string>
 
     <string name="settings_profile_title">Profile</string>
     <string name="settings_profile_subtitle">Saved on this device · no account</string>
