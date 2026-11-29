@@ -161,6 +161,16 @@ class RemoteAsmrRepository(
         AsmrFeedKind.RECOMMENDED.takeIf { WorkList.RECOMMENDED in lists } ?: AsmrFeedKind.RANDOM.takeIf { WorkList.RANDOM in lists },
     )
 
+    override suspend fun allAgesCovers(): List<String> = try {
+        service.forSource(SourceId.ASMRONE).loadPopularForAllAges()
+            .filterNot { it.isExplicit || ContentRules.BLOCKED_WORD.containsMatchIn(it.title) || ContentRules.BLOCKED_TITLE.containsMatchIn(it.title) }
+            .mapNotNull { coverUrl(it.cover) }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        emptyList() // decoration only
+    }
+
     override val feedHasPeriods: Boolean = false
 
     /** A list opened in 1.4 or a search, where it has got to. */

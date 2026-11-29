@@ -49,6 +49,8 @@ interface AsmrRepository {
     fun search(query: String, page: Int = 1): Flow<Load<AsmrSearchResults>>
     /** Whether [search] finds single tracks (the real sites list works only). */
     val searchesTracks: Boolean
+    /** O.2–O.4: covers of popular works marked for all ages (onboarding shows them before it asks the age). */
+    suspend fun allAgesCovers(): List<String> = emptyList()
     /** 1.2 TRENDING chips. */
     fun trendingSearches(): Flow<List<SuggestedSearch>>
     /** 1.2 SUGGESTIONS while typing. */

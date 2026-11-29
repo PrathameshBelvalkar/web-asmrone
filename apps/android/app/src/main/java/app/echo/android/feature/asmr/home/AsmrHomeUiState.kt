@@ -26,7 +26,10 @@ sealed interface AsmrHomeUiState {
         val tabs: List<AsmrFeedKind> = DefaultTabs,
         /** More rows are on their way. */
         val loadingMore: Boolean = false,
-    ) : AsmrHomeUiState
+    ) : AsmrHomeUiState {
+        /** Nothing to show and nothing on its way. */
+        val isBlank: Boolean get() = featured.isEmpty() && continueListening.isEmpty() && trending.isEmpty() && shelves.isEmpty() && !loadingMore
+    }
 }
 
 sealed interface AsmrHomeEvent {

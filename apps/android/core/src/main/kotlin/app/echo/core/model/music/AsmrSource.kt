@@ -8,6 +8,9 @@ import app.echo.core.SourceError
  * anything a source doesn't have throws [SourceError.NotSupported], like Node's `NotSupportedException` (501).
  */
 public interface AsmrSource {
+    /** The most popular works marked for all ages; empty when the source doesn't mark them. Shown before anyone's age is known. */
+    public suspend fun loadPopularForAllAges(): List<Album> = emptyList()
+
     /** The user's choices (translation language, mirror …). Called before the first load and when they change. */
     public fun setSettings(settings: SourceSettings) {}
 

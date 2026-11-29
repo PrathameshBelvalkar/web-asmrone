@@ -1,5 +1,8 @@
 package app.echo.android.shell
 
+import androidx.lifecycle.Lifecycle
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.first
 import app.echo.designsystem.component.echo.LocalSharedTransitionScope
 import androidx.compose.animation.SharedTransitionLayout
 import app.echo.android.feature.shared.TrackExtra
@@ -103,6 +106,12 @@ fun EchoAppScaffold(vm: ShellViewModel, start: Route, nav: NavHostController = r
     var tab by rememberSaveable { mutableStateOf(Tab.HOME) }
     LaunchedEffect(spec, section) { spec?.let { SectionNav.tabOf(section, it.sample) }?.let { tab = it } }
 
+    // Never an empty page: with every screen gone, the section's Home.
+    LaunchedEffect(nav) {
+        nav.currentBackStackEntryFlow.first()
+        snapshotFlow { entry == null }.collect { empty -> if (empty) nav.navigate(SectionNav.root(vm.state.value?.source?.section ?: Section.ASMR, Tab.HOME)) }
+    }
+
     var showSwitcher by rememberSaveable { mutableStateOf(false) }
     var showProfile by rememberSaveable { mutableStateOf(false) }
     var playerPage by rememberSaveable { mutableStateOf(PlayerPage.NowPlaying) }
@@ -143,7 +152,10 @@ fun EchoAppScaffold(vm: ShellViewModel, start: Route, nav: NavHostController = r
         object : ShellActions {
             override val profileInitial get() = vm.state.value?.profile?.name ?: shell.profile.name
             override fun open(route: Route) = nav.navigate(route)
-            override fun back() { nav.popBackStack() }
+            // A second tap while the screen is still leaving would take Home off too, and leave nothing.
+            override fun back() {
+                if (nav.currentBackStackEntry?.lifecycle?.currentState == Lifecycle.State.RESUMED) nav.popBackStack()
+            }
             override fun replace(route: Route) { nav.popBackStack(); nav.navigate(route) }
             override fun returnTo(route: Route) { if (!nav.popBackStack(route, inclusive = false)) nav.navigate(route) }
             override fun openSourceSwitcher() { showSwitcher = true }

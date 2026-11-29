@@ -1,5 +1,8 @@
 package app.echo.android.feature.asmr.home
 
+import app.echo.designsystem.component.echo.EmptyState
+import app.echo.designsystem.component.echo.EmptyStateAction
+import app.echo.designsystem.component.m3e.ButtonStyle
 import app.echo.designsystem.component.echo.CoverKeys
 import app.echo.android.feature.shared.LocalTrackActions
 import androidx.compose.foundation.layout.Box
@@ -80,7 +83,15 @@ fun AsmrHomeScreen(
             is AsmrHomeUiState.Error -> Column(Modifier.fillMaxSize().padding(contentPadding)) {
                 ErrorState(state.kind, onRetry = { onEvent(AsmrHomeEvent.Retry) }, Modifier.padding(top = EchoSpacing.xxxl))
             }
-            is AsmrHomeUiState.Content -> HomeContent(state, contentPadding, onEvent)
+            is AsmrHomeUiState.Content -> if (state.isBlank) {
+                EmptyState(
+                    EchoIcons.Search, stringResource(R.string.asmr_home_empty_title), stringResource(R.string.asmr_home_empty_body, source),
+                    Modifier.padding(contentPadding).padding(top = EchoSpacing.xxxl),
+                    action = EmptyStateAction(stringResource(R.string.state_try_again), EchoIcons.Refresh, { onEvent(AsmrHomeEvent.Retry) }, ButtonStyle.Tonal),
+                )
+            } else {
+                HomeContent(state, contentPadding, onEvent)
+            }
         }
     }
 }
@@ -89,6 +100,10 @@ fun AsmrHomeScreen(
 @Composable
 private fun HomeContent(state: AsmrHomeUiState.Content, contentPadding: PaddingValues, onEvent: (AsmrHomeEvent) -> Unit) {
     // A work can be in several rows: only its first cover moves to its page.
+    val continueKeys = remember(state.featured, state.continueListening) {
+        val seen = state.featured.map { it.id }.toMutableSet()
+        state.continueListening.map { item -> CoverKeys.work(item.id).takeIf { seen.add(item.id) } }
+    }
     val shelfKeys = remember(state.featured, state.continueListening, state.shelves) {
         val seen = (state.featured.map { it.id } + state.continueListening.map { it.id }).toMutableSet()
         state.shelves.map { shelf -> shelf.items.map { w -> CoverKeys.work(w.id).takeIf { seen.add(w.id) } } }
@@ -112,7 +127,7 @@ private fun HomeContent(state: AsmrHomeUiState.Content, contentPadding: PaddingV
                     ContinueCard(
                         title = item.title, meta = formatTimeLeft(item), progress = item.progress, image = item.coverUrl,
                         onClick = { onEvent(AsmrHomeEvent.OpenWork(item.id)) },
-                        sharedKey = CoverKeys.work(item.id),
+                        sharedKey = continueKeys[i],
                     )
                 }
             }

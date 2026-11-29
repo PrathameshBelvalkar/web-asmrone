@@ -1,5 +1,6 @@
 package app.echo.android.feature.onboarding
 
+import kotlinx.coroutines.flow.flow
 import androidx.compose.ui.platform.LocalContext
 import app.echo.android.container
 import app.echo.data.model.CatalogMode
@@ -116,6 +117,10 @@ class OnboardingViewModel(private val container: AppContainer) : ViewModel() {
     val state: StateFlow<OnboardingState?> = combine(container.profile.profile, container.settings.theme, ::OnboardingState)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    /** Welcome art: covers of popular all-ages works (the age is asked later). Empty until loaded, or offline. */
+    val covers: StateFlow<List<String>> = flow { emit(container.asmr.allAgesCovers()) }
+        .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
+
     fun profile(change: Profile.() -> Profile) = viewModelScope.launch { container.profile.update(change) }
     fun theme(change: ThemeSettings.() -> ThemeSettings) = viewModelScope.launch { container.settings.updateTheme(change) }
 
@@ -198,18 +203,23 @@ fun SplashScreen() = EchoSplash(
 
 // O.2–O.4 Welcome ----------------------------------------------------------------------------------------------------
 
-private data class WelcomePage(@StringRes val title: Int, @StringRes val body: Int, val art: @Composable () -> Unit)
+private data class WelcomePage(@StringRes val title: Int, @StringRes val body: Int, val art: @Composable (covers: List<String>) -> Unit)
+
+/** Covers on one welcome page. */
+private const val ART_COVERS = 3
 
 private val WelcomePages = listOf(
-    WelcomePage(R.string.onboarding_welcome_1_title, R.string.onboarding_welcome_1_body) { OneAppArt() },
+    WelcomePage(R.string.onboarding_welcome_1_title, R.string.onboarding_welcome_1_body) { OneAppArt(it.take(ART_COVERS)) },
     WelcomePage(R.string.onboarding_welcome_2_title, R.string.onboarding_welcome_2_body) { SwitchSourcesArt() },
-    WelcomePage(R.string.onboarding_welcome_3_title, R.string.onboarding_welcome_3_body) { PickUpArt() },
+    WelcomePage(R.string.onboarding_welcome_3_title, R.string.onboarding_welcome_3_body) { PickUpArt(it.drop(ART_COVERS)) },
 )
 
 @Composable
 fun WelcomeRoute(page: Int, shell: ShellActions) = WithOnboarding { state, vm ->
+    val covers by vm.covers.collectAsStateWithLifecycle()
     WelcomeScreen(
         page = page,
+        covers = covers,
         onDone = {
             // The first time through, O.5 starts with ASMR and Manga ticked.
             val first = state.profile.onboardingStep < STEP_SOURCES
@@ -221,7 +231,7 @@ fun WelcomeRoute(page: Int, shell: ShellActions) = WithOnboarding { state, vm ->
 
 /** Figma O.2–O.4 Welcome (29:27982, 29:28023, 29:28073): one pager, Skip · Next, then Get started. */
 @Composable
-fun WelcomeScreen(page: Int, onDone: () -> Unit) {
+fun WelcomeScreen(page: Int, onDone: () -> Unit, covers: List<String> = emptyList()) {
     val pager = rememberPagerState(initialPage = page) { WelcomePages.size }
     val scope = rememberCoroutineScope()
     val last = pager.currentPage == WelcomePages.lastIndex
@@ -235,7 +245,7 @@ fun WelcomeScreen(page: Int, onDone: () -> Unit) {
         HorizontalPager(pager, Modifier.weight(1f)) { index ->
             val content = WelcomePages[index]
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                content.art()
+                content.art(covers)
                 // Figma "Copy": 32 dp sides, 8 dp above, 10 dp between; 30 sp title, 15 sp body.
                 Column(
                     Modifier.fillMaxWidth().padding(start = 32.dp, end = 32.dp, top = 8.dp),

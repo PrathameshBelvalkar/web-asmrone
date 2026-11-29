@@ -57,6 +57,7 @@ private fun ArtCard(
     x: Dp, y: Dp, width: Dp, height: Dp,
     radius: Dp = 24.dp,
     rotation: Float = 0f,
+    cover: String? = null,
     content: @Composable BoxScope.() -> Unit = {},
 ) {
     val shape = RoundedCornerShape(radius)
@@ -66,7 +67,7 @@ private fun ArtCard(
             .clip(shape)
             .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape),
     ) {
-        CoverImage(null, null, Modifier.fillMaxSize(), shape = null)
+        CoverImage(cover, null, Modifier.fillMaxSize(), shape = null)
         content()
     }
 }
@@ -84,11 +85,11 @@ private fun BoxScope.Badge(@DrawableRes icon: Int) {
 
 /** O.2 "one app" (Figma 29:27982): three tilted covers, for listening, reading and watching. */
 @Composable
-internal fun OneAppArt() = Stage {
+internal fun OneAppArt(covers: List<String>) = Stage {
     // Positions are the unrotated top-left, from each card's centre in Figma (92, 166), (256, 137), (193, 239).
-    ArtCard(7.dp, 81.dp, 170.dp, 170.dp, radius = 32.dp, rotation = 8f) { Badge(EchoIcons.MusicNoteFilled) }
-    ArtCard(181.dp, 32.dp, 150.dp, 210.dp, rotation = -6f) { Badge(EchoIcons.BookFilled) }
-    ArtCard(88.dp, 174.dp, 210.dp, 130.dp, rotation = 2f) { Badge(EchoIcons.PlayArrowFilled) }
+    ArtCard(7.dp, 81.dp, 170.dp, 170.dp, radius = 32.dp, rotation = 8f, cover = covers.getOrNull(0)) { Badge(EchoIcons.MusicNoteFilled) }
+    ArtCard(181.dp, 32.dp, 150.dp, 210.dp, rotation = -6f, cover = covers.getOrNull(1)) { Badge(EchoIcons.BookFilled) }
+    ArtCard(88.dp, 174.dp, 210.dp, 130.dp, rotation = 2f, cover = covers.getOrNull(2)) { Badge(EchoIcons.PlayArrowFilled) }
 }
 
 /** O.3 "switch sources" (Figma 29:28023): the search bar with its source pill, and the switcher under it. */
@@ -147,10 +148,10 @@ private fun SwitcherRow(@DrawableRes icon: Int, label: String, selected: Boolean
 
 /** O.4 "pick up" (Figma 29:28073): three covers labelled ASMR · MANGA · JAV, each with how far you got. */
 @Composable
-internal fun PickUpArt() = Stage {
-    ArtCard(10.dp, 40.dp, 150.dp, 150.dp) { Progress("ASMR", 90f / 150f) }
-    ArtCard(180.dp, 20.dp, 120.dp, 170.dp) { Progress("MANGA", 78f / 120f) }
-    ArtCard(60.dp, 200.dp, 240.dp, 130.dp) { Progress("JAV", 84f / 240f) }
+internal fun PickUpArt(covers: List<String>) = Stage {
+    ArtCard(10.dp, 40.dp, 150.dp, 150.dp, cover = covers.getOrNull(0)) { Progress("ASMR", 90f / 150f) }
+    ArtCard(180.dp, 20.dp, 120.dp, 170.dp, cover = covers.getOrNull(1)) { Progress("MANGA", 78f / 120f) }
+    ArtCard(60.dp, 200.dp, 240.dp, 130.dp, cover = covers.getOrNull(2)) { Progress("JAV", 84f / 240f) }
 }
 
 /** The label pill (10 dp from the corner) and the 5 dp progress bar along the bottom of an O.4 card. */

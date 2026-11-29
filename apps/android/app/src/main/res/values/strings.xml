@@ -54,6 +54,8 @@
     <string name="settings_adult_sources_summary">JAV, Hentai and adult ASMR · 18+ only</string>
 
     <!-- States (0.4, H.10) -->
+    <string name="asmr_home_empty_title">Nothing here right now</string>
+    <string name="asmr_home_empty_body">%1$s didn\u2019t list anything. Try again in a moment, or switch source.</string>
     <string name="state_try_again">Try again</string>
     <string name="state_offline_title">You’re offline</string>
     <string name="state_offline_body">Check your connection and try again.</string>
