@@ -1,5 +1,6 @@
 package app.echo.designsystem.component.echo
 
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -77,6 +78,11 @@ fun ReaderBottomBar(
     modifier: Modifier = Modifier,
     thumbnail: (Int) -> Any? = { null },
 ) = ReaderTheme {
+    // While the slider is dragged, the handle and the filmstrip follow the finger; the page turns once, on release.
+    // The place is held until that turn has happened, so the handle doesn't spring back.
+    var held by remember { mutableStateOf<Float?>(null) }
+    LaunchedEffect(page) { held = null }
+    val shown = held?.roundToInt() ?: page
     Surface(
         modifier = modifier.fillMaxWidth().padding(EchoSpacing.m - EchoSpacing.xxs),
         shape = MaterialTheme.shapes.extraLargeIncreased,
@@ -84,13 +90,16 @@ fun ReaderBottomBar(
         contentColor = MaterialTheme.colorScheme.onSurface,
     ) {
         Column(Modifier.padding(EchoSpacing.m), verticalArrangement = Arrangement.spacedBy(EchoSpacing.s)) {
-            PageFilmstrip(page, pageCount, onPage, thumbnail = thumbnail)
+            PageFilmstrip(shown, pageCount, onPage, thumbnail = thumbnail)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 EchoIconButton(EchoIcons.FirstPage, stringResource(R.string.echo_cd_first_page), { onPage(1) })
                 EchoSlider(
-                    value = page.toFloat(),
-                    // Only whole pages, and only when the page changes: a drag moves a few pixels many times a second.
-                    onValueChange = { value -> value.roundToInt().let { if (it != page) onPage(it) } },
+                    value = held ?: page.toFloat(),
+                    onValueChange = { held = it },
+                    onValueChangeFinished = {
+                        val target = held?.roundToInt()
+                        if (target == null || target == page) held = null else onPage(target)
+                    },
                     valueRange = 1f..pageCount.coerceAtLeast(2).toFloat(),
                     steps = (pageCount - 2).coerceAtLeast(0),
                     modifier = Modifier.weight(1f),

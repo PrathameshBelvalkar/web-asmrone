@@ -1,5 +1,6 @@
 package app.echo.android.feature.shared.library
 
+import app.echo.android.feature.manga.cover
 import app.echo.android.feature.manga.MangaCard
 import app.echo.data.model.Gallery
 import kotlinx.coroutines.launch
@@ -219,7 +220,7 @@ fun SharedLibraryScreen(
                             Box {
                                 ContinueCard(
                                     title = item.title, meta = continueMeta(item), progress = item.progress,
-                                    image = item.coverUrl, onClick = { onOpen(item) },
+                                    image = item.cover(), onClick = { onOpen(item) },
                                 )
                                 CoverBadge(sectionLabel(item.section), Modifier.align(Alignment.TopStart).padding(EchoSpacing.s))
                             }
@@ -271,7 +272,7 @@ private fun ListeningRow(item: ContinueItem, onClick: () -> Unit, onRemove: () -
         headline = track?.title ?: item.title,
         supporting = listeningSupporting(item, track),
         onClick = onClick,
-        leading = { CoverImage(item.coverUrl, null, Modifier.size(52.dp), shape = MaterialTheme.shapes.small) },
+        leading = { CoverImage(item.cover(), null, Modifier.size(52.dp), shape = MaterialTheme.shapes.small) },
         // The track sheet, plus Remove from history.
         trailing = if (track == null) null else {
             { EchoIconButton(EchoIcons.MoreVert, stringResource(app.echo.designsystem.R.string.echo_cd_more), { trackActions(track, listOf(TrackExtra(removeLabel, EchoIcons.Delete, onRemove))) }) }
@@ -297,7 +298,7 @@ private fun WatchingRow(item: ContinueItem, onClick: () -> Unit) {
         supporting = listOfNotNull(item.code, stringResource(R.string.library_resume, formatDuration(item.positionMs)))
             .joinToString(" · "),
         onClick = onClick,
-        leading = { CoverImage(item.coverUrl, null, Modifier.size(52.dp), shape = MaterialTheme.shapes.small) },
+        leading = { CoverImage(item.cover(), null, Modifier.size(52.dp), shape = MaterialTheme.shapes.small) },
     )
 }
 

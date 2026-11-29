@@ -1,5 +1,19 @@
 package app.echo.android.feature.manga.search
 
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.painterResource
+import app.echo.android.feature.asmr.search.Label
+import app.echo.data.model.Section
+import app.echo.data.repository.LibraryRepository
+import app.echo.designsystem.component.m3e.EchoIconButton
+import app.echo.designsystem.component.m3e.SegmentedList
+import app.echo.designsystem.component.m3e.SegmentedListItem
+import kotlinx.coroutines.flow.first
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import app.echo.android.ui.FullWidth
 import app.echo.android.ui.LoadMoreAtEnd
@@ -70,30 +84,55 @@ data class MangaSearchUiState(
     val query: String = "",
     val language: MangaLanguage = MangaLanguage.ALL,
     val results: PagedItems<Gallery>? = null,
+    val recent: List<String> = emptyList(),
 )
 
 @OptIn(FlowPreview::class)
-class MangaSearchViewModel(private val manga: MangaRepository) : ViewModel() {
+class MangaSearchViewModel(private val manga: MangaRepository, private val library: LibraryRepository) : ViewModel() {
     private val query = MutableStateFlow("")
     private val language = MutableStateFlow(MangaLanguage.ALL)
     /** What the results are for: the query once typing pauses. */
     private var asked = "" to MangaLanguage.ALL
     private val loader = PagedLoader(viewModelScope, Gallery::id) { page -> manga.search(asked.first, asked.second.code, page) }
 
-    val state: StateFlow<MangaSearchUiState> = combine(query, language, loader.state) { q, l, results ->
-        MangaSearchUiState(q, l, if (q.isBlank()) null else results)
+    val state: StateFlow<MangaSearchUiState> = combine(query, language, loader.state, library.recentSearches(Section.MANGA)) { q, l, results, recent ->
+        MangaSearchUiState(q, l, if (q.isBlank()) null else results, recent)
     }.stateIn(viewModelScope, SharingStarted.Lazily, MangaSearchUiState())
 
     init {
         viewModelScope.launch {
             combine(query.debounce(TYPING_MS), language) { q, l -> q.trim() to l }.distinctUntilChanged().collect { wanted ->
-                asked = wanted
-                if (wanted.first.isEmpty()) loader.clear() else loader.restart()
+                // Enter was faster.
+                if (wanted != asked) ask(wanted)
             }
         }
     }
 
     fun setQuery(text: String) { query.value = text }
+
+    /** Enter, or a recent search: asks now, and keeps the search if it finds anything. */
+    fun submit(text: String) {
+        val wanted = text.trim() to language.value
+        if (wanted.first.isEmpty()) return
+        query.value = text
+        if (wanted != asked) ask(wanted)
+        viewModelScope.launch {
+            loader.state.first { asked != wanted || it.items !is Load.Loading }
+            if (asked == wanted && loader.state.value.list.isNotEmpty()) library.addSearch(Section.MANGA, wanted.first)
+        }
+    }
+
+    /** A result was opened: its search is worth keeping. */
+    fun opened() {
+        if (asked.first.isNotEmpty()) viewModelScope.launch { library.addSearch(Section.MANGA, asked.first) }
+    }
+    fun removeRecent(q: String) = viewModelScope.launch { library.removeSearch(Section.MANGA, q) }
+
+    private fun ask(wanted: Pair<String, MangaLanguage>) {
+        asked = wanted
+        if (wanted.first.isEmpty()) loader.clear() else loader.restart()
+    }
+
     fun setLanguage(language: MangaLanguage) { this.language.value = language }
     fun retry() = loader.restart()
     fun more() = loader.more()
@@ -107,7 +146,7 @@ class MangaSearchViewModel(private val manga: MangaRepository) : ViewModel() {
 
 @Composable
 fun MangaSearchRoute(shell: ShellActions, source: Source, contentPadding: PaddingValues) {
-    val vm = echoViewModel { MangaSearchViewModel(it.manga) }
+    val vm = echoViewModel { MangaSearchViewModel(it.manga, it.library) }
     val state by vm.state.collectAsStateWithLifecycle()
     MangaSearchScreen(
         state = state,
@@ -116,7 +155,9 @@ fun MangaSearchRoute(shell: ShellActions, source: Source, contentPadding: Paddin
         onQuery = vm::setQuery,
         onLanguage = vm::setLanguage,
         onRetry = vm::retry,
-        onGallery = { shell.open(Route.Gallery(it)) },
+        onGallery = { vm.opened(); shell.open(Route.Gallery(it)) },
+        onSubmit = vm::submit,
+        onRemoveRecent = vm::removeRecent,
         onMore = vm::more,
         onRetryMore = vm::retryMore,
     )
@@ -136,15 +177,23 @@ fun MangaSearchScreen(
     modifier: Modifier = Modifier,
     onMore: () -> Unit = {},
     onRetryMore: () -> Unit = {},
+    onSubmit: (String) -> Unit = {},
+    onRemoveRecent: (String) -> Unit = {},
+    autoFocus: Boolean = true,
 ) {
+    val focus = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    // Not when coming back to results.
+    if (autoFocus) LaunchedEffect(Unit) { if (state.query.isEmpty()) runCatching { focus.requestFocus() } }
     Box(modifier.fillMaxSize().testTag("screen:2.2")) {
         Column(Modifier.fillMaxSize()) {
             Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBars))
             EchoSearchField(
                 query = state.query,
                 onQueryChange = onQuery,
-                onSearch = {},
+                onSearch = { keyboard?.hide(); onSubmit(it) },
                 onBack = onBack,
+                focusRequester = focus,
             )
             ChipRow(
                 chips = MangaLanguage.entries.map { ChipSpec(stringResource(it.label)) },
@@ -154,6 +203,25 @@ fun MangaSearchScreen(
             )
             val results = state.results
             when {
+                results == null && state.recent.isNotEmpty() -> LazyColumn(
+                    contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding() + EchoSpacing.l),
+                ) {
+                    item { Label(stringResource(R.string.search_recent)) }
+                    item {
+                        SegmentedList {
+                            state.recent.forEach { q ->
+                                item {
+                                    SegmentedListItem(
+                                        headline = q,
+                                        onClick = { keyboard?.hide(); onSubmit(q) },
+                                        leading = { Icon(painterResource(EchoIcons.History), null) },
+                                        trailing = { EchoIconButton(EchoIcons.Close, stringResource(R.string.search_remove, q), { onRemoveRecent(q) }) },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
                 results == null -> EmptyState(
                     EchoIcons.Search, stringResource(R.string.manga_search_prompt_title),
                     stringResource(R.string.manga_search_prompt_body), Modifier.padding(top = EchoSpacing.xxl),
@@ -200,7 +268,7 @@ private fun MangaSearchScreenPreview(@PreviewParameter(EchoPreviewThemes::class)
                 query = "orita",
                 results = PagedItems(Load.Content((1..6).map { Gallery("g$it", "Gallery title placeholder", "Artist Name", 20 + it * 3, "JP") })),
             ),
-            contentPadding = PaddingValues(), onBack = {}, onQuery = {}, onLanguage = {}, onRetry = {}, onGallery = {},
+            contentPadding = PaddingValues(), onBack = {}, onQuery = {}, onLanguage = {}, onRetry = {}, onGallery = {}, autoFocus = false,
         )
     }
 }

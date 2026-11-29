@@ -46,7 +46,6 @@ import app.echo.data.model.ReaderSettings
 import app.echo.data.model.ReadingMode
 import app.echo.data.model.ScaleType
 import app.echo.data.model.TapZones
-import app.echo.designsystem.component.echo.EmptyState
 import app.echo.designsystem.component.m3e.ButtonStyle
 import app.echo.designsystem.component.m3e.ChipRow
 import app.echo.designsystem.component.m3e.ChipSpec
@@ -143,12 +142,7 @@ fun ReaderSettingsSheet(
             when (tab) {
                 0 -> modeTab(settings, onEditReading, onEditDisplay)
                 1 -> generalTab(settings, onEditDisplay)
-                else -> item {
-                    EmptyState(
-                        EchoIcons.Tune, stringResource(R.string.reader_filter_empty_title),
-                        stringResource(R.string.reader_filter_empty_body), Modifier.padding(top = EchoSpacing.l),
-                    )
-                }
+                else -> filterTab(settings.filters) { change -> onEditDisplay { copy(filters = filters.change()) } }
             }
         }
     }

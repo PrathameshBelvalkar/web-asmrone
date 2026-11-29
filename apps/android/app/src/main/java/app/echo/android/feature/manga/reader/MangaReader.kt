@@ -1,5 +1,7 @@
 package app.echo.android.feature.manga.reader
 
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.snapshotFlow
 import app.echo.designsystem.component.m3e.EchoButton
@@ -388,18 +390,27 @@ private fun PagedReader(
         val target = slot.coerceIn(0, slots.size)
         if (animate) pagerState.animateScrollToPage(target) else pagerState.scrollToPage(target)
     }
-    LaunchedEffect(pagerState, pagerState.settledPage) {
-        val settled = pagerState.settledPage
-        if (settled < slots.size) onPage(slots[settled].last()) else onEnd()
+    // The page being jumped to (slider, filmstrip, first / last): pages passed on the way are not reported, or they
+    // would pull the reader back.
+    var jump by remember(pagerState) { mutableStateOf<Int?>(null) }
+    LaunchedEffect(pagerState, pageCount) {
+        snapshotFlow { pagerState.settledPage.takeIf { jump == null } }.filterNotNull().distinctUntilChanged().collect { settled ->
+            if (settled < slots.size) onPage(slots[settled].last()) else onEnd()
+        }
     }
     LaunchedEffect(pagerState, page) {
         val target = slotOf(page)
-        // A neighbour slides (when animating); a jump (slider, first / last page) lands at once, without flicking
-        // through every page in between and reporting them back while the slider is still moving.
-        when {
-            pagerState.currentPage == target -> Unit
-            animate && abs(pagerState.currentPage - target) == 1 -> pagerState.animateScrollToPage(target)
-            else -> pagerState.scrollToPage(target)
+        jump = target
+        try {
+            // A neighbour slides (when animating); a jump (slider, first / last page) lands at once, without flicking
+            // through every page in between and reporting them back while the slider is still moving.
+            when {
+                pagerState.currentPage == target -> Unit
+                animate && abs(pagerState.currentPage - target) == 1 -> pagerState.animateScrollToPage(target)
+                else -> pagerState.scrollToPage(target)
+            }
+        } finally {
+            if (jump == target) jump = null
         }
     }
     val nextLabel = stringResource(R.string.reader_tap_next)
@@ -439,7 +450,7 @@ private fun PagedReader(
 @Composable
 private fun PageSlot(book: ReaderBook, pages: List<Int>, rtl: Boolean, settings: ReaderSettings, modifier: Modifier) {
     if (pages.size == 1) {
-        ScaledPage(book, pages.single(), settings.scaleType, settings.cropBorders, rtl, modifier)
+        ScaledPage(book, pages.single(), settings, rtl, modifier)
         return
     }
     // Right to left reads the right-hand page first.
@@ -447,7 +458,7 @@ private fun PageSlot(book: ReaderBook, pages: List<Int>, rtl: Boolean, settings:
         // Both at one height, each as wide as its own shape makes it.
         Row(Modifier.aspectRatio(pages.map { book.ratio(it, settings.cropBorders) }.sum())) {
             (if (rtl) pages.reversed() else pages).forEach { number ->
-                ReaderPageImage(book, number, settings.cropBorders, Modifier.weight(book.ratio(number, settings.cropBorders)).fillMaxHeight())
+                ReaderPageImage(book, number, settings.cropBorders, Modifier.weight(book.ratio(number, settings.cropBorders)).fillMaxHeight(), settings.filters)
             }
         }
     }
@@ -459,11 +470,12 @@ private fun PageSlot(book: ReaderBook, pages: List<Int>, rtl: Boolean, settings:
  * either way it overflows. Centred and letterboxed by the reader background where it's smaller than the screen.
  */
 @Composable
-private fun ScaledPage(book: ReaderBook, number: Int, scale: ScaleType, crop: Boolean, rtl: Boolean, modifier: Modifier) {
+private fun ScaledPage(book: ReaderBook, number: Int, settings: ReaderSettings, rtl: Boolean, modifier: Modifier) {
+    val crop = settings.cropBorders
     val ratio = book.ratio(number, crop)
     val density = LocalDensity.current
     BoxWithConstraints(modifier) {
-        val size = when (scale) {
+        val size = when (settings.scaleType) {
             ScaleType.FIT_SCREEN ->
                 if (maxWidth / maxHeight < ratio) DpSize(maxWidth, maxWidth / ratio) else DpSize(maxHeight * ratio, maxHeight)
             ScaleType.FIT_WIDTH -> DpSize(maxWidth, maxWidth / ratio)
@@ -477,7 +489,7 @@ private fun ScaledPage(book: ReaderBook, number: Int, scale: ScaleType, crop: Bo
                 .then(if (size.width > maxWidth) Modifier.horizontalScroll(rememberScrollState(), reverseScrolling = rtl) else Modifier),
             contentAlignment = Alignment.Center,
         ) {
-            ReaderPageImage(book, number, crop, Modifier.size(size))
+            ReaderPageImage(book, number, crop, Modifier.size(size), settings.filters)
         }
     }
 }
@@ -502,16 +514,22 @@ private fun StripReader(
     val zones = settings.tapZones
     val menusLabel = stringResource(R.string.reader_tap_menus)
     // The page at the top of the screen; at the end of the strip, the last page.
+    var jump by remember { mutableStateOf<Int?>(null) }
     LaunchedEffect(listState) {
-        snapshotFlow { if (listState.atEnd()) pageCount else (listState.firstVisibleItemIndex + 1).coerceAtMost(pageCount) }
-            .collect { onPage(it) }
+        snapshotFlow { (if (listState.atEnd()) pageCount else (listState.firstVisibleItemIndex + 1).coerceAtMost(pageCount)).takeIf { jump == null } }
+            .filterNotNull().distinctUntilChanged().collect { onPage(it) }
     }
     LaunchedEffect(page) {
         val target = (page - 1).coerceIn(0, pageCount - 1)
-        when {
-            listState.firstVisibleItemIndex == target || (target == pageCount - 1 && listState.atEnd()) -> Unit
-            animate && abs(listState.firstVisibleItemIndex - target) == 1 -> listState.animateScrollToItem(target)
-            else -> listState.scrollToItem(target)
+        jump = target
+        try {
+            when {
+                listState.firstVisibleItemIndex == target || (target == pageCount - 1 && listState.atEnd()) -> Unit
+                animate && abs(listState.firstVisibleItemIndex - target) == 1 -> listState.animateScrollToItem(target)
+                else -> listState.scrollToItem(target)
+            }
+        } finally {
+            if (jump == target) jump = null
         }
     }
     LazyColumn(
@@ -531,7 +549,7 @@ private fun StripReader(
         verticalArrangement = Arrangement.spacedBy(if (settings.readingMode == ReadingMode.LONG_STRIP_GAPS) EchoSpacing.s else 0.dp),
     ) {
         itemsIndexed(List(pageCount) { it }) { index, _ ->
-            ReaderPageImage(book, index + 1, settings.cropBorders, Modifier.fillMaxWidth().aspectRatio(book.ratio(index + 1, settings.cropBorders)))
+            ReaderPageImage(book, index + 1, settings.cropBorders, Modifier.fillMaxWidth().aspectRatio(book.ratio(index + 1, settings.cropBorders)), settings.filters)
         }
         // The strip has no page to swipe past: a button opens 2.10.
         item(key = "end") {

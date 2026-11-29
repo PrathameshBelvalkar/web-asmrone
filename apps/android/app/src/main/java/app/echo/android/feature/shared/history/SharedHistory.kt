@@ -1,5 +1,6 @@
 package app.echo.android.feature.shared.history
 
+import app.echo.android.feature.manga.cover
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
@@ -276,7 +277,7 @@ private fun HistoryRow(
         headline = item.track?.title ?: item.title,
         supporting = historySupporting(item),
         onClick = { onOpen(item) },
-        leading = { CoverImage(item.coverUrl, null, Modifier.size(52.dp), shape = MaterialTheme.shapes.small) },
+        leading = { CoverImage(item.cover(), null, Modifier.size(52.dp), shape = MaterialTheme.shapes.small) },
         trailing = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 EchoButton(

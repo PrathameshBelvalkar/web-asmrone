@@ -53,6 +53,17 @@ data class ReaderSettings(
     val showPageNumber: Boolean = true,
     val keepScreenOn: Boolean = true,
     val animatePageTransitions: Boolean = false,
+    val filters: ReaderFilters = ReaderFilters(),
+)
+
+/** 2.8 Filter: how pages are drawn. [brightness] and [contrast] run from -75 to 75, 0 as the image is. */
+data class ReaderFilters(
+    val brightness: Int = 0,
+    val contrast: Int = 0,
+    val grayscale: Boolean = false,
+    val invert: Boolean = false,
+    /** Warmer paper, for the evening. */
+    val warm: Boolean = false,
 )
 
 /** S.2 Preferences / S.3 Music source. */

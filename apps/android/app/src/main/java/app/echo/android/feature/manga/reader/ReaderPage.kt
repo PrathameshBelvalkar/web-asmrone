@@ -1,5 +1,6 @@
 package app.echo.android.feature.manga.reader
 
+import app.echo.data.model.ReaderFilters
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateCentroid
@@ -116,7 +117,7 @@ private const val PRELOAD = 2
 /** A page filling [modifier]'s size: its image, with loading and Try again; or a stand-in panel (sample galleries). */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun ReaderPageImage(book: ReaderBook, number: Int, crop: Boolean, modifier: Modifier) {
+internal fun ReaderPageImage(book: ReaderBook, number: Int, crop: Boolean, modifier: Modifier, filters: ReaderFilters = ReaderFilters()) {
     val label = stringResource(R.string.reader_page_label, number)
     val described = modifier.semantics { contentDescription = label }
     val page = book.image(number)
@@ -135,6 +136,7 @@ internal fun ReaderPageImage(book: ReaderBook, number: Int, crop: Boolean, modif
                 model = request,
                 contentDescription = null,
                 contentScale = ContentScale.Fit,
+                colorFilter = remember(filters) { filters.colorFilter() },
                 modifier = Modifier.fillMaxSize(),
                 onState = { state ->
                     loading = state is AsyncImagePainter.State.Loading

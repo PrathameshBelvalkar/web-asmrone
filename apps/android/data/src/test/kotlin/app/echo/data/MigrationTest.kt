@@ -155,7 +155,7 @@ class MigrationTest {
         val second = Gallery("2", "Two", null, 5, "")
         library.setBookmarked(first, true)
         library.setBookmarked(second, true)
-        assertEquals(listOf(second, first), library.bookmarks.first())
+        assertEquals(listOf(second, first), library.bookmarks.first().map { it.copy(coverFallbacks = emptyList()) })
         assertEquals(true, library.isBookmarked("1").first())
         library.setBookmarked(first, false)
         assertEquals(listOf(second), library.bookmarks.first())

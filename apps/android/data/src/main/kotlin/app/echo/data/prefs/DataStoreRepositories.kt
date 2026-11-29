@@ -1,5 +1,6 @@
 package app.echo.data.prefs
 
+import app.echo.data.model.ReaderFilters
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
@@ -83,6 +84,11 @@ class DataStoreSettingsRepository(private val store: DataStore<Preferences>) : S
         this[K.readerBackground] = r.background.name
         this[K.showPageNumber] = r.showPageNumber
         this[K.keepScreenOn] = r.keepScreenOn
+        this[K.filterBrightness] = r.filters.brightness
+        this[K.filterContrast] = r.filters.contrast
+        this[K.filterGrayscale] = r.filters.grayscale
+        this[K.filterInvert] = r.filters.invert
+        this[K.filterWarm] = r.filters.warm
     }
 
     override suspend fun updateAsmr(transform: AsmrSettings.() -> AsmrSettings) = edit { s ->
@@ -164,6 +170,13 @@ internal fun Preferences.toSettings(): Settings {
             background = enum(K.readerBackground, ReaderBackground.BLACK),
             showPageNumber = this[K.showPageNumber] ?: d.reader.showPageNumber,
             keepScreenOn = this[K.keepScreenOn] ?: d.reader.keepScreenOn,
+            filters = ReaderFilters(
+                brightness = this[K.filterBrightness] ?: 0,
+                contrast = this[K.filterContrast] ?: 0,
+                grayscale = this[K.filterGrayscale] ?: false,
+                invert = this[K.filterInvert] ?: false,
+                warm = this[K.filterWarm] ?: false,
+            ),
         ),
         asmr = AsmrSettings(
             musicSource = this[K.musicSource] ?: d.asmr.musicSource,

@@ -241,4 +241,12 @@ class ThreehentaiTest {
         assertEquals(listOf("/tags/?letter=%23&sort=popular&page=2", "/artists/"), paths)
         assertEquals(1_000, testScheduler.currentTime)
     }
+
+    @Test
+    fun `a saved cover has other addresses to try, down to the first page's thumbnail`() {
+        val more = ThreehentaiMappers.savedCoverFallbacks("https://3-hentai.xyz/3690823/cover.webp")
+        assertEquals("https://3-hentai.xyz/3690823/cover.jpg", more.first())
+        assertTrue("https://3-hentai.xyz/3690823/1t.jpg" in more && "https://3-hentai.xyz/3690823/cover.webp" !in more)
+        assertEquals(emptyList(), ThreehentaiMappers.savedCoverFallbacks("https://example.com/1/cover.webp"))
+    }
 }

@@ -1,5 +1,6 @@
 package app.echo.android.feature.manga
 
+import app.echo.data.model.ContinueItem
 import app.echo.data.model.MangaRange
 import app.echo.data.repository.MangaRepository
 import app.echo.data.repository.map
@@ -81,7 +82,12 @@ fun languageName(code: String): String = when (code) {
 }
 
 /** A gallery's cover, with the other addresses to try. */
-fun Gallery.cover(): Any? = coverUrl?.let { if (coverFallbacks.isEmpty()) it else CoverSource(listOf(it) + coverFallbacks) }
+fun Gallery.cover(): Any? = cover(coverUrl, coverFallbacks)
+
+/** A history item's cover, with the other addresses to try. */
+fun ContinueItem.cover(): Any? = cover(coverUrl, coverFallbacks)
+
+private fun cover(url: String?, fallbacks: List<String>): Any? = url?.let { if (fallbacks.isEmpty()) it else CoverSource(listOf(it) + fallbacks) }
 
 /** A gallery in a grid or row. Lists don't say how many pages there are, and sometimes not the language. */
 @Composable

@@ -9,6 +9,8 @@ import app.echo.data.fake.FakeConfig
 import app.echo.data.fake.FakeMangaRepository
 import app.echo.data.model.ReaderSettings
 import app.echo.data.model.ReadingMode
+import app.echo.android.feature.manga.search.MangaSearchViewModel
+import app.echo.data.model.Section
 import app.echo.data.model.TagKind
 import app.echo.data.model.TagSort
 import app.echo.data.model.TapZones
@@ -57,6 +59,20 @@ class MangaScreensTest {
         vm.setQuery(some.uppercase())
         val found = vm.state.first { it.query.isNotEmpty() && it.names.list.isNotEmpty() && it.names.list.all { t -> t.name.contains(some, ignoreCase = true) } }
         assertEquals(some, found.names.list.first().name)
+    }
+
+    @Test
+    fun `a search that finds something is kept, one that finds nothing is not`() = runTest {
+        val library = FakeLibrary()
+        val vm = MangaSearchViewModel(FakeMangaRepository(FakeConfig(latencyMs = 0)), library)
+        vm.submit("qzxqzx")
+        vm.state.first { it.results?.items is Load.Empty }
+        assertEquals(emptyList<String>(), library.recentSearches(Section.MANGA).first())
+        val title = FakeCatalog.galleries.first().title
+        vm.submit(" $title ")
+        vm.state.first { title in it.recent }
+        vm.removeRecent(title)
+        vm.state.first { it.recent.isEmpty() }
     }
 
     @Test

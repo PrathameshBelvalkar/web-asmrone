@@ -3,6 +3,7 @@ package app.echo.data
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import app.echo.data.model.Profile
 import app.echo.data.model.Section
+import app.echo.data.model.ReaderFilters
 import app.echo.data.model.Settings
 import app.echo.data.model.ThemeMode
 import app.echo.data.model.ThemeSettings
@@ -80,6 +81,9 @@ class SettingsRepositoryTest {
         val repo = DataStoreSettingsRepository(store(File(tmp.root, "g.preferences_pb"), scope))
         repo.updatePlayback { copy(defaultSpeed = 1.5f) }
         repo.updateTheme { copy(mode = ThemeMode.LIGHT) }
+        val filters = ReaderFilters(brightness = -20, contrast = 10, grayscale = true, invert = true, warm = true)
+        repo.updateReader { copy(filters = filters) }
+        assertEquals(filters, repo.settings.first().reader.filters)
         val s = repo.settings.first()
         assertEquals(1.5f, s.playback.defaultSpeed)
         assertEquals(ThemeMode.LIGHT, s.theme.mode)

@@ -1,5 +1,6 @@
 package app.echo.data.repository
 
+import app.echo.source.threehentai.ThreehentaiMappers
 import app.echo.data.db.BookmarkedGalleryEntity
 import app.echo.data.db.FollowedArtistEntity
 import app.echo.data.db.QueueStateEntity
@@ -190,7 +191,12 @@ class RoomLibraryRepository(private val db: EchoDatabase, private val now: () ->
     }
 
     override val bookmarks: Flow<List<Gallery>> = db.playlists().bookmarks().map { list ->
-        list.map { Gallery(it.galleryId, it.title, it.artist, it.pageCount, it.language, coverUrl = it.coverUrl) }
+        list.map {
+            Gallery(
+                it.galleryId, it.title, it.artist, it.pageCount, it.language, coverUrl = it.coverUrl,
+                coverFallbacks = it.coverUrl?.let(ThreehentaiMappers::savedCoverFallbacks).orEmpty(),
+            )
+        }
     }
     override fun isBookmarked(galleryId: String): Flow<Boolean> = db.playlists().isBookmarked(galleryId)
     override suspend fun setBookmarked(gallery: Gallery, bookmarked: Boolean) {
@@ -263,7 +269,7 @@ private fun ListenHistoryEntity.toItem() = ContinueItem(
 )
 
 private fun ReadHistoryEntity.toItem() = ContinueItem(
-    section = Section.MANGA, id = galleryId, title = title, subtitle = artist, coverUrl = coverUrl,
+    section = Section.MANGA, id = galleryId, title = title, subtitle = artist, coverUrl = coverUrl, coverFallbacks = coverUrl?.let(ThreehentaiMappers::savedCoverFallbacks).orEmpty(),
     page = page, pageCount = pageCount, updatedAt = updatedAt, finished = finished,
 )
 

@@ -13,6 +13,8 @@ data class ContinueItem(
     val code: String? = null,
     val subtitle: String? = null,
     val coverUrl: String? = null,
+    /** Addresses to try, in order, when [coverUrl] isn't an image (3hentai). */
+    val coverFallbacks: List<String> = emptyList(),
     val updatedAt: Long,
     val finished: Boolean,
     /** ASMR only: the last track listened to, so 0.2 and 0.3 can play it (1.8). */

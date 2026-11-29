@@ -1,5 +1,18 @@
 package app.echo.android.feature.manga.gallery
 
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.LinearProgressIndicator
+import app.echo.android.download.GalleryPdfs
+import app.echo.android.download.PdfState
+import app.echo.android.download.pdfFileName
+import app.echo.designsystem.component.m3e.EchoButton
+import app.echo.designsystem.component.m3e.ButtonStyle
+import kotlinx.coroutines.flow.flowOf
 import androidx.compose.ui.res.pluralStringResource
 import app.echo.android.feature.manga.MangaCard
 import app.echo.android.feature.manga.cover
@@ -98,9 +111,11 @@ data class MangaGalleryUiState(
     val progress: ContinueItem? = null,
     val moreBy: Load<List<Gallery>> = Load.Loading,
     val bookmarked: Boolean = false,
+    /** "Save as PDF": null when nothing was asked. */
+    val pdf: PdfState? = null,
 )
 
-class MangaGalleryViewModel(private val id: String, private val manga: MangaRepository, private val library: LibraryRepository) : ViewModel() {
+class MangaGalleryViewModel(private val id: String, private val manga: MangaRepository, private val library: LibraryRepository, private val pdfs: GalleryPdfs? = null) : ViewModel() {
     private val reloads = MutableStateFlow(0)
     private val gallery: StateFlow<Load<Gallery>> = reloads.flatMapLatest { manga.gallery(id) }
         .stateIn(viewModelScope, SharingStarted.Lazily, Load.Loading)
@@ -109,21 +124,29 @@ class MangaGalleryViewModel(private val id: String, private val manga: MangaRepo
 
     private val progress: Flow<ContinueItem?> = library.history(Section.MANGA).map { rows -> rows.firstOrNull { it.id == id } }
 
-    val state: StateFlow<MangaGalleryUiState> = combine(gallery, progress, moreBy, library.isBookmarked(id)) { g, p, more, marked ->
-        MangaGalleryUiState(g, p, more, marked)
+    val state: StateFlow<MangaGalleryUiState> = combine(
+        gallery, progress, moreBy, library.isBookmarked(id), pdfs?.state?.map { it[id] } ?: flowOf(null),
+    ) { g, p, more, marked, pdf ->
+        MangaGalleryUiState(g, p, more, marked, pdf)
     }.stateIn(viewModelScope, SharingStarted.Lazily, MangaGalleryUiState())
 
     fun toggleBookmark() {
         val loaded = (gallery.value as? Load.Content)?.value ?: return
         viewModelScope.launch { library.setBookmarked(loaded, !state.value.bookmarked) }
     }
+    fun savePdf(file: Uri) { (gallery.value as? Load.Content)?.let { pdfs?.save(it.value, file) } }
+    fun cancelPdf() { pdfs?.cancel(id) }
+    fun dismissPdf() { pdfs?.dismiss(id) }
     fun retry() { reloads.value += 1 }
 }
 
 @Composable
 fun MangaGalleryRoute(id: String, shell: ShellActions, contentPadding: PaddingValues) {
-    val vm = echoViewModel(key = id) { MangaGalleryViewModel(id, it.manga, it.library) }
+    val vm = echoViewModel(key = id) { MangaGalleryViewModel(id, it.manga, it.library, it.galleryPdfs) }
     val state by vm.state.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    // The system asks where to save, so no storage permission is needed.
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(PDF_TYPE)) { file -> if (file != null) vm.savePdf(file) }
     MangaGalleryScreen(
         state = state,
         contentPadding = contentPadding,
@@ -134,7 +157,52 @@ fun MangaGalleryRoute(id: String, shell: ShellActions, contentPadding: PaddingVa
         onTag = { shell.open(Route.TagList(it)) },
         onGallery = { shell.open(Route.Gallery(it)) },
         onRetry = vm::retry,
+        onSavePdf = { title -> runCatching { picker.launch(pdfFileName(title)) } },
+        onCancelPdf = vm::cancelPdf,
+        onDismissPdf = vm::dismissPdf,
+        onOpenPdf = { file ->
+            val view = Intent(Intent.ACTION_VIEW).setDataAndType(file, PDF_TYPE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            try {
+                context.startActivity(view)
+            } catch (e: ActivityNotFoundException) {
+                Toast.makeText(context, R.string.pdf_no_viewer, Toast.LENGTH_LONG).show()
+            }
+        },
     )
+}
+
+private const val PDF_TYPE = "application/pdf"
+
+/** 2.5 under the buttons: the PDF being saved, saved, or not saved. */
+@Composable
+private fun PdfCard(pdf: PdfState?, onRetry: () -> Unit, onCancel: () -> Unit, onDismiss: () -> Unit, onOpen: (Uri) -> Unit) {
+    if (pdf == null) return
+    Surface(
+        Modifier.fillMaxWidth().padding(horizontal = EchoSpacing.screenMargin, vertical = EchoSpacing.s),
+        shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer,
+    ) {
+        Column(Modifier.padding(start = EchoSpacing.m, top = EchoSpacing.xs, bottom = EchoSpacing.s, end = EchoSpacing.xs)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    when (pdf) {
+                        is PdfState.Working -> stringResource(R.string.pdf_saving, pdf.done, pdf.total)
+                        is PdfState.Saved -> stringResource(R.string.pdf_saved)
+                        is PdfState.Failed -> stringResource(R.string.pdf_failed)
+                    },
+                    style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f),
+                )
+                when (pdf) {
+                    is PdfState.Working -> EchoButton(stringResource(R.string.pdf_cancel), onCancel, style = ButtonStyle.Text, size = ComponentSize.S)
+                    is PdfState.Saved -> EchoButton(stringResource(R.string.pdf_open), { onOpen(pdf.file) }, style = ButtonStyle.Text, size = ComponentSize.S)
+                    is PdfState.Failed -> EchoButton(stringResource(R.string.state_try_again), onRetry, style = ButtonStyle.Text, size = ComponentSize.S)
+                }
+                if (pdf !is PdfState.Working) EchoIconButton(EchoIcons.Close, stringResource(R.string.pdf_dismiss), onDismiss)
+            }
+            if (pdf is PdfState.Working) {
+                LinearProgressIndicator({ pdf.done.toFloat() / pdf.total }, Modifier.fillMaxWidth().padding(end = EchoSpacing.s))
+            }
+        }
+    }
 }
 
 /** Figma 2.5 Gallery (28:2113): cover and details, read or resume, tags and artist, page thumbnails, more by artist. */
@@ -150,6 +218,10 @@ fun MangaGalleryScreen(
     onGallery: (String) -> Unit,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
+    onSavePdf: (title: String) -> Unit = {},
+    onCancelPdf: () -> Unit = {},
+    onDismissPdf: () -> Unit = {},
+    onOpenPdf: (Uri) -> Unit = {},
 ) {
     Box(modifier.fillMaxSize().testTag("screen:2.5")) {
         Column(Modifier.fillMaxSize()) {
@@ -158,13 +230,18 @@ fun MangaGalleryScreen(
                 val context = LocalContext.current
                 val uri = LocalUriHandler.current
                 if (loaded != null) {
+                    if (loaded.pages.isNotEmpty() && state.pdf !is PdfState.Working) {
+                        EchoIconButton(EchoIcons.Download, stringResource(R.string.pdf_save), { onSavePdf(loaded.title) })
+                    }
                     EchoIconButton(EchoIcons.Share, stringResource(R.string.manga_share_cd), { context.shareText("${loaded.title}\n${galleryUrl(loaded.id)}") })
                     EchoIconButton(EchoIcons.OpenInNew, stringResource(R.string.manga_open_cd), { uri.openUri(galleryUrl(loaded.id)) })
                 }
             }
             val gallery = state.gallery
             if (gallery is Load.Content) {
-                GalleryBody(state, gallery.value, contentPadding, onOpenReader, onOpenPages, onBookmark, onTag, onGallery)
+                GalleryBody(state, gallery.value, contentPadding, onOpenReader, onOpenPages, onBookmark, onTag, onGallery) {
+                    PdfCard(state.pdf, { onSavePdf(gallery.value.title) }, onCancelPdf, onDismissPdf, onOpenPdf)
+                }
             } else {
                 LoadFallback(gallery, onRetry)
             }
@@ -183,6 +260,7 @@ private fun GalleryBody(
     onBookmark: () -> Unit,
     onTag: (String) -> Unit,
     onGallery: (String) -> Unit,
+    notice: @Composable () -> Unit,
 ) {
     val resumePage = state.progress?.takeIf { !it.finished && it.page > 0 }?.page
     val tagRows = listOf(
@@ -233,6 +311,7 @@ private fun GalleryBody(
                 LikeButton(liked = state.bookmarked, onToggle = onBookmark)
             }
         }
+        item(key = "pdf") { notice() }
         state.progress?.let { progress ->
             item {
                 Row(

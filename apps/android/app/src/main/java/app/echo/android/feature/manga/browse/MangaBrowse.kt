@@ -1,5 +1,6 @@
 package app.echo.android.feature.manga.browse
 
+import app.echo.android.feature.manga.cover
 import androidx.compose.foundation.lazy.rememberLazyListState
 import app.echo.android.ui.LoadMoreAtEnd
 import app.echo.android.ui.MoreIndicator
@@ -185,7 +186,7 @@ fun MangaBrowseScreen(
                             val item = state.continueReading[i]
                             ContinueCard(
                                 title = item.title, meta = continueMeta(item), progress = item.progress,
-                                image = item.coverUrl, onClick = { onContinue(item) },
+                                image = item.cover(), onClick = { onContinue(item) },
                                 width = 112.dp, aspectRatio = 0.7f,
                             )
                         }

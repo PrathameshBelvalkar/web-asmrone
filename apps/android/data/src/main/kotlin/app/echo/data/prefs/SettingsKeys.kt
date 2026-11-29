@@ -38,6 +38,11 @@ internal object SettingsKeys {
     val readerBackground = stringPreferencesKey("background")
     val showPageNumber = booleanPreferencesKey("showPageNumber")
     val keepScreenOn = booleanPreferencesKey("keepScreenOn")
+    val filterBrightness = intPreferencesKey("filterBrightness")
+    val filterContrast = intPreferencesKey("filterContrast")
+    val filterGrayscale = booleanPreferencesKey("filterGrayscale")
+    val filterInvert = booleanPreferencesKey("filterInvert")
+    val filterWarm = booleanPreferencesKey("filterWarm")
 
     // ASMR source
     val musicSource = stringPreferencesKey("musicSource")

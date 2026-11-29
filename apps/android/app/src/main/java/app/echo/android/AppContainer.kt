@@ -1,5 +1,6 @@
 package app.echo.android
 
+import app.echo.android.download.GalleryPdfs
 import android.content.Context
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -91,6 +92,9 @@ class AppContainer(context: Context) {
 
     /** Coil's client: the shared pool, the image hosts' headers, and no OkHttp cache (Coil caches images itself). */
     val imageHttp: OkHttpClient = http.newBuilder().cache(null).addInterceptor(imageHeaders.interceptor).build()
+
+    /** Galleries saved as PDF (2.5). */
+    val galleryPdfs = GalleryPdfs(appContext, imageHttp, appScope)
 
     // Catalogue ----------------------------------------------------------------------------------------------------
 
