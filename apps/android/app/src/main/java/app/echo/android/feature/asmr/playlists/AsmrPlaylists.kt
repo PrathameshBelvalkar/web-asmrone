@@ -1,5 +1,8 @@
 package app.echo.android.feature.asmr.playlists
 
+import app.echo.data.model.Artist
+import app.echo.data.remote.AsmrRouting
+import app.echo.designsystem.component.echo.ArtistImage
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.runtime.remember
 import androidx.compose.material3.DropdownMenuItem
@@ -76,7 +79,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /** The 1.12 chips. */
-enum class PlaylistsTab { PLAYLISTS, FAVOURITES, LIKED, HISTORY }
+enum class PlaylistsTab { PLAYLISTS, FAVOURITES, LIKED, FOLLOWING, HISTORY }
 
 data class AsmrPlaylistsUiState(
     val tab: PlaylistsTab = PlaylistsTab.PLAYLISTS,
@@ -84,13 +87,15 @@ data class AsmrPlaylistsUiState(
     val favourites: List<Work> = emptyList(),
     val liked: List<Track> = emptyList(),
     val history: List<ContinueItem> = emptyList(),
+    val following: List<Artist> = emptyList(),
 )
 
 class AsmrPlaylistsViewModel(private val repo: PlaylistRepository, library: LibraryRepository) : ViewModel() {
     private val tab = MutableStateFlow(PlaylistsTab.PLAYLISTS)
-    val state: StateFlow<AsmrPlaylistsUiState> = combine(tab, repo.playlists, repo.likedWorks, repo.liked, library.history(Section.ASMR)) {
-            t, p, f, l, h -> AsmrPlaylistsUiState(t, p, f, l, h)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AsmrPlaylistsUiState())
+    val state: StateFlow<AsmrPlaylistsUiState> = combine(
+        combine(tab, repo.playlists, repo.likedWorks, repo.liked, library.history(Section.ASMR)) { t, p, f, l, h -> AsmrPlaylistsUiState(t, p, f, l, h) },
+        repo.following,
+    ) { s, following -> s.copy(following = following) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AsmrPlaylistsUiState())
 
     fun setTab(t: PlaylistsTab) { tab.value = t }
     fun create(name: String, onCreated: (Long) -> Unit = {}) = viewModelScope.launch {
@@ -112,7 +117,7 @@ fun AsmrPlaylistsRoute(shell: ShellActions, contentPadding: PaddingValues) {
         onWork = { shell.open(Route.Work(it)) },
         onTrack = { i -> shell.play(state.liked, i, "", PlaySource.LIKED) },
         onNew = { naming = true },
-        onRename = vm::rename, onDelete = vm::delete,
+        onRename = vm::rename, onDelete = vm::delete, onArtist = { shell.open(Route.Artist(it)) },
     )
     if (naming) NewPlaylistDialog(onDismiss = { naming = false }, onCreate = { name -> naming = false; vm.create(name) { shell.open(Route.Playlist(it)) } })
 }
@@ -187,6 +192,7 @@ fun AsmrPlaylistsScreen(
     modifier: Modifier = Modifier,
     onRename: (Playlist, String) -> Unit = { _, _ -> },
     onDelete: (Long) -> Unit = {},
+    onArtist: (String) -> Unit = {},
 ) {
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Box(modifier.fillMaxSize().testTag("screen:1.12")) {
@@ -198,7 +204,7 @@ fun AsmrPlaylistsScreen(
                 scrollBehavior = scroll,
             ) { ProfileAvatar(profileInitial, onProfile) }
             ChipRow(
-                chips = listOf(R.string.playlists_title, R.string.playlists_favourites, R.string.playlists_liked, R.string.playlists_history)
+                chips = listOf(R.string.playlists_title, R.string.playlists_favourites, R.string.playlists_liked, R.string.playlists_following, R.string.playlists_history)
                     .map { ChipSpec(stringResource(it)) },
                 onClick = { onTab(PlaylistsTab.entries[it]) },
                 selected = setOf(state.tab.ordinal),
@@ -238,6 +244,16 @@ fun AsmrPlaylistsScreen(
                                 }
                             }
                         }
+                        PlaylistsTab.FOLLOWING -> if (state.following.isEmpty()) Empty(EchoIcons.Person, R.string.playlists_following_empty) else SegmentedList {
+                            state.following.forEach { a ->
+                                item {
+                                    SegmentedListItem(
+                                        headline = a.name, supporting = AsmrRouting.siteOf(a.id), onClick = { onArtist(a.id) },
+                                        leading = { ArtistImage(a.imageUrl, Modifier.size(52.dp)) },
+                                    )
+                                }
+                            }
+                        }
                         PlaylistsTab.HISTORY -> if (state.history.isEmpty()) Empty() else SegmentedList {
                             state.history.forEach { h ->
                                 item {
@@ -264,8 +280,8 @@ fun AsmrPlaylistsScreen(
 }
 
 @Composable
-private fun Empty() = EmptyState(
-    EchoIcons.QueueMusic, stringResource(R.string.state_empty_title), stringResource(R.string.playlists_empty_body),
+private fun Empty(icon: Int = EchoIcons.QueueMusic, body: Int = R.string.playlists_empty_body) = EmptyState(
+    icon, stringResource(R.string.state_empty_title), stringResource(body),
     Modifier.padding(top = EchoSpacing.xxl),
 )
 

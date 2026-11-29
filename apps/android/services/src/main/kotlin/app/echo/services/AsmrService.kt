@@ -2,6 +2,7 @@ package app.echo.services
 
 import app.echo.core.SourceId
 import app.echo.core.model.music.Album
+import app.echo.core.model.music.AlbumFolder
 import app.echo.core.model.music.Artist
 import app.echo.core.model.music.AsmrSource
 import app.echo.core.model.music.EchoMediaItem
@@ -64,6 +65,7 @@ public class AsmrService(
     override suspend fun loadAlbum(album: Album): Album = byId(album.id).loadAlbum(album)
     override suspend fun loadAlbumFeed(album: Album): Feed<Shelf>? = byId(album.id).loadAlbumFeed(album)
     override suspend fun loadAlbumTracks(album: Album): Feed<Track>? = byId(album.id).loadAlbumTracks(album)
+    override suspend fun loadAlbumFolders(album: Album): List<AlbumFolder>? = byId(album.id).loadAlbumFolders(album)
     override suspend fun loadArtist(artist: Artist): Artist = byId(artist.id).loadArtist(artist)
     override suspend fun loadArtistFeed(artist: Artist): Feed<Shelf> = byId(artist.id).loadArtistFeed(artist)
     override suspend fun loadTrack(track: Track): Track = byId(track.id).loadTrack(track)

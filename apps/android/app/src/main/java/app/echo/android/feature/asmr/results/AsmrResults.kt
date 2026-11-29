@@ -1,5 +1,7 @@
 package app.echo.android.feature.asmr.results
 
+import app.echo.android.ui.Edge
+import app.echo.android.ui.FullWidth
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,7 +19,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.style.TextOverflow
 import app.echo.designsystem.component.echo.ArtistImage
 import app.echo.designsystem.component.echo.EmptyStateAction
@@ -330,18 +331,6 @@ private fun NoMatches(query: String, source: String, filter: ResultsFilter, padd
         )
     }
 }
-
-private val FullWidth: androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan(maxLineSpan) }
-
-/** Rows inside the grid reach the screen's edges: they bring their own margin. */
-@Composable
-private fun Edge(content: @Composable () -> Unit) = Box(
-    Modifier.layout { measurable, constraints ->
-        val extra = EchoSpacing.screenMargin.roundToPx() * 2
-        val placeable = measurable.measure(constraints.copy(minWidth = 0, maxWidth = constraints.maxWidth + extra))
-        layout(constraints.maxWidth, placeable.height) { placeable.place(-extra / 2, 0) }
-    },
-) { content() }
 
 /** [header], then every work found so far; the next page is asked for before the end is reached. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)

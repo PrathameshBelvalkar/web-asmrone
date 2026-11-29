@@ -21,7 +21,15 @@ data class Work(
     /** The circle's and voice actors' artist ids, when the source has them (1.6 opens by id); else names are used. */
     val circleId: String? = null,
     val voiceActorIds: List<String> = emptyList(),
+    /** asmr.one: every folder with audio, the main one ([tracks]) first; empty when the source has no folders. */
+    val folders: List<WorkFolder> = emptyList(),
 )
+
+/** A folder of a work ("MP3 / no SE"). */
+data class WorkFolder(val title: String, val tracks: List<Track>)
+
+/** A search to offer (1.2 TRENDING): what to show, and what to search for. */
+data class SuggestedSearch(val label: String, val query: String = label)
 
 enum class ArtistKind { VOICE_ACTOR, CIRCLE }
 
@@ -40,7 +48,14 @@ enum class FeedPeriod { TODAY, WEEK, MONTH, ALL }
 data class Lyric(val timeMs: Long, val text: String, val original: String? = null)
 
 /** 1.6 Artist page. */
-data class ArtistPage(val artist: Artist, val popular: List<Work>, val latest: List<Work>, val appearsWith: List<Artist>)
+data class ArtistPage(
+    val artist: Artist,
+    val popular: List<Work>,
+    val latest: List<Work>,
+    val appearsWith: List<Artist>,
+    /** There are more works ([app.echo.data.repository.AsmrRepository.artistWorks]). */
+    val hasMore: Boolean = false,
+)
 
 /** 1.3 Search results: every kind at once ("All"), each filter shows one list. */
 data class AsmrSearchResults(

@@ -8,6 +8,7 @@ import app.echo.data.model.Track
 import app.echo.data.repository.PlaySource
 import app.echo.data.repository.PlayerController
 import app.echo.data.repository.PlayerState
+import app.echo.data.repository.SavedQueue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -27,6 +28,11 @@ interface ListenStore {
     /** Where [track] was left; null to start at the beginning. */
     suspend fun position(track: Track): Long?
     suspend fun save(track: Track, workTitle: String?, positionMs: Long, durationMs: Long, finished: Boolean)
+
+    /** The queue, kept between runs (null: empty), and where playback is in it. */
+    suspend fun loadQueue(): SavedQueue? = null
+    suspend fun saveQueue(queue: SavedQueue?) {}
+    suspend fun savePlace(index: Int, positionMs: Long) {}
 }
 
 /**
@@ -56,6 +62,11 @@ class Media3PlayerController(
     /** Counts play() and stop(), so a slow start doesn't overwrite a newer one. */
     private var generation = 0
     private var lastSavedAt = 0L
+
+    /** A queue is on its way to the player: what is tapped meanwhile waits for it to arrive. */
+    private var starting = false
+    private var savedQueue: List<Track> = emptyList()
+    private var savedIndex = -1
 
     private val listener = object : Player.Listener {
         override fun onEvents(p: Player, events: Player.Events) = sync()
@@ -87,12 +98,17 @@ class Media3PlayerController(
         val start = startIndex.coerceIn(0, queue.lastIndex)
         saveNow()
         val turn = ++generation
+        starting = true
         // Shown at once; the service may take a moment to start.
         _state.update {
             it.copy(queue = queue, index = start, positionMs = 0, isPlaying = true, isLoading = true, failed = false, nextIndex = null, previousIndex = null, playingFrom = playingFrom, playSource = source)
         }
         scope.launch {
-            val p = connected() ?: return@launch
+            val p = connected()
+            if (p == null) {
+                starting = false
+                return@launch
+            }
             val settings = store.settings()
             val from = if (settings.resume) store.position(queue[start])?.let { resumePoint(it, queue[start], settings) } else null
             if (turn != generation) return@launch
@@ -104,7 +120,41 @@ class Media3PlayerController(
             p.setPlaybackSpeed(settings.defaultSpeed)
             p.prepare()
             p.play()
+            starting = false
+            saveQueue()
         }
+    }
+
+    /** At start: the queue as it was left, paused. Nothing is loaded until it is used. */
+    fun restore() {
+        scope.launch {
+            val saved = store.loadQueue() ?: return@launch
+            if (generation != 0 || _state.value.queue.isNotEmpty()) return@launch
+            savedQueue = saved.tracks
+            savedIndex = saved.index
+            _state.value = PlayerState(
+                queue = saved.tracks, index = saved.index, positionMs = saved.positionMs, playingFrom = saved.playingFrom, playSource = saved.source,
+            )
+        }
+    }
+
+    /** Puts the shown queue (a restored one, or one the stopped service had) into the player, where it was left. */
+    private suspend fun load(): Player? {
+        val turn = generation
+        starting = true
+        val p = connected()
+        val s = _state.value
+        if (p == null || turn != generation || s.current == null) {
+            starting = false
+            return null
+        }
+        val settings = store.settings()
+        p.pause()
+        p.setMediaItems(s.queue.map(item), s.index, s.positionMs)
+        p.setPlaybackSpeed(settings.defaultSpeed)
+        p.prepare()
+        starting = false
+        return p
     }
 
     override fun playPause() = withPlayer { p ->
@@ -207,6 +257,9 @@ class Media3PlayerController(
     override fun stop() {
         saveNow()
         generation++
+        starting = false
+        scope.launch { store.saveQueue(null) }
+        savedQueue = emptyList()
         clearSleep()
         ticker?.cancel()
         ticker = null
@@ -235,17 +288,29 @@ class Media3PlayerController(
     }
 
     private fun withPlayer(block: (Player) -> Unit) {
-        player?.let(block)
+        if (starting) return
+        val p = player
+        when {
+            p != null && p.mediaItemCount > 0 -> block(p)
+            _state.value.current != null -> {
+                _state.update { it.copy(isLoading = true) }
+                scope.launch {
+                    val loaded = load()
+                    if (loaded == null) _state.update { it.copy(isLoading = false) } else block(loaded)
+                }
+            }
+        }
     }
 
-    /** The service went away (the system stopped it): the next play connects again. */
+    /** The service went away (the system stopped it): the queue stays, paused, and the next play connects again. */
     fun disconnected() {
         saveNow()
         player = null
         ticker?.cancel()
         ticker = null
+        starting = false
         clearSleep()
-        _state.value = PlayerState()
+        _state.update { it.copy(isPlaying = false, isLoading = false) }
     }
 
     /** The player's state → [PlayerState]. Ignored while a new queue is on its way to the player. */
@@ -276,6 +341,20 @@ class Media3PlayerController(
             previousIndex = p.previousMediaItemIndex.takeIf { it in queue.indices } ?: -1,
         )
         if (p.isPlaying) startTicking()
+        saveQueue()
+    }
+
+    /** Keeps the queue when it changed, else only the track it is on. */
+    private fun saveQueue() {
+        val s = _state.value
+        if (s.current == null || starting) return
+        val same = s.queue.size == savedQueue.size && s.queue.indices.all { s.queue[it].id == savedQueue[it].id }
+        if (same && s.index == savedIndex) return
+        savedQueue = s.queue
+        savedIndex = s.index
+        scope.launch {
+            if (same) store.savePlace(s.index, s.positionMs) else store.saveQueue(SavedQueue(s.queue, s.index, s.positionMs, s.playingFrom, s.playSource))
+        }
     }
 
     private fun startTicking() {
@@ -306,7 +385,9 @@ class Media3PlayerController(
         val s = _state.value
         val track = s.current ?: return
         if (p.currentMediaItem?.mediaId != track.id) return
-        save(track, p.currentPosition.coerceAtLeast(0), s)
+        val at = p.currentPosition.coerceAtLeast(0)
+        scope.launch { store.savePlace(s.index, at) }
+        save(track, at, s)
     }
 
     /** S.9 "counts as finished": a work is done when its last track in the queue is. */

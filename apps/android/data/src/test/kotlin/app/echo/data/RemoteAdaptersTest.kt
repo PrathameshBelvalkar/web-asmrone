@@ -114,7 +114,7 @@ class RemoteAdaptersTest {
         } finally {
             if (before == null) System.clearProperty("echo.catalog") else System.setProperty("echo.catalog", before)
         }
-        assertEquals(CatalogMode.FAKE, CatalogMode.DEFAULT)
+        assertEquals(CatalogMode.REAL, CatalogMode.DEFAULT)
         assertEquals("example.com", "https://example.com/".toHttpUrl().host) // :core's OkHttp reaches :data's tests
     }
 }

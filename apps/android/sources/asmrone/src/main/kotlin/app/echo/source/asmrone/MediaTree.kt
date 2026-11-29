@@ -94,6 +94,12 @@ public object MediaTree {
         return result
     }
 
+    /** Every folder with audio directly in it, depth first, with its path to show ("MP3 / no SE"). */
+    public fun audioFolders(node: FolderNode, path: List<String> = emptyList()): List<Pair<String, FolderNode>> {
+        val here = if (node.children.any { it is AudioNode }) listOf(path.joinToString(" / ") to node) else emptyList()
+        return here + node.children.filterIsInstance<FolderNode>().flatMap { audioFolders(it, path + it.title) }
+    }
+
     /** Path of the folder named "mp3" with the most direct audio, else the folder with the most audio. */
     public fun findMainAudioFolder(root: FolderNode): String? {
         val mp3Paths = findAllFoldersWithTitle(root, "mp3")

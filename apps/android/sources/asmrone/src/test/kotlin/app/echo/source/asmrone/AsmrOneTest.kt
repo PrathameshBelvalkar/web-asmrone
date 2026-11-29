@@ -1,5 +1,6 @@
 package app.echo.source.asmrone
 
+import app.echo.core.lyrics.LyricsParser
 import app.echo.core.SourceError
 import app.echo.core.model.music.Album
 import app.echo.core.model.music.Lyric
@@ -90,6 +91,15 @@ class AsmrOneTest {
     fun `finds the mp3 folder, or else the folder with the most audio`() {
         assertEquals("Disc/mp3", MediaTree.findMainAudioFolder(tree))
         assertEquals("x", MediaTree.findMainAudioFolder(folder("root", folder("x", audio("one.wav", "q1")))))
+    }
+
+    @Test
+    fun `lists every folder with audio, with its path`() {
+        assertEquals(
+            listOf("Disc" to 1, "Disc / mp3" to 2, "extras / deep / deeper" to 1),
+            MediaTree.audioFolders(tree).map { (path, f) -> path to MediaTree.getAllAudioFiles(f, false).size },
+        )
+        assertEquals(listOf("" to 1), MediaTree.audioFolders(folder("root", audio("a.mp3"))).map { it.first to it.second.children.size })
     }
 
     @Test

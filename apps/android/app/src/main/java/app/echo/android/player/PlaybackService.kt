@@ -10,6 +10,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.CommandButton
 import androidx.media3.session.MediaSession
@@ -47,6 +48,8 @@ class PlaybackService : MediaSessionService() {
         // S.9 skip length: the lock screen's and headphones' skip; a change applies at once (below).
         val skipMs = runBlocking { container.settings.settings.first().playback.skipSeconds * 1000L }
         val player = ExoPlayer.Builder(this, streams.mediaSourceFactory())
+            // Sound starts as soon as there is a little of it.
+            .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(BUFFER_MS, BUFFER_MS, START_MS, RESTART_MS).build())
             .setAudioAttributes(
                 AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(),
                 /* handleAudioFocus = */ true,
@@ -154,6 +157,10 @@ class PlaybackService : MediaSessionService() {
     }
 
     companion object {
+        private const val BUFFER_MS = 60_000
+        private const val START_MS = 500
+        private const val RESTART_MS = 1_500
+
         /** 1.11 "End of track": the player stops at the end of the item (it isn't part of the Player interface). */
         val PAUSE_AT_END = SessionCommand("app.echo.PAUSE_AT_END", Bundle.EMPTY)
         const val KEY_ON = "on"

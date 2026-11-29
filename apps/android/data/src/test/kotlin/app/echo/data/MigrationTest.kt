@@ -4,7 +4,12 @@ import android.database.sqlite.SQLiteDatabase
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import app.echo.data.db.EchoDatabase
+import app.echo.data.model.Artist
+import app.echo.data.model.ArtistKind
 import app.echo.data.model.Section
+import app.echo.data.repository.PlaySource
+import app.echo.data.repository.QueueStore
+import app.echo.data.repository.SavedQueue
 import app.echo.data.model.Track
 import app.echo.data.repository.RoomLibraryRepository
 import app.echo.data.repository.RoomPlaylistRepository
@@ -114,6 +119,30 @@ class MigrationTest {
         assertEquals(listOf("a", "c"), playlists.tracks(7).first().map { it.id })
         playlists.move(7, 0, 1)
         assertEquals(listOf("c", "a"), playlists.tracks(7).first().map { it.id })
+    }
+
+    @Test
+    fun `3 to 4 keeps the saved queue, and adds followed artists`() = runTest {
+        createAt(3) {
+            execSQL("INSERT INTO queue_item (position, trackId, workId, sourceId, title, artist, durationMs) VALUES (0, 'a', 'w', 'asmrone', 't', 'A', 1000)")
+            execSQL("INSERT INTO queue_state (id, currentIndex, positionMs, playingFrom) VALUES (0, 0, 500, 'Work')")
+        }
+        val db = openCurrent()
+        val queue = QueueStore(db)
+        assertEquals(SavedQueue(listOf(Track("a", "w", "asmrone", "t", "A", null, 1000)), 0, 500, "Work", PlaySource.WORK), queue.load())
+        queue.save(SavedQueue(listOf(Track("b", "w", "asmrone", "t", "A", null, 1000)), 0, 10, "Mix", PlaySource.PLAYLIST))
+        queue.savePlace(0, 99)
+        assertEquals(99L, queue.load()?.positionMs)
+        assertEquals(PlaySource.PLAYLIST, queue.load()?.source)
+        queue.clear()
+        assertNull(queue.load())
+        val playlists = RoomPlaylistRepository(db) { 0 }
+        val artist = Artist("circle:X", "X", 0, kind = ArtistKind.CIRCLE)
+        playlists.setFollowing(artist, true)
+        assertEquals(listOf(artist), playlists.following.first())
+        assertEquals(true, playlists.isFollowing("circle:X").first())
+        playlists.setFollowing(artist, false)
+        assertEquals(emptyList<Artist>(), playlists.following.first())
     }
 
     @Test

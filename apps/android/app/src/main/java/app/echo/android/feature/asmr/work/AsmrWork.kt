@@ -1,5 +1,12 @@
 package app.echo.android.feature.asmr.work
 
+import app.echo.data.model.WorkFolder
+import app.echo.data.model.Track
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import androidx.compose.foundation.layout.height
 import app.echo.designsystem.component.echo.CoverKeys
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.runtime.remember
@@ -101,6 +108,8 @@ class AsmrWorkViewModel(
     asmr: AsmrRepository,
     private val playlists: PlaylistRepository,
     player: PlayerController,
+    /** Gets a track ready to start at once (the file's index, where a site keeps it at the end). */
+    private val warm: suspend (Track) -> Unit = {},
 ) : ViewModel() {
     private val reload = MutableStateFlow(0)
 
@@ -112,6 +121,15 @@ class AsmrWorkViewModel(
     ) { work, similar, liked, playing -> AsmrWorkUiState(work, similar, liked, playing) }
         .stateIn(viewModelScope, SharingStarted.Lazily, AsmrWorkUiState())
 
+    init {
+        viewModelScope.launch {
+            val work = state.first { it.work is Load.Content }.work as Load.Content
+            // Only for someone who stays on the page.
+            delay(WARM_AFTER_MS)
+            work.value.tracks.firstOrNull()?.let { warm(it) }
+        }
+    }
+
     fun retry() { reload.value++ }
 
     fun toggleLike() = viewModelScope.launch {
@@ -120,11 +138,13 @@ class AsmrWorkViewModel(
     }
 }
 
+private const val WARM_AFTER_MS = 800L
+
 // ---- Route -----------------------------------------------------------------------------------------------------
 
 @Composable
 fun AsmrWorkRoute(id: String, shell: ShellActions, contentPadding: PaddingValues) {
-    val vm = echoViewModel(key = "work:$id") { AsmrWorkViewModel(id, it.asmr, it.playlists, it.player) }
+    val vm = echoViewModel(key = "work:$id") { AsmrWorkViewModel(id, it.asmr, it.playlists, it.player) { t -> withContext(Dispatchers.IO) { it.trackStreams.warm(t) } } }
     val state by vm.state.collectAsStateWithLifecycle()
     var addToPlaylist by rememberSaveable { mutableStateOf(false) }
     AsmrWorkScreen(
@@ -140,6 +160,7 @@ fun AsmrWorkRoute(id: String, shell: ShellActions, contentPadding: PaddingValues
                 shell.play(tracks, index, w.title)
             }
         },
+        onPlayFolder = { folder, index -> (state.work as? Load.Content)?.value?.let { shell.play(folder.tracks, index, it.title) } },
         onLike = vm::toggleLike,
         onAddToPlaylist = { addToPlaylist = true },
         onWork = { shell.open(Route.Work(it)) },
@@ -168,6 +189,7 @@ fun AsmrWorkScreen(
     onWork: (String) -> Unit,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
+    onPlayFolder: (WorkFolder, Int) -> Unit = { _, _ -> },
 ) {
     Column(modifier.fillMaxSize().testTag("screen:1.5")) {
         EchoSmallAppBar(title = "", onBack = onBack) {
@@ -175,7 +197,7 @@ fun AsmrWorkScreen(
             (state.work as? Load.Content)?.value?.let { WorkMenu(it) }
         }
         LoadContent(state.work, onRetry, contentPadding = contentPadding) { work ->
-            WorkContent(work, state, contentPadding, onArtist, onTag, onPlay, onLike, onAddToPlaylist, onWork)
+            WorkContent(work, state, contentPadding, onArtist, onTag, onPlay, onLike, onAddToPlaylist, onWork, onPlayFolder)
         }
     }
 }
@@ -191,9 +213,11 @@ private fun WorkContent(
     onLike: () -> Unit,
     onAddToPlaylist: () -> Unit,
     onWork: (String) -> Unit,
+    onPlayFolder: (WorkFolder, Int) -> Unit,
 ) {
     var expandedText by rememberSaveable { mutableStateOf(false) }
-    var folderOpen by rememberSaveable { mutableStateOf(true) }
+    // The main folder is open; the others when tapped.
+    var openFolders by rememberSaveable { mutableStateOf(listOf(0)) }
     val total = formatTotal(work.totalDurationMs)
     LazyColumn(contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding() + EchoSpacing.l)) {
         item {
@@ -237,51 +261,79 @@ private fun WorkContent(
             }
         }
         item { ShelfHeader(stringResource(R.string.work_tracks)) }
-        item {
-            SegmentedList {
-                item {
-                    SegmentedListItem(
-                        headline = stringResource(R.string.work_main_audio),
-                        supporting = listOfNotNull(trackCount(work.tracks.size), total.takeIf { work.totalDurationMs > 0 }).joinToString(" · "),
-                        onClick = { folderOpen = !folderOpen },
-                        leading = { Icon(painterResource(EchoIcons.FolderFilled), null) },
-                        trailing = {
-                            Icon(
-                                painterResource(EchoIcons.ExpandMore), stringResource(R.string.work_expand),
-                                Modifier.rotate(if (folderOpen) 180f else 0f),
-                            )
-                        },
-                    )
-                }
-                if (folderOpen) {
-                    work.tracks.forEachIndexed { i, t ->
-                        val playing = t.id == state.playingTrackId
-                        item {
-                            SegmentedListItem(
-                                headline = t.title,
-                                // hentaiasmr.moe gives no lengths per track.
-                                supporting = when {
-                                    t.durationMs <= 0 -> if (playing) stringResource(R.string.work_playing_now) else null
-                                    playing -> stringResource(R.string.work_playing, formatDuration(t.durationMs))
-                                    else -> formatDuration(t.durationMs)
-                                },
-                                selected = if (playing) true else null,
-                                onClick = { onPlay(i, false) },
-                                leading = { Icon(painterResource(if (playing) EchoIcons.QueueMusic else EchoIcons.MusicNote), null) },
-                                trailing = {
-                                    val open = LocalTrackActions.current
-                                    EchoIconButton(EchoIcons.MoreVert, stringResource(app.echo.designsystem.R.string.echo_cd_more), { open(t, emptyList()) })
-                                },
-                            )
-                        }
-                    }
-                }
+        val folders = work.folders.ifEmpty { listOf(WorkFolder("", work.tracks)) }
+        folders.forEachIndexed { f, folder ->
+            item(key = "folder-$f") {
+                val open = f in openFolders
+                FolderList(
+                    // asmr.one's main folder has no name when the files are at the top.
+                    title = folder.title.takeIf { it.isNotEmpty() && folders.size > 1 } ?: stringResource(R.string.work_main_audio),
+                    folder = folder,
+                    open = open,
+                    playingTrackId = state.playingTrackId,
+                    onToggle = { openFolders = if (open) openFolders - f else openFolders + f },
+                    // Play and Shuffle above play the main folder; so does a track of it.
+                    onTrack = { i -> if (f == 0) onPlay(i, false) else onPlayFolder(folder, i) },
+                )
+                Spacer(Modifier.height(EchoSpacing.s))
             }
         }
         if (state.similar.isNotEmpty()) {
             // The arrow opens results for the work's first tag (its circle when it has none).
             item { ShelfHeader(stringResource(R.string.work_more_like_this), onClick = { onTag(work.tags.firstOrNull() ?: work.circle) }) }
             item { CoverRow(state.similar.size) { i -> state.similar[i].let { CoverCard(it.title, it.circle, it.coverUrl, { onWork(it.id) }, sharedKey = CoverKeys.work(it.id)) } } }
+        }
+    }
+}
+
+/** A folder and, when open, its tracks. */
+@Composable
+private fun FolderList(
+    title: String,
+    folder: WorkFolder,
+    open: Boolean,
+    playingTrackId: String?,
+    onToggle: () -> Unit,
+    onTrack: (Int) -> Unit,
+) {
+    val total = folder.tracks.sumOf { it.durationMs }
+    val trackActions = LocalTrackActions.current
+    SegmentedList {
+        item {
+            SegmentedListItem(
+                headline = title,
+                supporting = listOfNotNull(trackCount(folder.tracks.size), formatTotal(total).takeIf { total > 0 }).joinToString(" · "),
+                onClick = onToggle,
+                leading = { Icon(painterResource(EchoIcons.FolderFilled), null) },
+                trailing = {
+                    Icon(
+                        painterResource(EchoIcons.ExpandMore), stringResource(R.string.work_expand),
+                        Modifier.rotate(if (open) 180f else 0f),
+                    )
+                },
+            )
+        }
+        if (open) {
+            folder.tracks.forEachIndexed { i, t ->
+                val playing = t.id == playingTrackId
+                item {
+                    SegmentedListItem(
+                        headline = t.title,
+                        // hentaiasmr.moe gives no lengths per track.
+                        supporting = when {
+                            t.durationMs <= 0 -> if (playing) stringResource(R.string.work_playing_now) else null
+                            playing -> stringResource(R.string.work_playing, formatDuration(t.durationMs))
+                            else -> formatDuration(t.durationMs)
+                        },
+                        selected = if (playing) true else null,
+                        onClick = { onTrack(i) },
+                        leading = { Icon(painterResource(if (playing) EchoIcons.QueueMusic else EchoIcons.MusicNote), null) },
+                        trailing = {
+                            EchoIconButton(EchoIcons.MoreVert, stringResource(app.echo.designsystem.R.string.echo_cd_more), { trackActions(t, emptyList()) })
+                        },
+                    )
+                }
+            }
         }
     }
 }

@@ -11,6 +11,7 @@ import app.echo.data.fake.FakeConfig
 import app.echo.data.model.PlaybackSettings
 import app.echo.data.model.Track
 import app.echo.data.repository.PlaySource
+import app.echo.data.repository.SavedQueue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -46,6 +47,10 @@ class Media3PlayerControllerTest {
         override suspend fun save(track: Track, workTitle: String?, positionMs: Long, durationMs: Long, finished: Boolean) {
             saved += Saved(track.id, workTitle, positionMs, finished)
         }
+        var queue: SavedQueue? = null
+        override suspend fun loadQueue() = queue
+        override suspend fun saveQueue(queue: SavedQueue?) { this.queue = queue }
+        override suspend fun savePlace(index: Int, positionMs: Long) { queue = queue?.copy(index = index, positionMs = positionMs) }
     }
     private val store = Store()
     private var connects = 0
@@ -309,16 +314,52 @@ class Media3PlayerControllerTest {
     }
 
     @Test
-    fun `stop empties the queue, and a lost service leaves nothing playing`() {
+    fun `stop empties the queue, and a lost service leaves it paused`() {
         play()
         c.stop()
         assertTrue(c.state.value.queue.isEmpty())
         assertEquals(0, player.mediaItemCount)
         play()
         c.disconnected()
-        assertNull(c.state.value.current)
+        assertEquals("t1", c.state.value.current?.id)
+        assertFalse(c.state.value.isPlaying)
         c.play(queue, 0, "Work")
         until("reconnected") { connects == 2 }
+    }
+
+    @Test
+    fun `the queue is kept, and comes back paused where it was left`() {
+        play(1, from = "Mix", source = PlaySource.PLAYLIST)
+        until("kept") { store.queue?.index == 1 }
+        assertEquals(queue.map { it.id }, store.queue?.tracks?.map { it.id })
+        c.next()
+        until("place kept") { store.queue?.index == 2 }
+        c.remove(0)
+        until("change kept") { store.queue?.tracks?.size == 3 }
+        c.stop()
+        until("emptied") { store.queue == null }
+
+        store.queue = SavedQueue(queue, 2, 4_000, "Mix", PlaySource.PLAYLIST)
+        val fresh = Media3PlayerController(scope, { connects++; player }, streams::mediaItem, store, {})
+        val before = connects
+        fresh.restore()
+        until("shown") { fresh.state.value.current?.id == "t3" }
+        assertEquals(4_000L, fresh.state.value.positionMs)
+        assertEquals("Mix", fresh.state.value.playingFrom)
+        assertEquals(PlaySource.PLAYLIST, fresh.state.value.playSource)
+        assertFalse(fresh.state.value.isPlaying)
+        assertEquals("nothing is loaded until it is used", before, connects)
+        fresh.playPause()
+        until("plays on") { player.currentMediaItemIndex == 2 && player.mediaItemCount == 4 && player.playWhenReady }
+    }
+
+    @Test
+    fun `a restored queue can go to another track first`() {
+        store.queue = SavedQueue(queue, 0, 1_000, "Work", PlaySource.WORK)
+        c.restore()
+        until("shown") { c.state.value.current?.id == "t1" }
+        c.skipTo(3)
+        until("there") { player.mediaItemCount == 4 && c.state.value.index == 3 }
     }
 
     @Test

@@ -33,7 +33,10 @@ import java.util.concurrent.ConcurrentHashMap
  * rest of the queue costs no requests.
  */
 @OptIn(UnstableApi::class)
-class TrackStreams(private val asmr: () -> AsmrRepository) {
+class TrackStreams(
+    private val http: DataSource.Factory = DefaultHttpDataSource.Factory().setAllowCrossProtocolRedirects(false),
+    private val asmr: () -> AsmrRepository,
+) {
     private val tracks = ConcurrentHashMap<String, Track>()
     private val streams = ConcurrentHashMap<String, StreamRequest>()
 
@@ -100,7 +103,6 @@ class TrackStreams(private val asmr: () -> AsmrRepository) {
     }
 
     private fun dataSourceFactory(trackId: String): DataSource.Factory {
-        val http = DefaultHttpDataSource.Factory().setAllowCrossProtocolRedirects(false)
         return ResolvingDataSource.Factory(http) { spec: DataSpec ->
             val stream = resolve(trackId)
             val target = if (spec.uri.scheme == SCHEME) spec.withUri(Uri.parse(stream.url)) else spec
@@ -108,7 +110,56 @@ class TrackStreams(private val asmr: () -> AsmrRepository) {
         }
     }
 
+    /**
+     * Reads the start of [track] and the index at its end into the audio cache, so it starts at once when it is played:
+     * jasmr.net's files keep the index (about 1 MB) after hundreds of MB of sound. Blocks; does nothing for other
+     * layouts. A failure is left for the player to report.
+     */
+    fun warm(track: Track) {
+        if (track.sourceId != SourceId.JNET.id) return
+        tracks[track.id] = track
+        val source = dataSourceFactory(track.id).createDataSource()
+        try {
+            val uri = Uri.Builder().scheme(SCHEME).authority("track").appendPath(track.id).build()
+            var offset = 0L
+            repeat(MAX_BOXES) {
+                val header = ByteArray(BOX_HEADER)
+                if (!read(source, uri, offset, header)) return
+                val buffer = java.nio.ByteBuffer.wrap(header)
+                val short = buffer.int.toLong() and 0xFFFFFFFFL
+                val type = ByteArray(4).also(buffer::get).decodeToString()
+                val size = if (short == 1L) buffer.long else short
+                if (size < 8) return
+                if (type == "moov") {
+                    if (size <= MAX_INDEX) read(source, uri, offset, ByteArray(size.toInt()))
+                    return
+                }
+                offset += size
+            }
+        } catch (e: IOException) {
+            return
+        }
+    }
+
+    private fun read(source: DataSource, uri: Uri, offset: Long, into: ByteArray): Boolean {
+        try {
+            source.open(DataSpec.Builder().setUri(uri).setPosition(offset).setLength(into.size.toLong()).build())
+            var at = 0
+            while (at < into.size) {
+                val n = source.read(into, at, into.size - at)
+                if (n == C.RESULT_END_OF_INPUT) return false
+                at += n
+            }
+            return true
+        } finally {
+            source.close()
+        }
+    }
+
     private companion object {
+        const val BOX_HEADER = 16
+        const val MAX_BOXES = 8
+        const val MAX_INDEX = 8L * 1024 * 1024
         const val SCHEME = "echo-track"
 
         /** japaneseasmr.com streams are HLS; the other sites' are plain audio files. */

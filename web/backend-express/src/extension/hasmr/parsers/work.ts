@@ -24,6 +24,8 @@ export interface HasmrWork {
   readonly actors: NamedLink[];
   readonly durationSec: number | null;
   readonly tracks: HasmrTrack[];
+  /** Address of the work's subtitles (WebVTT, English); null when it has none. */
+  readonly captions: string | null;
 }
 
 /**
@@ -103,5 +105,7 @@ export function parseWork(html: string, pageUrl: string): HasmrWork {
     actors,
     durationSec: parseIsoDuration($('meta[itemprop="duration"]').attr('content')),
     tracks,
+    captions:
+      /https:\/\/[a-z0-9-]+\.hentaiasmr\.moe\/subs\/[a-z-]+\/[\w.-]+\.vtt/.exec(html)?.[0] ?? null,
   };
 }

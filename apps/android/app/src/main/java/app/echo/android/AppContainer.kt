@@ -8,6 +8,7 @@ import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.mediacodec.MediaCodecUtil
+import app.echo.android.player.AudioCache
 import app.echo.android.player.SwitchingPlayerController
 import app.echo.android.player.TrackStreams
 import app.echo.android.player.media3Player
@@ -72,7 +73,6 @@ class AppContainer(context: Context) {
 
     private val data = DataModule(context)
     val settings: SettingsRepository = data.settings
-    val profile: ProfileRepository = data.profile
     val library: LibraryRepository = data.library
     val playlists: PlaylistRepository = data.playlists
     val readerPrefs: ReaderPrefsRepository = data.readerPrefs
@@ -108,6 +108,9 @@ class AppContainer(context: Context) {
     private val _catalogMode = MutableStateFlow(CatalogMode.forced() ?: runBlocking { settings.settings.first().catalogMode })
     val catalogMode: CatalogMode get() = _catalogMode.value
 
+    /** The profile; with the real catalogue, only the sections whose sites work are enabled in it. */
+    val profile: ProfileRepository = BuiltSectionsProfile(data.profile, _catalogMode)
+
     /**
      * The versions S.11 and S.13 show. Only the fake catalogue offers the fake update: the real app has no update
      * check yet, so it says what is installed and nothing else.
@@ -141,7 +144,9 @@ class AppContainer(context: Context) {
     // Audio --------------------------------------------------------------------------------------------------------
 
     /** The queue's tracks and where they stream from; shared by the player and [PlaybackService]. */
-    val trackStreams = TrackStreams { asmr }
+    val queueStore = data.queue
+    val audioCache = AudioCache(appContext, http)
+    val trackStreams = TrackStreams(audioCache.factory) { asmr }
 
     val player: PlayerController = SwitchingPlayerController(
         scope = appScope,
@@ -153,6 +158,7 @@ class AppContainer(context: Context) {
 
     /** S.11 debug: stores [mode] and uses it from now on. The caller restarts the shell so every screen reloads. */
     suspend fun setCatalogMode(mode: CatalogMode) {
+        if (mode == CatalogMode.FAKE) data.seedFakeData()
         settings.setCatalogMode(mode)
         if (CatalogMode.forced() == null) _catalogMode.value = mode
     }
@@ -187,13 +193,16 @@ class AppContainer(context: Context) {
         // First, or its last progress would be saved into the emptied history.
         withContext(Dispatchers.Main.immediate) { player.stop() }
         data.clearAllData()
-        withContext(Dispatchers.IO) { httpCache.evictAll() }
+        withContext(Dispatchers.IO) {
+            httpCache.evictAll()
+            audioCache.clear()
+        }
         if (CatalogMode.forced() == null) _catalogMode.value = CatalogMode.DEFAULT
     }
 
-    /** Debug builds: fill Room with the Figma rows on a fresh install. */
+    /** Debug builds with the fake catalogue: fill Room with the Figma rows on a fresh install. */
     fun seedFakeData() {
-        appScope.launch { data.seedFakeData() }
+        if (catalogMode == CatalogMode.FAKE) appScope.launch { data.seedFakeData() }
     }
 
     private companion object {

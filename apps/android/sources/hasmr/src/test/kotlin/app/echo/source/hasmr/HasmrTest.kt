@@ -107,6 +107,7 @@ class HasmrTest {
         Goldens.assertMatches("hasmr", "home.html", "parseListing", EchoJson.encodeToJsonElement(HasmrListing.serializer(), HasmrParsers.parseListing(fixture("home.html"), site)))
         Goldens.assertMatches("hasmr", "listing-page-2.html", "parseListing", EchoJson.encodeToJsonElement(HasmrListing.serializer(), HasmrParsers.parseListing(fixture("listing-page-2.html"), "$site/page/2")))
         Goldens.assertMatches("hasmr", "work-rj01742594.html", "parseWork", EchoJson.encodeToJsonElement(HasmrWork.serializer(), HasmrParsers.parseWork(fixture("work-rj01742594.html"), "$site$workPath")))
+        Goldens.assertMatches("hasmr", "tags-2026-11.html", "parseTagCloud", EchoJson.encodeToJsonElement(ListSerializer(WeightedTag.serializer()), HasmrParsers.parseTagCloud(fixture("tags-2026-11.html"))))
         Goldens.assertMatches("hasmr", "tags.html", "parseTagCloud", EchoJson.encodeToJsonElement(ListSerializer(WeightedTag.serializer()), HasmrParsers.parseTagCloud(fixture("tags.html"))))
         Goldens.assertMatches("hasmr", "voice-actors.html", "parseActorList", EchoJson.encodeToJsonElement(ListSerializer(NamedLink.serializer()), HasmrParsers.parseActorList(fixture("voice-actors.html"))))
     }
@@ -164,7 +165,9 @@ class HasmrTest {
     fun `reads one file on another of the site's servers, not its subtitles, with its length`() {
         val work = HasmrParsers.parseWork(fixture("work-rj336386-single.html"), site)
         assertEquals(listOf(HasmrTrack(1, "https://cdn3.hentaiasmr.moe/asmr/RJ336386.mp3")), work.tracks)
+        assertEquals("https://cdn.hentaiasmr.moe/subs/en/RJ336386.vtt", work.captions)
         val album = HasmrMappers.workToAlbum(work, "rj336386", "W", "W")
+        assertEquals(work.captions, HasmrMappers.workToTracks(work, album, "rj336386").single().extras["captions"])
         assertEquals((51 * 60 + 46) * 1000L, HasmrMappers.workToTracks(work, album, "rj336386").single().duration)
     }
 

@@ -38,7 +38,7 @@ public data class TagI18n(
 )
 
 @Serializable
-public data class Tag(val id: Int, val i18n: TagI18n, val name: String) {
+public data class Tag(val id: Int, val i18n: TagI18n, val name: String, val count: Int = 0) {
     /** The English name, else the raw one. */
     val label: String get() = i18n.enUs.name ?: name
 }

@@ -16,6 +16,7 @@ import app.echo.data.model.Movie
 import app.echo.data.model.NewsCategory
 import app.echo.data.model.NewsPost
 import app.echo.data.model.Shelf
+import app.echo.data.model.SuggestedSearch
 import app.echo.data.model.Tag
 import app.echo.data.model.Track
 import app.echo.data.model.Work
@@ -41,12 +42,14 @@ interface AsmrRepository {
     fun work(id: String): Flow<Load<Work>>
     /** By id or by name (work chips carry names). */
     fun artist(id: String): Flow<Load<ArtistPage>>
+    /** 1.6: the pages of works after the one in [artist] (2, 3 …, in order). */
+    fun artistWorks(id: String, page: Int): Flow<Load<Paged<Work>>>
     /** 1.3: a page of results (the first is 1; the next ones in order). */
     fun search(query: String, page: Int = 1): Flow<Load<AsmrSearchResults>>
     /** Whether [search] finds single tracks (the real sites list works only). */
     val searchesTracks: Boolean
     /** 1.2 TRENDING chips. */
-    fun trendingSearches(): Flow<List<String>>
+    fun trendingSearches(): Flow<List<SuggestedSearch>>
     /** 1.2 SUGGESTIONS while typing. */
     fun suggestions(query: String): Flow<List<String>>
     /** 1.4 Feed: a page of a list (the first is 1; the next ones in order). */

@@ -9,6 +9,7 @@ import app.echo.core.http.EchoHttp
 import app.echo.core.http.HostLane
 import app.echo.core.http.get
 import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 
 /**
@@ -48,7 +49,21 @@ public class HasmrClient(
         }
     }
 
+    /** A subtitle file, on one of the site's own servers (open, like its audio). */
+    public suspend fun captions(address: String): String {
+        val url = address.toHttpUrlOrNull()?.takeIf { isCaptions(it) } ?: throw SourceError.BadRequest("These are not the site's subtitles.")
+        val key = url.toString()
+        cache.get(key, cacheTtlMs)?.let { return it }
+        val res = http.get(url, mapOf("User-Agent" to EchoHttp.APP_USER_AGENT, "Referer" to "${HasmrIds.SITE}/"))
+        if (res.status != 200) throw SourceError.Upstream(res.status, "hentaiasmr.moe returned ${res.status}")
+        cache.put(key, res.body)
+        return res.body
+    }
+
     public companion object {
+        private fun isCaptions(url: HttpUrl): Boolean = url.scheme == "https" && url.port == 443 &&
+            url.host.endsWith(".hentaiasmr.moe") && url.encodedPath.startsWith("/subs/") && url.encodedPath.endsWith(".vtt")
+
         private const val BUSY = "hentaiasmr.moe is limiting requests right now. Try again later."
 
         private val PATH_OK = Regex(

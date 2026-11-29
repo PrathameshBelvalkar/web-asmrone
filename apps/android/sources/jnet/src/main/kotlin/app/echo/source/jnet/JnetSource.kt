@@ -20,6 +20,7 @@ import app.echo.core.model.music.SourceType
 import app.echo.core.model.music.StreamMedia
 import app.echo.core.model.music.StreamSource
 import app.echo.core.model.music.Streamable
+import app.echo.core.model.music.PopularSearch
 import app.echo.core.model.music.Track
 import app.echo.core.model.music.WorkList
 import app.echo.core.model.music.browseCategory
@@ -76,6 +77,11 @@ public class JnetSource(
 
     override suspend fun quickSearch(query: String): List<QuickSearchItem> =
         searchPage(SearchParams(query, Sort.RELEVANCE), 1, QUICK_SEARCH_LIMIT).albums.map { QuickSearchItem.Media(it, searched = false) }
+
+    override suspend fun popularSearches(): List<PopularSearch> {
+        val top = JnetSchemas.tags(client.json("/api/v1/tags")).sortedByDescending { it.videoCount ?: 0 }.take(QUICK_SEARCH_LIMIT + 2)
+        return texts(top.map { it.name }).filter { it.isNotEmpty() }.map { PopularSearch(it, it) }
+    }
 
     // albums and artists
 

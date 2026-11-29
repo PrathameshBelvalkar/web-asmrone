@@ -19,10 +19,15 @@ public interface AsmrSource {
     public suspend fun loadList(list: WorkList): Feed<Shelf>? = null
     public suspend fun quickSearch(query: String): List<QuickSearchItem>
 
+    /** What people search for: the site's most used tags. */
+    public suspend fun popularSearches(): List<PopularSearch> = emptyList()
+
     // albums (works) and artists (circles, voice actors)
     public suspend fun loadAlbum(album: Album): Album
     public suspend fun loadAlbumFeed(album: Album): Feed<Shelf>?
     public suspend fun loadAlbumTracks(album: Album): Feed<Track>?
+    /** Every folder of a work that has audio, the main one first; null when the site's works have no folders. */
+    public suspend fun loadAlbumFolders(album: Album): List<AlbumFolder>? = null
     public suspend fun loadArtist(artist: Artist): Artist
     public suspend fun loadArtistFeed(artist: Artist): Feed<Shelf>
 
@@ -37,6 +42,12 @@ public interface AsmrSource {
     /** The item's page on the site, for Share. */
     public fun shareUrl(item: EchoMediaItem): String
 }
+
+/** A folder of a work ("MP3 / no SE") and the audio directly in it. */
+public data class AlbumFolder(val title: String, val tracks: List<Track>)
+
+/** A search to offer: what to show, and what to search for. */
+public data class PopularSearch(val label: String, val query: String)
 
 /** A site's ways of listing its works (the phone's own addition: Node only has each source's home feed). */
 public enum class WorkList { TRENDING, POPULAR, NEW, RECOMMENDED, RANDOM }

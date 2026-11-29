@@ -140,8 +140,8 @@
     <string name="work_expand">Show tracks</string>
 
     <!-- 1.6 Artist -->
-    <string name="artist_voice_actor">Voice actor · %1$d works</string>
-    <string name="artist_circle">Circle · %1$d works</string>
+    <string name="artist_voice_actor">Voice actor · %1$s works</string>
+    <string name="artist_circle">Circle · %1$s works</string>
     <string name="artist_nothing_to_play">No tracks to play for this artist.</string>
     <string name="artist_follow">Follow</string>
     <string name="artist_following">Following</string>
@@ -157,6 +157,8 @@
     </plurals>
     <string name="playlists_favourites">Favourites</string>
     <string name="playlists_liked">Liked tracks</string>
+    <string name="playlists_following_empty">Follow an artist on their page to find them here.</string>
+    <string name="playlists_following">Following</string>
     <string name="playlists_history">History</string>
     <string name="playlists_new">New playlist</string>
     <string name="playlists_name">Name</string>

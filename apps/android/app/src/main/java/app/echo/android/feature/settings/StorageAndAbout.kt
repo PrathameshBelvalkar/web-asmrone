@@ -37,6 +37,7 @@ import androidx.lifecycle.viewModelScope
 import app.echo.android.BuildConfig
 import app.echo.android.R
 import app.echo.android.container
+import app.echo.android.player.AudioCache
 import app.echo.android.navigation.Route
 import app.echo.android.navigation.ShellActions
 import app.echo.android.ui.echoViewModel
@@ -68,7 +69,7 @@ data class CacheSizes(val images: Long = 0, val sources: Long = 0)
  * The caches on this device: Coil's image cache (covers and pages), and everything else in the app's cache folder
  * (OkHttp's cache of site answers, feeds and search results). Sizes are measured on the IO dispatcher.
  */
-class StorageViewModel(context: Context, private val httpCache: Cache) : ViewModel() {
+class StorageViewModel(context: Context, private val httpCache: Cache, private val audioCache: AudioCache) : ViewModel() {
     private val app = context.applicationContext
     private val _sizes = MutableStateFlow(CacheSizes())
     val sizes: StateFlow<CacheSizes> = _sizes
@@ -108,7 +109,8 @@ class StorageViewModel(context: Context, private val httpCache: Cache) : ViewMod
     /** OkHttp's cache is emptied through OkHttp (it has the folder open); the rest of the cache folder is deleted. */
     private fun clearSiteCaches(except: File?) {
         httpCache.evictAll()
-        app.cacheDir.listFiles().orEmpty().filter { it != except && it != httpCache.directory }.forEach { it.deleteRecursively() }
+        audioCache.clear()
+        app.cacheDir.listFiles().orEmpty().filter { it != except && it != httpCache.directory && it != audioCache.dir }.forEach { it.deleteRecursively() }
     }
 
     private fun sizeOf(file: File): Long = file.walkBottomUp().filter { it.isFile }.sumOf { it.length() }
@@ -117,7 +119,7 @@ class StorageViewModel(context: Context, private val httpCache: Cache) : ViewMod
 @Composable
 fun StorageRoute(shell: ShellActions, onClearAll: () -> Unit) {
     val context = LocalContext.current
-    val vm = echoViewModel { StorageViewModel(context, it.httpCache) }
+    val vm = echoViewModel { StorageViewModel(context, it.httpCache, it.audioCache) }
     val sizes by vm.sizes.collectAsStateWithLifecycle()
     StorageScreen(
         sizes = sizes,

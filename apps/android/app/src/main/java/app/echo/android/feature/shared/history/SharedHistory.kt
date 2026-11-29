@@ -40,6 +40,7 @@ import app.echo.android.feature.shared.openRoute
 import app.echo.android.navigation.Route
 import app.echo.android.navigation.ShellActions
 import app.echo.android.ui.echoViewModel
+import app.echo.android.ui.visibleSections
 import app.echo.android.ui.formatTimeLeft
 import app.echo.data.model.ContinueItem
 import app.echo.data.model.Section
@@ -148,6 +149,7 @@ fun SharedHistoryRoute(shell: ShellActions, contentPadding: PaddingValues) {
             }
         },
         onRemove = vm::remove,
+        sections = visibleSections(),
     )
     if (confirmClear) {
         AlertDialog(
@@ -176,6 +178,7 @@ fun SharedHistoryScreen(
     onAction: (ContinueItem, again: Boolean) -> Unit,
     onRemove: (ContinueItem) -> Unit,
     modifier: Modifier = Modifier,
+    sections: Set<Section> = Section.entries.toSet(),
 ) {
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Box(modifier.fillMaxSize().testTag("screen:0.3")) {
@@ -189,7 +192,8 @@ fun SharedHistoryScreen(
                 Modifier.fillMaxWidth().padding(horizontal = EchoSpacing.screenMargin),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                ConnectedButtonGroup(
+                // With one section there is nothing to choose.
+                if (Section.MANGA !in sections) Spacer(Modifier.weight(1f)) else ConnectedButtonGroup(
                     options = listOf(
                         ConnectedOption(stringResource(R.string.history_asmr)),
                         ConnectedOption(stringResource(R.string.history_manga)),

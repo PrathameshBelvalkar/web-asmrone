@@ -32,8 +32,10 @@ import app.echo.data.model.AsmrSettings
 import app.echo.data.model.FeedPeriod
 import app.echo.data.model.Lyric
 import app.echo.data.model.Settings
+import app.echo.data.model.SuggestedSearch
 import app.echo.data.model.Track
 import app.echo.data.model.Work
+import app.echo.data.model.WorkFolder
 import app.echo.data.repository.AsmrRepository
 import app.echo.data.repository.ErrorKind
 import app.echo.data.repository.Load
@@ -205,7 +207,11 @@ class RemoteAsmrRepository(
         val album = service.loadAlbum(Album(id = id, title = ""))
         val list = service.loadAlbumTracks(album)?.pagedDataOfFirst()?.loadAll().orEmpty()
         list.forEach { tracks[it.id] = it }
-        toWork(album, list)
+        val work = toWork(album, list)
+        val folders = service.loadAlbumFolders(album).orEmpty()
+        folders.forEach { f -> f.tracks.forEach { tracks[it.id] = it } }
+        // One folder is just the work's tracks.
+        if (folders.size < 2) work else work.copy(folders = folders.map { f -> WorkFolder(f.title, f.tracks.map { toTrack(it, album, AsmrRouting.ownerOf(album.id), work.coverUrl) }) })
     }
 
     override fun similar(workId: String): Flow<Load<List<Work>>> = load {
@@ -218,11 +224,8 @@ class RemoteAsmrRepository(
 
     override fun artist(id: String): Flow<Load<ArtistPage>> = load {
         val name = artistNames[id] ?: nameFromId(id)
-        val feed = when {
-            id.startsWith(CIRCLE) -> service.forSource(SourceId.ASMRONE).loadSearchFeed("\$circle:${id.removePrefix(CIRCLE)}\$")
-            else -> service.loadArtistFeed(app.echo.core.model.music.Artist(id = id, name = name))
-        }
-        val works = firstPages(feed, 1).albums().map { toWork(it) }
+        val open = openFeed("artist $id", page = 1) { artistFeed(id, name) }
+        val works = open.more()
         if (works.isEmpty()) return@load null
         val kind = if (":cat:" in id || ":circle:" in id || id.startsWith(CIRCLE)) ArtistKind.CIRCLE else ArtistKind.VOICE_ACTOR
         val others = works.flatMap { w ->
@@ -234,7 +237,18 @@ class RemoteAsmrRepository(
             popular = works,
             latest = works,
             appearsWith = others.map { (otherId, otherName) -> Artist(otherId, otherName, works.count { otherId in it.voiceActorIds || it.circleId == otherId }) },
+            hasMore = open.hasMore,
         )
+    }
+
+    private suspend fun artistFeed(id: String, name: String): Feed<SourceShelf> = when {
+        id.startsWith(CIRCLE) -> service.forSource(SourceId.ASMRONE).loadSearchFeed("\$circle:${id.removePrefix(CIRCLE)}\$")
+        else -> service.loadArtistFeed(app.echo.core.model.music.Artist(id = id, name = name))
+    }
+
+    override fun artistWorks(id: String, page: Int): Flow<Load<Paged<Work>>> = load {
+        val open = openFeed("artist $id", page) { artistFeed(id, artistNames[id] ?: nameFromId(id)) }
+        Paged(open.more(), page, hasMore = open.hasMore)
     }
 
     override suspend fun artistId(track: Track): String? = when (AsmrRouting.ownerOf(track.id).takeIf { it != SourceId.ASMRONE } ?: AsmrRouting.ownerOf(track.workId)) {
@@ -264,7 +278,15 @@ class RemoteAsmrRepository(
         AsmrSearchResults(works = works, artists = artists, tracks = emptyList(), hasMore = open.hasMore)
     }
 
-    override fun trendingSearches(): Flow<List<String>> = flow { emit(emptyList()) }
+    /** The site's most used tags; none with "Only SFW works" (they are mostly adult) or when they can't be read. */
+    override fun trendingSearches(): Flow<List<SuggestedSearch>> = activeWithSettings.flatMapLatest { (source, asmr) ->
+        flow {
+            emit(emptyList())
+            if (asmr.sfwOnly) return@flow
+            service.setSettings(sourceSettings(settings.settings.first()))
+            emit(service.forSource(source).popularSearches().map { SuggestedSearch(it.label, it.query) })
+        }.catch { e -> if (e is CancellationException) throw e }
+    }
 
     override fun suggestions(query: String): Flow<List<String>> = active.flatMapLatest { source ->
         flow {
@@ -317,7 +339,10 @@ class RemoteAsmrRepository(
         val album = Album(id = track.workId, title = "")
         val list = service.loadAlbumTracks(service.loadAlbum(album))?.pagedDataOfFirst()?.loadAll().orEmpty()
         list.forEach { tracks[it.id] = it }
-        return list.firstOrNull { it.id == track.id } ?: throw SourceError.NotFound("track ${track.id}")
+        list.firstOrNull { it.id == track.id }?.let { return it }
+        // A track of another folder (asmr.one).
+        service.loadAlbumFolders(album)?.forEach { f -> f.tracks.forEach { tracks[it.id] = it } }
+        return tracks[track.id] ?: throw SourceError.NotFound("track ${track.id}")
     }
 
     /** Shelves from the first [pages] pages of a feed (some sources add one row per page). */

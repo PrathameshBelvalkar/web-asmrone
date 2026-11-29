@@ -114,6 +114,11 @@ interface PlaylistDao {
     @Upsert suspend fun likeWork(entry: LikedWorkEntity)
     @Query("DELETE FROM liked_work WHERE workId = :workId") suspend fun unlikeWork(workId: String)
 
+    @Query("SELECT * FROM followed_artist ORDER BY followedAt DESC") fun followed(): Flow<List<FollowedArtistEntity>>
+    @Query("SELECT EXISTS(SELECT 1 FROM followed_artist WHERE artistId = :artistId)") fun isFollowed(artistId: String): Flow<Boolean>
+    @Upsert suspend fun follow(entry: FollowedArtistEntity)
+    @Query("DELETE FROM followed_artist WHERE artistId = :artistId") suspend fun unfollow(artistId: String)
+
     @Query("SELECT * FROM liked_track ORDER BY likedAt DESC") fun liked(): Flow<List<LikedTrackEntity>>
     @Query("SELECT EXISTS(SELECT 1 FROM liked_track WHERE trackId = :trackId)") fun isLiked(trackId: String): Flow<Boolean>
     @Upsert suspend fun like(entry: LikedTrackEntity)
@@ -127,6 +132,17 @@ interface QueueDao {
     @Query("DELETE FROM queue_item") suspend fun clearItems()
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertItems(items: List<QueueItemEntity>)
     @Upsert suspend fun saveState(state: QueueStateEntity)
+
+    @Query("SELECT * FROM queue_item ORDER BY position") suspend fun itemsOnce(): List<QueueItemEntity>
+    @Query("SELECT * FROM queue_state WHERE id = 0") suspend fun stateOnce(): QueueStateEntity?
+    @Query("DELETE FROM queue_state") suspend fun clearState()
+    @Query("UPDATE queue_state SET currentIndex = :index, positionMs = :positionMs WHERE id = 0") suspend fun savePlace(index: Int, positionMs: Long)
+
+    @Transaction
+    suspend fun clear() {
+        clearItems()
+        clearState()
+    }
 
     @Transaction
     suspend fun replace(items: List<TrackFields>, state: QueueStateEntity) {

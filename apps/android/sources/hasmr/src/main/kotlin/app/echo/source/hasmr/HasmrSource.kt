@@ -21,6 +21,11 @@ import app.echo.core.model.music.SourceType
 import app.echo.core.model.music.StreamMedia
 import app.echo.core.model.music.StreamSource
 import app.echo.core.model.music.Streamable
+import app.echo.core.lyrics.LyricsParser
+import app.echo.core.model.music.Lyric
+import app.echo.core.model.music.Lyrics
+import app.echo.core.model.music.PopularSearch
+import app.echo.core.model.music.SettingKeys
 import app.echo.core.model.music.Track
 import app.echo.core.model.music.WorkList
 import app.echo.core.model.music.browseCategory
@@ -96,7 +101,11 @@ public object HasmrMappers {
             duration = if (work.tracks.size == 1) album.duration else null,
             streamables = listOf(Streamable.server(HasmrIds.streamId(track.url), 0)),
             isPlayable = Playable.Yes,
-            extras = mapOf("number" to track.number.toString()),
+            // The subtitles follow the work's one file.
+            extras = buildMap {
+                put("number", track.number.toString())
+                if (work.captions != null && work.tracks.size == 1) put("captions", work.captions)
+            },
             isRadioSupported = false,
             isLikeable = false,
             isHideable = false,
@@ -106,7 +115,7 @@ public object HasmrMappers {
 
 /**
  * hentaiasmr.moe as an ASMR source, through its public pages (`extension/hasmr/hasmr.extension.ts`). Works are
- * albums, each MP3 is a track, circles and cast are artists. No login, library, playlists, likes, radio or lyrics.
+ * albums, each MP3 is a track, circles and cast are artists. No login, library, playlists, likes or radio.
  */
 public class HasmrSource(
     http: OkHttpClient,
@@ -193,6 +202,25 @@ public class HasmrSource(
         // The audio host answers the player's own request headers. Nothing is faked beyond that.
         val headers = mapOf("Referer" to "${HasmrIds.SITE}/", "Accept" to "*/*", "User-Agent" to EchoHttp.APP_USER_AGENT)
         return StreamMedia.Server(listOf(StreamSource.Http(NetworkRequest(url, headers), type = SourceType.Progressive)))
+    }
+
+    // lyrics: the English subtitles some works have
+
+    override suspend fun searchTrackLyrics(track: Track): Feed<Lyrics> = Feed.of(
+        PagedData.single {
+            val address = track.extras["captions"] ?: return@single emptyList()
+            val lines = LyricsParser.parse(client.captions(address))
+            if (lines.isEmpty()) return@single emptyList()
+            val english = (settings?.getString(SettingKeys.TRANSLATION_LANGUAGE) ?: "en") == "en"
+            val lookup: (String) -> String = if (english) { text -> text } else translator.lookup(lines.map { it.text })
+            listOf(Lyrics(track.id, track.title, lyrics = Lyric.Timed(lines.map { it.copy(text = lookup(it.text)) }, fillTimeGaps = true)))
+        },
+    )
+
+    override suspend fun popularSearches(): List<PopularSearch> {
+        val tags = HasmrParsers.parseTagCloud(client.page("/tags")).sortedByDescending { it.weight }.take(QUICK_SEARCH_LIMIT + 2)
+        val titles = translate(tags.map { it.name })
+        return tags.mapIndexed { i, tag -> PopularSearch(titles[i], tag.name) }
     }
 
     override fun shareUrl(item: EchoMediaItem): String = "${HasmrIds.SITE}/${HasmrIds.workSlugOf(item.id)}.html"

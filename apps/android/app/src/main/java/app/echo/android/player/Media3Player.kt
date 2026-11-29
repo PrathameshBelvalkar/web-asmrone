@@ -8,6 +8,7 @@ import androidx.media3.session.SessionToken
 import app.echo.android.AppContainer
 import app.echo.data.model.PlaybackSettings
 import app.echo.data.model.Track
+import app.echo.data.repository.SavedQueue
 import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -40,11 +41,15 @@ fun media3Player(context: Context, container: AppContainer): Media3PlayerControl
             override suspend fun position(track: Track) = container.library.listenPosition(track)
             override suspend fun save(track: Track, workTitle: String?, positionMs: Long, durationMs: Long, finished: Boolean) =
                 container.library.saveListenProgress(track, workTitle, positionMs, durationMs, finished)
+            override suspend fun loadQueue() = container.queueStore.load()
+            override suspend fun saveQueue(queue: SavedQueue?) = if (queue == null) container.queueStore.clear() else container.queueStore.save(queue)
+            override suspend fun savePlace(index: Int, positionMs: Long) = container.queueStore.savePlace(index, positionMs)
         },
         setPauseAtEnd = { on ->
             controller?.sendCustomCommand(PlaybackService.PAUSE_AT_END, Bundle().apply { putBoolean(PlaybackService.KEY_ON, on) })
         },
     )
+    player.restore()
     return player
 }
 

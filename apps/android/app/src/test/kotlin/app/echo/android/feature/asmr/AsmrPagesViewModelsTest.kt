@@ -78,14 +78,19 @@ class AsmrPagesViewModelsTest {
 
     @Test
     fun `1_6 artist by name has works and co-artists`() = runTest {
-        val vm = AsmrArtistViewModel("Aoi Mizuno", asmr)
+        val playlists = FakePlaylists()
+        val vm = AsmrArtistViewModel("Circle Aoi", asmr, playlists)
         vm.state.test {
             var s = awaitItem()
-            while (s !is Load.Content) s = awaitItem()
-            assertEquals("a3", s.value.artist.id)
-            assertTrue(s.value.popular.isNotEmpty())
-            assertTrue(s.value.appearsWith.none { it.name == "Aoi Mizuno" })
+            while (s.page !is Load.Content) s = awaitItem()
+            val page = (s.page as Load.Content).value
+            assertEquals("Circle Aoi", page.artist.name)
+            assertTrue(page.popular.isNotEmpty() && page.appearsWith.none { it.name == "Circle Aoi" })
+            vm.toggleFollow().join()
+            assertEquals(listOf("Circle Aoi"), playlists.following.first().map { it.name })
             cancelAndIgnoreRemainingEvents()
         }
+        // Another screen of the same artist knows.
+        assertTrue(playlists.isFollowing(playlists.following.first().single().id).first())
     }
 }

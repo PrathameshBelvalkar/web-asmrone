@@ -1,9 +1,12 @@
 package app.echo.source.asmrone
 
+import app.echo.core.lyrics.LyricsParser
 import app.echo.core.Limits
 import app.echo.core.SourceError
 import app.echo.core.http.EchoHttp
 import app.echo.core.model.music.Album
+import app.echo.core.model.music.AlbumFolder
+import app.echo.core.model.music.PopularSearch
 import app.echo.core.model.music.Artist
 import app.echo.core.model.music.AsmrSource
 import app.echo.core.model.music.EchoDate
@@ -221,6 +224,20 @@ public class AsmrOneSource(
         },
     )
 
+    override suspend fun loadAlbumFolders(album: Album): List<AlbumFolder> {
+        val tree = api.getWorkMediaTree(album.id)
+        val main = MediaTree.findMainAudioFolder(tree)?.let { MediaTree.getFolder(tree, it) }
+        return MediaTree.audioFolders(tree)
+            .sortedByDescending { (_, folder) -> folder === main }
+            .map { (path, folder) ->
+                val tracks = MediaTree.getAllAudioFiles(folder, false).map { AsmrOneMappers.audioToTrack(it, album, folder.title) }
+                AlbumFolder(path, tracks.sortedByNatural { it.title })
+            }
+    }
+
+    override suspend fun popularSearches(): List<PopularSearch> =
+        api.getTags().sortedByDescending { it.count }.take(POPULAR_SEARCHES).map { PopularSearch(it.label, "\$tag:${it.label}\$") }
+
     override suspend fun loadArtist(artist: Artist): Artist = artist
 
     override suspend fun loadArtistFeed(artist: Artist): Feed<Shelf> =
@@ -334,6 +351,7 @@ public class AsmrOneSource(
     }
 
     private companion object {
+        const val POPULAR_SEARCHES = 10
         val DEFAULT_SHELVES = listOf("Popular", "Recommended", "All")
 
         /** Shelves slower than this are left out of the home feed. */

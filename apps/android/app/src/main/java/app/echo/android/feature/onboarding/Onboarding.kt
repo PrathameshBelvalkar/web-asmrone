@@ -1,5 +1,8 @@
 package app.echo.android.feature.onboarding
 
+import androidx.compose.ui.platform.LocalContext
+import app.echo.android.container
+import app.echo.data.model.CatalogMode
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.heading
 import androidx.annotation.DrawableRes
@@ -294,6 +297,8 @@ private val SectionChoices = listOf(
 @Composable
 fun ChooseSourcesRoute(shell: ShellActions) = WithOnboarding { state, vm ->
     ChooseSourcesScreen(
+        // Sections whose real sites don't work yet aren't offered.
+        sections = if (LocalContext.current.container.catalogMode == CatalogMode.FAKE) Section.entries.toSet() else CatalogMode.BUILT,
         selected = state.profile.enabledSections,
         onToggle = { section -> vm.profile { copy(enabledSections = enabledSections.toggle(section)) } },
         onContinue = { vm.reach(STEP_PROFILE); shell.open(Route.YourProfile) },
@@ -304,14 +309,19 @@ private fun <T> Set<T>.toggle(item: T) = if (item in this) this - item else this
 
 /** Figma O.5 Choose sources (29:28110). Saves `enabledSections` on every tap. */
 @Composable
-fun ChooseSourcesScreen(selected: Set<Section>, onToggle: (Section) -> Unit, onContinue: () -> Unit) {
+fun ChooseSourcesScreen(
+    selected: Set<Section>,
+    onToggle: (Section) -> Unit,
+    onContinue: () -> Unit,
+    sections: Set<Section> = Section.entries.toSet(),
+) {
     StepFrame(
         "O.5", R.string.onboarding_sources_title, R.string.onboarding_sources_body,
         button = stringResource(R.string.onboarding_continue_selected, selected.size),
         onButton = onContinue, buttonEnabled = selected.isNotEmpty(),
     ) {
         Column(Modifier.padding(horizontal = EchoSpacing.sectionPadding), verticalArrangement = Arrangement.spacedBy(EchoSpacing.m)) {
-            SectionChoices.forEach { choice -> SectionCard(choice, choice.section in selected) { onToggle(choice.section) } }
+            SectionChoices.filter { it.section in sections }.forEach { choice -> SectionCard(choice, choice.section in selected) { onToggle(choice.section) } }
         }
     }
 }

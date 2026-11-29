@@ -50,6 +50,13 @@ describe('hentaiasmr.moe parsers', () => {
     expect(listing.nextUrl).toBe(`${SITE}/page/3`);
   });
 
+  it('reads the tag pills the site shows since 2026-11, most used first, each once', () => {
+    const tags = parseTagCloud(fixture('tags-2026-11.html'));
+    expect(tags.length).toBeGreaterThan(1000);
+    expect(tags[0]).toEqual({ slug: 'asmr', name: 'ASMR', weight: 11777 });
+    expect(new Set(tags.map((t) => t.slug)).size).toBe(tags.length);
+  });
+
   it('goes on to the next page of a search or an order, not of Latest', () => {
     const page = (next: string) => `<link rel="next" href="${next}" />`;
     expect(parseListing(page(`${SITE}/page/2`), `${SITE}/?filter=popular`).nextUrl).toBe(
@@ -148,6 +155,7 @@ describe('hentaiasmr.moe audio on other servers', () => {
       { number: 1, url: 'https://cdn3.hentaiasmr.moe/asmr/RJ336386.mp3', title: null },
     ]);
     expect(work.durationSec).toBe(51 * 60 + 46);
+    expect(work.captions).toBe('https://cdn.hentaiasmr.moe/subs/en/RJ336386.vtt');
   });
 
   it('reads the playlist of the outside media server', () => {

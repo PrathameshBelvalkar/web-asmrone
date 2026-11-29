@@ -4,6 +4,9 @@ import app.cash.turbine.test
 import app.echo.core.SourceError
 import app.echo.core.http.ImageHeaders
 import app.echo.core.model.music.Album
+import app.echo.core.model.music.AlbumFolder
+import app.echo.core.model.music.PopularSearch
+import app.echo.data.model.SuggestedSearch
 import app.echo.core.model.music.Artist
 import app.echo.core.model.music.AsmrSource
 import app.echo.core.model.music.EchoMediaItem
@@ -74,6 +77,9 @@ class RemoteAsmrRepositoryTest {
         override suspend fun loadAlbumFeed(album: Album): Feed<Shelf>? =
             Feed.of(PagedData.single { listOf(itemsShelf("related", "Related", albums.values.filter { it.id != album.id })) })
         override suspend fun loadAlbumTracks(album: Album): Feed<Track> = Feed.of(PagedData.single { trackLists[album.id].orEmpty() })
+        val folders = mutableMapOf<String, List<AlbumFolder>>()
+        override suspend fun loadAlbumFolders(album: Album): List<AlbumFolder>? = folders[album.id]
+        override suspend fun popularSearches() = listOf(PopularSearch("Maid", "\$tag:Maid\$"))
         override suspend fun loadArtist(artist: Artist): Artist = artist
         override suspend fun loadArtistFeed(artist: Artist): Feed<Shelf> =
             Feed.of(PagedData.single { albums.values.filter { a -> a.artists.any { it.id == artist.id } }.map { Shelf.Item(it) } })
@@ -283,6 +289,37 @@ class RemoteAsmrRepositoryTest {
         hasmr.albums["hasmr:rj1"] = Album(id = "hasmr:rj1", title = "W", duration = 2_508_000)
         hasmr.trackLists["hasmr:rj1"] = listOf(Track(id = "hasmr:rj1#1", title = "Track 1"))
         assertEquals(2_508_000L, repo.work("hasmr:rj1").result().value().totalDurationMs)
+    }
+
+    @Test
+    fun `a work's folders, and a saved track of another folder is found again`() = runTest {
+        val mp3 = Track(id = "h1", title = "1", streamables = listOf(Streamable.server("https://x/1.mp3", 0)))
+        val bonus = Track(id = "h2", title = "Bonus", streamables = listOf(Streamable.server("https://x/b.mp3", 0)))
+        asmrOne.albums["9"] = Album(id = "9", title = "Nine")
+        asmrOne.trackLists["9"] = listOf(mp3)
+        assertTrue(repo.work("9").result().value().folders.isEmpty())
+        asmrOne.folders["9"] = listOf(AlbumFolder("MP3", listOf(mp3)))
+        assertTrue("one folder is just the tracks", repo.work("9").result().value().folders.isEmpty())
+        asmrOne.folders["9"] = listOf(AlbumFolder("MP3", listOf(mp3)), AlbumFolder("Bonus / WAV", listOf(bonus)))
+        val work = repo.work("9").result().value()
+        assertEquals(listOf("MP3" to listOf("1"), "Bonus / WAV" to listOf("Bonus")), work.folders.map { f -> f.title to f.tracks.map { it.title } })
+        val fresh = RemoteAsmrRepository(settings, AsmrService(asmrOne, jasmr, jnet, hasmr), headers)
+        assertEquals("https://x/b.mp3", fresh.stream(work.folders[1].tracks[0]).result().value().url)
+    }
+
+    @Test
+    fun `trending searches are the active site's tags, none with sfw only`() = runTest {
+        assertEquals(listOf(SuggestedSearch("Maid", "\$tag:Maid\$")), repo.trendingSearches().first { it.isNotEmpty() })
+        settings.updateAsmr { copy(sfwOnly = true) }
+        assertEquals(emptyList<SuggestedSearch>(), repo.trendingSearches().first())
+    }
+
+    @Test
+    fun `an artist's works go on page by page`() = runTest {
+        (1..3).forEach { asmrOne.albums["$it"] = Album(id = "$it", title = "W$it \$circle:C\$") }
+        val page = repo.artist("circle:C").result().value()
+        assertEquals(false, page.hasMore)
+        assertEquals(Load.Empty, repo.artistWorks("circle:C", 2).result())
     }
 
     @Test

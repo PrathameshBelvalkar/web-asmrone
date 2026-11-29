@@ -12,6 +12,8 @@ import app.echo.data.model.AsmrSearchResults
 import app.echo.data.model.HentaiTitle
 import app.echo.data.model.NewsCategory
 import app.echo.data.model.Shelf
+import app.echo.data.model.SuggestedSearch
+import app.echo.data.model.Work
 import app.echo.data.model.Track
 import app.echo.data.repository.AsmrRepository
 import app.echo.data.repository.ErrorKind
@@ -88,6 +90,7 @@ class FakeAsmrRepository(private val config: FakeConfig) : AsmrRepository {
             ArtistPage(a, popular = works, latest = works.reversed(), appearsWith = c.artists.filter { it.name in names })
         }
     }
+    override fun artistWorks(id: String, page: Int) = config.serve { Paged(emptyList<Work>(), page, hasMore = false) }
     override val searchesTracks = true
     override fun search(query: String, page: Int) = config.serve {
         val words = query.trim().split(' ').filter { it.isNotBlank() }
@@ -101,7 +104,8 @@ class FakeAsmrRepository(private val config: FakeConfig) : AsmrRepository {
             tracks = c.works.flatMap { it.tracks }.filter { it.title.hit() }.distinctBy { it.title },
         )
     }
-    override fun trendingSearches() = flowOf(listOf("rain sounds", "binaural", "no talking", "heartbeat", "ear cleaning"))
+    override fun trendingSearches() =
+        flowOf(listOf("rain sounds", "binaural", "no talking", "heartbeat", "ear cleaning").map { SuggestedSearch(it) })
     override fun suggestions(query: String) = flowOf(
         if (query.isBlank()) emptyList()
         else listOf("rain sounds", "rain and thunder, binaural", "rainy café whispers", "rain + ear cleaning", "ear cleaning binaural",

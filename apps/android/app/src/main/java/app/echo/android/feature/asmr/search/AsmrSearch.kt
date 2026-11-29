@@ -1,5 +1,6 @@
 package app.echo.android.feature.asmr.search
 
+import app.echo.data.model.SuggestedSearch
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -67,7 +68,7 @@ import kotlinx.coroutines.launch
 /** 1.2 Search: what's typed, TRENDING chips, RECENT searches (Room) and SUGGESTIONS for the query. */
 data class AsmrSearchUiState(
     val query: String = "",
-    val trending: List<String> = emptyList(),
+    val trending: List<SuggestedSearch> = emptyList(),
     val recent: List<String> = emptyList(),
     val suggestions: List<String> = emptyList(),
 )
@@ -146,8 +147,8 @@ fun AsmrSearchScreen(
                 item { Label(stringResource(R.string.search_trending)) }
                 item {
                     ChipRow(
-                        chips = state.trending.map { ChipSpec(it, EchoIcons.Search) },
-                        onClick = { onSubmit(state.trending[it]) },
+                        chips = state.trending.map { ChipSpec(it.label, EchoIcons.Search) },
+                        onClick = { onSubmit(state.trending[it].query) },
                         style = ChipStyle.Suggestion,
                     )
                 }
@@ -202,7 +203,7 @@ private fun AsmrSearchScreenPreview(@PreviewParameter(EchoPreviewThemes::class) 
         AsmrSearchScreen(
             state = AsmrSearchUiState(
                 query = "rain",
-                trending = listOf("rain sounds", "binaural", "no talking", "heartbeat"),
+                trending = listOf("rain sounds", "binaural", "no talking", "heartbeat").map { SuggestedSearch(it) },
                 recent = listOf("rain on window", "ear cleaning binaural", "Circle Aoi"),
                 suggestions = listOf("rain sounds", "rain and thunder, binaural", "rainy café whispers", "rain + ear cleaning"),
             ),

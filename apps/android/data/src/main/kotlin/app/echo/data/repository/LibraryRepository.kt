@@ -1,5 +1,9 @@
 package app.echo.data.repository
 
+import app.echo.data.db.FollowedArtistEntity
+import app.echo.data.db.QueueStateEntity
+import app.echo.data.model.Artist
+import app.echo.data.model.ArtistKind
 import app.echo.data.model.HentaiTitle
 import app.echo.data.model.Movie
 import app.echo.data.db.EchoDatabase
@@ -62,6 +66,28 @@ interface LibraryRepository {
     suspend fun removeSearch(section: Section, query: String)
 }
 
+/** The queue as it was left: shown paused when the app opens again. */
+data class SavedQueue(val tracks: List<Track>, val index: Int, val positionMs: Long, val playingFrom: String, val source: PlaySource)
+
+/** Where the player keeps its queue between runs. */
+class QueueStore(private val db: EchoDatabase) {
+    suspend fun load(): SavedQueue? {
+        val state = db.queue().stateOnce() ?: return null
+        val tracks = db.queue().itemsOnce().map { it.track.toTrack() }
+        if (state.currentIndex !in tracks.indices) return null
+        val source = PlaySource.entries.firstOrNull { it.name == state.playSource } ?: PlaySource.WORK
+        return SavedQueue(tracks, state.currentIndex, state.positionMs, state.playingFrom, source)
+    }
+
+    suspend fun save(queue: SavedQueue) = db.queue().replace(
+        queue.tracks.map { it.toFields() },
+        QueueStateEntity(currentIndex = queue.index, positionMs = queue.positionMs, playingFrom = queue.playingFrom, playSource = queue.source.name),
+    )
+
+    suspend fun savePlace(index: Int, positionMs: Long) = db.queue().savePlace(index, positionMs)
+    suspend fun clear() = db.queue().clear()
+}
+
 /** Playlists and liked tracks (1.7, 1.12, P.1). */
 interface PlaylistRepository {
     val playlists: Flow<List<Playlist>>
@@ -71,6 +97,10 @@ interface PlaylistRepository {
     fun tracks(playlistId: Long): Flow<List<Track>>
     fun isLiked(trackId: String): Flow<Boolean>
     fun isWorkLiked(workId: String): Flow<Boolean>
+    /** 1.12 Following: artists followed on 1.6, newest first. */
+    val following: Flow<List<Artist>>
+    fun isFollowing(artistId: String): Flow<Boolean>
+    suspend fun setFollowing(artist: Artist, following: Boolean)
 
     suspend fun create(name: String): Long
     suspend fun rename(id: Long, name: String)
@@ -184,6 +214,13 @@ class RoomPlaylistRepository(private val db: EchoDatabase, private val now: () -
     override fun tracks(playlistId: Long): Flow<List<Track>> = dao.tracks(playlistId).map { list -> list.map { it.track.toTrack() } }
     override fun isLiked(trackId: String): Flow<Boolean> = dao.isLiked(trackId)
     override fun isWorkLiked(workId: String): Flow<Boolean> = dao.isWorkLiked(workId)
+    override val following: Flow<List<Artist>> = dao.followed().map { list ->
+        list.map { Artist(it.artistId, it.name, 0, it.imageUrl, if (it.circle) ArtistKind.CIRCLE else ArtistKind.VOICE_ACTOR) }
+    }
+    override fun isFollowing(artistId: String): Flow<Boolean> = dao.isFollowed(artistId)
+    override suspend fun setFollowing(artist: Artist, following: Boolean) {
+        if (following) dao.follow(FollowedArtistEntity(artist.id, artist.name, artist.kind == ArtistKind.CIRCLE, artist.imageUrl, now())) else dao.unfollow(artist.id)
+    }
 
     override suspend fun create(name: String): Long = dao.insert(PlaylistEntity(name = name, createdAt = now()))
     override suspend fun rename(id: Long, name: String) = dao.rename(id, name)

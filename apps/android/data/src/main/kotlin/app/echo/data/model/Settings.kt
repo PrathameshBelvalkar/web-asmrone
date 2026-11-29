@@ -110,8 +110,11 @@ enum class CatalogMode {
     ;
 
     companion object {
-        /** FAKE until every section reads its site (docs/android/coding.md Phase 7). */
-        val DEFAULT: CatalogMode = FAKE
+        /** REAL: a release build has no switch. Sections without a real source yet are hidden ([BUILT]). */
+        val DEFAULT: CatalogMode = REAL
+
+        /** The sections whose real sites work (docs/android/coding.md: the others come in Phases 4 to 6). */
+        val BUILT: Set<Section> = setOf(Section.ASMR)
 
         /** Set by the test setups: `echo.catalog=fake` (or `real`) wins over the stored choice. */
         fun forced(): CatalogMode? = System.getProperty("echo.catalog")?.let { v -> entries.firstOrNull { it.name.equals(v, ignoreCase = true) } }

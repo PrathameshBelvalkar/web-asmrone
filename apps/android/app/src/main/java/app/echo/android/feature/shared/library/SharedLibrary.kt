@@ -35,6 +35,7 @@ import app.echo.android.feature.shared.sectionLabel
 import app.echo.android.navigation.Route
 import app.echo.android.navigation.ShellActions
 import app.echo.android.ui.echoViewModel
+import app.echo.android.ui.visibleSections
 import app.echo.android.ui.formatDuration
 import app.echo.data.model.ContinueItem
 import app.echo.data.model.Section
@@ -112,8 +113,13 @@ private fun LibraryFilter.includes(section: Section) = when (this) {
 fun SharedLibraryRoute(shell: ShellActions, contentPadding: PaddingValues) {
     val vm = echoViewModel { SharedLibraryViewModel(it.library) }
     val state by vm.state.collectAsStateWithLifecycle()
+    val sections = visibleSections()
     SharedLibraryScreen(
-        state = state,
+        // What a hidden section left in the database isn't shown.
+        state = state.copy(
+            continueItems = state.continueItems.filter { it.section in sections }, watching = state.watching.filter { it.section in sections },
+        ),
+        sections = sections,
         profileInitial = shell.profileInitial,
         contentPadding = contentPadding,
         onFilter = vm::setFilter,
@@ -150,6 +156,7 @@ fun SharedLibraryScreen(
     onShowWatching: () -> Unit,
     modifier: Modifier = Modifier,
     onRemove: (ContinueItem) -> Unit = {},
+    sections: Set<Section> = Section.entries.toSet(),
 ) {
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Box(modifier.fillMaxSize().testTag("screen:0.2")) {
@@ -162,21 +169,30 @@ fun SharedLibraryScreen(
                 EchoIconButton(EchoIcons.History, stringResource(R.string.library_history_cd), onHistory)
                 ProfileAvatar(profileInitial, onProfile)
             }
+            val chips = listOfNotNull(
+                R.string.library_chip_all,
+                R.string.library_chip_listening.takeIf { Section.ASMR in sections },
+                R.string.library_chip_reading.takeIf { Section.MANGA in sections },
+                R.string.library_chip_watching.takeIf { Section.JAV in sections || Section.HENTAI in sections },
+                R.string.library_chip_playlists,
+            )
+            val selected = when (state.filter) {
+                LibraryFilter.ALL -> R.string.library_chip_all
+                LibraryFilter.LISTENING -> R.string.library_chip_listening
+                LibraryFilter.READING -> R.string.library_chip_reading
+            }
             ChipRow(
-                chips = listOf(
-                    R.string.library_chip_all, R.string.library_chip_listening, R.string.library_chip_reading,
-                    R.string.library_chip_watching, R.string.library_chip_playlists,
-                ).map { ChipSpec(stringResource(it)) },
+                chips = chips.map { ChipSpec(stringResource(it)) },
                 onClick = { i ->
-                    when (i) {
-                        0 -> onFilter(LibraryFilter.ALL)
-                        1 -> onFilter(LibraryFilter.LISTENING)
-                        2 -> onFilter(LibraryFilter.READING)
-                        3 -> onWatchingLibrary()
+                    when (chips[i]) {
+                        R.string.library_chip_all -> onFilter(LibraryFilter.ALL)
+                        R.string.library_chip_listening -> onFilter(LibraryFilter.LISTENING)
+                        R.string.library_chip_reading -> onFilter(LibraryFilter.READING)
+                        R.string.library_chip_watching -> onWatchingLibrary()
                         else -> onPlaylists()
                     }
                 },
-                selected = setOf(state.filter.ordinal),
+                selected = setOf(chips.indexOf(selected)),
                 modifier = Modifier.padding(vertical = EchoSpacing.s - EchoSpacing.xxs),
             )
             LazyColumn(contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding() + EchoSpacing.l)) {

@@ -91,6 +91,7 @@ export const GOLDEN_CASES: readonly GoldenCase[] = [
     parseWork(t, 'https://hentaiasmr.moe/rj01642271-2.html'),
   ),
   c('hasmr', 'tags.html', 'parseTagCloud', parseTagCloud),
+  c('hasmr', 'tags-2026-11.html', 'parseTagCloud', parseTagCloud),
   c('hasmr', 'voice-actors.html', 'parseActorList', parseActorList),
 
   // jasmr.net

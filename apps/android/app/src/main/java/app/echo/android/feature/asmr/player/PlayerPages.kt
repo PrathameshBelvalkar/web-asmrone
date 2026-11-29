@@ -250,7 +250,9 @@ private fun UpNext(state: PlayerUiState, vm: PlayerViewModel, nav: PlayerNav) {
             stringResource(R.string.player_playing_from_label, p.playingFrom).uppercase(),
             style = MaterialTheme.typography.labelMediumEmphasized,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = EchoSpacing.screenMargin, top = EchoSpacing.m, bottom = EchoSpacing.s),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(start = EchoSpacing.screenMargin, end = EchoSpacing.screenMargin, top = EchoSpacing.m, bottom = EchoSpacing.s),
         )
         val trackActions = LocalTrackActions.current
         val removeLabel = stringResource(R.string.track_remove_from_queue)

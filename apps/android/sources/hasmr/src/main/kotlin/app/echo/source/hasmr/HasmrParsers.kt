@@ -58,6 +58,8 @@ public data class HasmrWork(
     val actors: List<NamedLink>,
     val durationSec: Double?,
     val tracks: List<HasmrTrack>,
+    /** Address of the work's subtitles (WebVTT, English); null when it has none. */
+    val captions: String? = null,
 )
 
 public object HasmrParsers {
@@ -156,7 +158,10 @@ public object HasmrParsers {
 
     private val PAGE_NUMBER = Regex("/page/(\\d+)/?$")
 
-    /** The tag cloud on `/tags`, heaviest (most used) first. */
+    /**
+     * The tags on `/tags`, most used first: pills with a count since 2026-11 (the popular ones are listed twice), a tag
+     * cloud with font sizes before.
+     */
     public fun parseTagCloud(html: String): List<WeightedTag> {
         val doc = Jsoup.parse(html)
         val bySlug = LinkedHashMap<String, WeightedTag>()
@@ -167,6 +172,13 @@ public object HasmrParsers {
             val size = FONT_SIZE.find(link.attr("style"))?.groupValues?.get(1)?.toDoubleOrNull() ?: 0.0
             val known = bySlug[slug]
             if (known == null || known.weight < size) bySlug[slug] = WeightedTag(slug, name, size)
+        }
+        for (link in doc.select("a.nt-pill")) {
+            val slug = slugOf(link.attr("href"), HasmrIds.SITE, "tag") ?: continue
+            val name = link.selectFirst(".nt-name")?.text().orEmpty().replace(SPACES, " ").trim()
+            if (name.isEmpty() || slug in bySlug) continue
+            val count = link.selectFirst(".nt-count")?.text().orEmpty().filter { it in '0'..'9' }
+            bySlug[slug] = WeightedTag(slug, name, count.toDoubleOrNull() ?: 0.0)
         }
         return bySlug.values.sortedWith(compareByDescending<WeightedTag> { it.weight }.thenComparator { a, b -> Collation.compare(a.name, b.name) })
     }
@@ -243,6 +255,7 @@ public object HasmrParsers {
             actors = actors,
             durationSec = parseIsoDuration(doc.selectFirst("meta[itemprop=duration]")?.attr("content")),
             tracks = tracks,
+            captions = CAPTIONS.find(html)?.value,
         )
     }
 
@@ -259,7 +272,8 @@ public object HasmrParsers {
     private val WORK_HREF = Regex("/(rj\\d+(?:-[^/]*)?)\\.html$", RegexOption.IGNORE_CASE)
     private val CODE = Regex("^rj\\d+")
     private val ALT_PREFIX = Regex("^\\[RJ\\d+]\\s*-?\\s*", RegexOption.IGNORE_CASE)
-    private val SPACES = Regex("\\s+")
+    /** JavaScript's \\s: also the no-break and the Japanese full-width space. */
+    private val SPACES = Regex("[\\s\\u00a0\\u3000\\ufeff]+")
     private val FONT_SIZE = Regex("font-size:\\s*([\\d.]+)px")
     private val CIRCLE = Regex("Circle\\s*:\\s*(.+?)\\s*Release\\s*:")
     private val VOICE = Regex("Voice\\s*:\\s*(.+?)\\s*Age Ratings\\s*:")
@@ -268,6 +282,8 @@ public object HasmrParsers {
      * file: "…", image: "…", title: "…" })` per track. (Subtitles and ads are `file:` entries too; audioUrl drops those.)
      */
     private val PLAYER_FILE = Regex("\\bfile:\\s*\"([^\"]+)\"(?:,\\s*image:\\s*\"[^\"]*\",\\s*title:\\s*\"([^\"]*)\")?")
+    /** English subtitles, on the site's own servers (the page's "caption"). */
+    private val CAPTIONS = Regex("https://[a-z0-9-]+\\.hentaiasmr\\.moe/subs/[a-z-]+/[A-Za-z0-9._-]+\\.vtt")
     private val NUMBERED = Regex("^Track \\d+$", RegexOption.IGNORE_CASE)
     private val POST_FOLDER = Regex("/mf/(\\d+)/")
     private val SITE_SUFFIX = Regex("\\s+-\\s+Hentai ASMR\\s*$", RegexOption.IGNORE_CASE)

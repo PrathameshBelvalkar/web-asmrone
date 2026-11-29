@@ -154,7 +154,7 @@ fun SettingsScreen(
                     trailing = { ValueTrailing(null) },
                 )
             }
-            if (state.profile.adultAllowed) {
+            if (Section.JAV in state.profile.visibleSections) {
                 item {
                     SegmentedListItem(
                         headline = stringResource(R.string.settings_jav),
@@ -170,7 +170,7 @@ fun SettingsScreen(
         SegmentedList {
             item { NavTile(R.string.settings_look, R.string.settings_look_summary, EchoIcons.Palette) { onOpen(Route.LookAndFeel) } }
             item { NavTile(R.string.settings_playback, R.string.settings_playback_summary, EchoIcons.Speed) { onOpen(Route.Playback) } }
-            item { NavTile(R.string.settings_reader, R.string.settings_reader_summary, EchoIcons.MenuBook) { onOpen(Route.ReaderDefaults) } }
+            if (Section.MANGA in state.profile.visibleSections) item { NavTile(R.string.settings_reader, R.string.settings_reader_summary, EchoIcons.MenuBook) { onOpen(Route.ReaderDefaults) } }
             item { NavTile(R.string.settings_ai, R.string.settings_ai_summary, EchoIcons.Subtitles) { onOpen(Route.AiSubtitles) } }
         }
         GroupLabel(stringResource(R.string.settings_group_device))

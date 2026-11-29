@@ -6,6 +6,7 @@ import app.echo.data.db.FakeSeeder
 import app.echo.data.prefs.DataStoreProfileRepository
 import app.echo.data.prefs.DataStoreSettingsRepository
 import app.echo.data.prefs.EchoDataStores
+import app.echo.data.repository.QueueStore
 import app.echo.data.repository.LibraryRepository
 import app.echo.data.repository.PlaylistRepository
 import app.echo.data.repository.ReaderPrefsRepository
@@ -29,6 +30,8 @@ class DataModule(context: Context) {
     val library: LibraryRepository = RoomLibraryRepository(database)
     val playlists: PlaylistRepository = RoomPlaylistRepository(database)
     val readerPrefs: ReaderPrefsRepository = RoomReaderPrefsRepository(database)
+
+    val queue = QueueStore(database)
 
     /** Debug builds: fill Room with the Figma rows on a fresh install. */
     suspend fun seedFakeData() = withContext(Dispatchers.IO) { FakeSeeder(database).seedIfEmpty() }

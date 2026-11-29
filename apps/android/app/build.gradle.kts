@@ -71,6 +71,7 @@ dependencies {
     implementation(libs.coil.network.okhttp)
     // 3.7 / H.11 Theater: video playback (HLS and progressive) and its Compose surface.
     implementation(libs.media3.exoplayer)
+    implementation(libs.media3.datasource.okhttp)
     implementation(libs.media3.exoplayer.hls)
     implementation(libs.media3.ui.compose)
     // ASMR audio: the background player and its lock-screen controls (player/PlaybackService).

@@ -1,4 +1,4 @@
-package app.echo.source.asmrone
+package app.echo.core.lyrics
 
 import app.echo.core.model.music.Lyric
 import app.echo.core.model.music.LyricLine

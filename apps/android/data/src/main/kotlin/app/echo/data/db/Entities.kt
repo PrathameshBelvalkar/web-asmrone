@@ -116,7 +116,13 @@ data class QueueStateEntity(
     val currentIndex: Int,
     val positionMs: Long,
     val playingFrom: String,
+    /** PlaySource: "PLAYING FROM WORK". */
+    @androidx.room.ColumnInfo(defaultValue = "WORK") val playSource: String = "WORK",
 )
+
+/** An artist followed on 1.6. */
+@Entity(tableName = "followed_artist")
+data class FollowedArtistEntity(@PrimaryKey val artistId: String, val name: String, val circle: Boolean, val imageUrl: String?, val followedAt: Long)
 
 /** A liked work (1.5 like toggle). */
 @Entity(tableName = "liked_work")

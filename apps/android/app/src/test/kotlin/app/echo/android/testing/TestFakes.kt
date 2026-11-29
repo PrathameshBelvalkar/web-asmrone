@@ -81,6 +81,12 @@ class FakePlaylists : PlaylistRepository {
     override suspend fun setWorkLiked(work: app.echo.data.model.Work, liked: Boolean) {
         likedWorkList.value = if (liked) likedWorkList.value + work else likedWorkList.value.filterNot { it.id == work.id }
     }
+    private val followed = MutableStateFlow<List<app.echo.data.model.Artist>>(emptyList())
+    override val following: Flow<List<app.echo.data.model.Artist>> = followed
+    override fun isFollowing(artistId: String) = followed.map { l -> l.any { it.id == artistId } }
+    override suspend fun setFollowing(artist: app.echo.data.model.Artist, following: Boolean) {
+        followed.value = followed.value.filterNot { it.id == artist.id } + if (following) listOf(artist) else emptyList()
+    }
     override suspend fun create(name: String): Long {
         val id = nextId++
         lists.value = lists.value + (id to (Playlist(id, name, 0) to emptyList()))
