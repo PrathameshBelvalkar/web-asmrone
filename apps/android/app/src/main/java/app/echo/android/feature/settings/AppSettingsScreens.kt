@@ -150,6 +150,7 @@ fun PlaybackScreen(playback: PlaybackSettings, onBack: () -> Unit, onPlayback: (
             steps = (SKIP_MAX - SKIP_MIN) / SKIP_STEP - 1,
             modifier = Modifier.fillMaxWidth().padding(horizontal = EchoSpacing.screenMargin),
         )
+        NoteCard(stringResource(R.string.settings_skip_note))
         GroupLabel(stringResource(R.string.settings_group_resume))
         SegmentedList {
             item {

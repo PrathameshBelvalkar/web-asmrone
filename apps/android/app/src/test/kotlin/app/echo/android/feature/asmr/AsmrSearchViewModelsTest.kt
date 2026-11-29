@@ -11,6 +11,12 @@ import app.echo.android.ui.readableQuery
 import app.echo.data.fake.FakeAsmrRepository
 import app.echo.data.fake.FakeConfig
 import app.echo.data.fake.FakePlayerController
+import app.echo.data.model.Artist
+import app.echo.data.model.AsmrSearchResults
+import app.echo.data.model.Work
+import app.echo.data.repository.AsmrRepository
+import app.echo.data.repository.ErrorKind
+import kotlinx.coroutines.flow.flow
 import app.echo.data.model.PlaylistPrivacy
 import app.echo.data.model.Section
 import app.echo.data.repository.Load
@@ -83,5 +89,46 @@ class AsmrSearchViewModelsTest {
         assertEquals("Ear Cleaning", "\$tag:Ear Cleaning\$".readableQuery())
         assertEquals("Maid sleep", " \$tag:Maid\$  sleep".readableQuery())
         assertEquals("rain", "rain".readableQuery())
+    }
+
+    /** Three pages of works, no tracks; the second page fails once. */
+    private class Paged(private val base: FakeAsmrRepository = FakeAsmrRepository(FakeConfig(latencyMs = 0))) : AsmrRepository by base {
+        var failOnce = false
+        val pages = mutableListOf<Int>()
+        override val searchesTracks = false
+        override fun search(query: String, page: Int) = flow<Load<AsmrSearchResults>> {
+            emit(Load.Loading)
+            pages += page
+            if (page == 2 && failOnce) {
+                failOnce = false
+                emit(Load.Error(ErrorKind.OFFLINE))
+            } else {
+                emit(Load.Content(AsmrSearchResults(listOf(Work("p$page", "Page $page", "C")), listOf(Artist("a", "A", 1)), emptyList(), hasMore = page < 3)))
+            }
+        }
+    }
+
+    @Test
+    fun `1_3 goes on page by page, and can try a failed page again`() = runTest {
+        val repo = Paged().apply { failOnce = true }
+        val vm = AsmrResultsViewModel("rain", repo, FakePlaylists(), FakePlayerController(backgroundScope))
+        vm.state.test {
+            var s = awaitItem()
+            while (s.results !is Load.Content) s = awaitItem()
+            assertEquals(listOf(ResultsFilter.ALL, ResultsFilter.WORKS, ResultsFilter.ARTISTS, ResultsFilter.PLAYLISTS), s.filters)
+            vm.loadMore()
+            while (!s.moreFailed) s = awaitItem()
+            vm.loadMore() // waits for "Try again"
+            vm.retryMore()
+            while ((s.results as Load.Content).value.works.size < 2) s = awaitItem()
+            vm.loadMore()
+            while ((s.results as Load.Content).value.hasMore) s = awaitItem()
+            val found = (s.results as Load.Content).value
+            assertEquals(listOf("p1", "p2", "p3"), found.works.map { it.id })
+            assertEquals(3, found.artists.single().workCount)
+            vm.loadMore()
+            assertEquals(listOf(1, 2, 2, 3), repo.pages)
+            cancelAndIgnoreRemainingEvents()
+        }
     }
 }

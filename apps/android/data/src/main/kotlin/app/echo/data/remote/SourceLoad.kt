@@ -38,6 +38,7 @@ fun <T> sourceLoad(onUnexpected: (Throwable) -> Unit = {}, block: suspend () -> 
             value == null -> Load.Empty
             value is Collection<*> && value.isEmpty() -> Load.Empty
             value is app.echo.data.model.Paged<*> && value.items.isEmpty() -> Load.Empty
+            value is app.echo.data.model.AsmrSearchResults && value.isEmpty -> Load.Empty
             else -> Load.Content(value)
         }
     } catch (e: CancellationException) {

@@ -236,7 +236,8 @@ public class HasmrSource(
     /** Every work on a listing, page by page, starting at [start] (a site path or full address). */
     private fun listingFeed(start: String): Feed<Shelf> = Feed.of(
         PagedData.continuous { continuation ->
-            val (cards, nextUrl) = HasmrParsers.parseListing(client.page(continuation ?: start), HasmrIds.SITE)
+            val address = continuation ?: start
+            val (cards, nextUrl) = HasmrParsers.parseListing(client.page(address), HasmrIds.resolve(HasmrIds.SITE, address).toString())
             Page(cardAlbums(cards).map(::itemShelf), nextUrl)
         },
     )

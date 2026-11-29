@@ -149,7 +149,7 @@ class RemoteAsmrRepository(
         Result.failure(e)
     }
 
-    private suspend fun firstPage(feed: Feed<SourceShelf>): List<Work> = firstPages(feed, 1).albums().distinctBy { it.id }.map { toWork(it) }
+    private suspend fun firstPage(feed: Feed<SourceShelf>): List<Work> = OpenFeed(feed.pagedDataOfFirst()).more()
 
     /** Home's tabs: Popular, New, and Recommended (Random where the site has no recommendations). */
     private fun tabs(lists: List<WorkList>): List<AsmrFeedKind> = listOfNotNull(
@@ -160,25 +160,43 @@ class RemoteAsmrRepository(
 
     override val feedHasPeriods: Boolean = false
 
-    /** A list opened in 1.4, where it has got to. */
-    private class OpenFeed(val paged: PagedData<SourceShelf>) {
-        var next: String? = null
-        val seen = mutableSetOf<String>()
+    /** A list opened in 1.4 or a search, where it has got to. */
+    private inner class OpenFeed(private val paged: PagedData<SourceShelf>) {
+        private var next: String? = null
+        private val seen = mutableSetOf<String>()
+        var hasMore = true
+            private set
+
+        /**
+         * The next works. Lists move while you scroll (and "random" repeats), so each work comes once; a page
+         * "Only SFW works" leaves (nearly) empty is followed by the next, a few at most.
+         */
+        suspend fun more(): List<Work> {
+            val out = mutableListOf<Work>()
+            var pages = 0
+            val enough = if (settings.settings.first().asmr.sfwOnly) ENOUGH else 1
+            while (hasMore && out.size < enough && pages < MAX_PAGES) {
+                val loaded = paged.loadPage(next)
+                pages++
+                next = loaded.continuation
+                hasMore = next != null
+                out += loaded.data.albums().filter { seen.add(it.id) }.map { toWork(it) }
+            }
+            return out
+        }
     }
 
-    private val openFeeds = java.util.concurrent.ConcurrentHashMap<Pair<SourceId, AsmrFeedKind>, OpenFeed>()
+    private val openFeeds = LruCache<String, OpenFeed>(20)
+
+    /** The feed opened under [key], or a new one for its first page. */
+    private suspend fun openFeed(key: String, page: Int, open: suspend () -> Feed<SourceShelf>): OpenFeed =
+        openFeeds[key]?.takeIf { page > 1 } ?: OpenFeed(open().pagedDataOfFirst()).also { openFeeds[key] = it }
 
     override fun feed(kind: AsmrFeedKind, period: FeedPeriod, page: Int): Flow<Load<Paged<Work>>> = loadFromActive { source ->
-        val key = source to kind
-        val open = openFeeds[key]?.takeIf { page > 1 } ?: run {
-            val feed = service.forSource(source).loadList(kind.list()) ?: throw SourceError.NotSupported("$kind on ${source.id}")
-            OpenFeed(feed.pagedDataOfFirst()).also { openFeeds[key] = it }
+        val open = openFeed("${source.id} list $kind", page) {
+            service.forSource(source).loadList(kind.list()) ?: throw SourceError.NotSupported("$kind on ${source.id}")
         }
-        val loaded = open.paged.loadPage(open.next)
-        open.next = loaded.continuation
-        // Lists move while you scroll (and "random" repeats): each work once.
-        val works = loaded.data.albums().filter { open.seen.add(it.id) }.map { toWork(it) }
-        Paged(works, page, hasMore = loaded.continuation != null)
+        Paged(open.more(), page, hasMore = open.hasMore)
     }
 
     // 1.5 Work
@@ -233,14 +251,17 @@ class RemoteAsmrRepository(
 
     // 1.2 / 1.3 Search
 
-    override fun search(query: String): Flow<Load<AsmrSearchResults>> = loadFromActive { source ->
-        val works = firstPages(service.forSource(source).loadSearchFeed(query), 1).albums().map { toWork(it) }
+    override val searchesTracks: Boolean = false
+
+    override fun search(query: String, page: Int): Flow<Load<AsmrSearchResults>> = loadFromActive { source ->
+        val open = openFeed("${source.id} search $query", page) { service.forSource(source).loadSearchFeed(query) }
+        val works = open.more()
         val words = query.lowercase().split(' ').filter { it.isNotBlank() }
         val artists = works.flatMap { w -> w.voiceActorIds.zip(w.voiceActors) + listOfNotNull(w.circleId?.let { it to w.circle }) }
             .distinctBy { it.first }
             .filter { (_, name) -> words.any { it in name.lowercase() } }
             .map { (artistId, name) -> Artist(artistId, name, works.count { artistId in it.voiceActorIds || it.circleId == artistId }) }
-        AsmrSearchResults(works = works, artists = artists, tracks = emptyList())
+        AsmrSearchResults(works = works, artists = artists, tracks = emptyList(), hasMore = open.hasMore)
     }
 
     override fun trendingSearches(): Flow<List<String>> = flow { emit(emptyList()) }
@@ -402,6 +423,9 @@ class RemoteAsmrRepository(
         private fun WorkList.kind() = AsmrFeedKind.valueOf(name)
         private fun AsmrFeedKind.list() = WorkList.valueOf(name)
 
+        /** Works a filtered page should bring, and how many of the source's pages may be read for them. */
+        private const val ENOUGH = 6
+        private const val MAX_PAGES = 4
         private const val APPEARS_WITH = 12
         private const val SUGGESTIONS = 8
         /** asmr.one circles: opened by name, like its voice actors. */

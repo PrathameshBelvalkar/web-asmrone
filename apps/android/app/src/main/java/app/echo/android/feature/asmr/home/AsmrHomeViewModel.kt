@@ -3,6 +3,7 @@ package app.echo.android.feature.asmr.home
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.echo.data.model.Section
+import app.echo.data.remote.AsmrRouting
 import app.echo.data.repository.AsmrRepository
 import app.echo.data.repository.LibraryRepository
 import app.echo.data.repository.Load
@@ -23,12 +24,14 @@ class AsmrHomeViewModel(
     asmr: AsmrRepository,
     library: LibraryRepository,
     player: PlayerController,
+    /** Continue listening shows this source's works only (the Library has everything). */
+    sourceId: String,
 ) : ViewModel() {
     private val reload = MutableStateFlow(0)
 
     val state: StateFlow<AsmrHomeUiState> = combine(
         reload.flatMapLatest { asmr.home() },
-        library.continueIn(Section.ASMR),
+        library.continueIn(Section.ASMR).map { list -> list.filter { AsmrRouting.ownerOf(it.id).id == sourceId } },
         player.state.map { it.current?.id }.distinctUntilChanged(),
     ) { home, continueListening, playing ->
         when (home) {

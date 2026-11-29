@@ -255,7 +255,7 @@ class RemoteAsmrRepositoryTest {
     @Test
     fun `a hidden source is not active, but its saved works still open`() = runTest {
         settings.setLastSource("jasmr")
-        assertEquals(Load.Empty, repo.search("Work").result().let { if (it is Load.Content && it.value.works.isEmpty()) Load.Empty else it })
+        assertEquals(Load.Empty, repo.search("Work").result())
         assertEquals("EN:Work", repo.work(jasmrWork.id).result().value().title)
     }
 

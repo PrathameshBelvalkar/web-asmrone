@@ -357,7 +357,10 @@ export class HasmrExtension implements MusicExtension {
     return feedOfPaged(
       PagedData.continuous<Shelf>(async (continuation) => {
         const address = continuation ?? start;
-        const { cards, nextUrl } = parseListing(await this.client.page(address), HASMR_SITE);
+        const { cards, nextUrl } = parseListing(
+          await this.client.page(address),
+          new URL(address, HASMR_SITE).href,
+        );
         const albums = await this.cardAlbums(cards);
         return { data: albums.map(itemShelf), continuation: nextUrl };
       }),

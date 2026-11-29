@@ -41,7 +41,10 @@ interface AsmrRepository {
     fun work(id: String): Flow<Load<Work>>
     /** By id or by name (work chips carry names). */
     fun artist(id: String): Flow<Load<ArtistPage>>
-    fun search(query: String): Flow<Load<AsmrSearchResults>>
+    /** 1.3: a page of results (the first is 1; the next ones in order). */
+    fun search(query: String, page: Int = 1): Flow<Load<AsmrSearchResults>>
+    /** Whether [search] finds single tracks (the real sites list works only). */
+    val searchesTracks: Boolean
     /** 1.2 TRENDING chips. */
     fun trendingSearches(): Flow<List<String>>
     /** 1.2 SUGGESTIONS while typing. */

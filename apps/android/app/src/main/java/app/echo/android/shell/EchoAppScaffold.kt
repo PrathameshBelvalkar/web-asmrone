@@ -34,6 +34,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -109,7 +111,7 @@ fun EchoAppScaffold(vm: ShellViewModel, start: Route, nav: NavHostController = r
     val tipAnchors = remember { TipAnchors() }
     var tourStep by rememberSaveable { mutableIntStateOf(0) }
     val sheet = rememberPlayerSheetState()
-    val playerVm = echoViewModel { PlayerViewModel(it.player, it.playlists) { t -> it.asmr.lyrics(t) } }
+    val playerVm = echoViewModel { PlayerViewModel(it.player, it.playlists, it.settings.settings.map { s -> s.playback.skipSeconds }.distinctUntilChanged()) { t -> it.asmr.lyrics(t) } }
     val playerState by playerVm.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -148,6 +150,7 @@ fun EchoAppScaffold(vm: ShellViewModel, start: Route, nav: NavHostController = r
             override fun openProfile() { showProfile = true }
             override fun playSample() = vm.playSample()
             override fun play(tracks: List<Track>, index: Int, playingFrom: String, source: PlaySource) {
+                if (tracks.isEmpty()) return
                 vm.player.play(tracks, index, playingFrom, source)
                 playerPage = PlayerPage.NowPlaying
                 sheet.expand()
@@ -316,6 +319,8 @@ fun EchoAppScaffold(vm: ShellViewModel, start: Route, nav: NavHostController = r
                 if (source != shell.source) {
                     vm.selectSource(source)
                     tab = Tab.HOME
+                    // What the tabs kept is the old source's.
+                    Tab.entries.forEach { nav.clearBackStack(SectionNav.root(shell.source.section, it)) }
                     // Switching section clears the back stack to that section's Home (§10.2).
                     nav.navigate(SectionNav.root(source.section, Tab.HOME)) { popUpTo(nav.graph.id) { inclusive = true } }
                 }

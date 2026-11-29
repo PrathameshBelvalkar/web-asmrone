@@ -50,6 +50,19 @@ describe('hentaiasmr.moe parsers', () => {
     expect(listing.nextUrl).toBe(`${SITE}/page/3`);
   });
 
+  it('goes on to the next page of a search or an order, not of Latest', () => {
+    const page = (next: string) => `<link rel="next" href="${next}" />`;
+    expect(parseListing(page(`${SITE}/page/2`), `${SITE}/?filter=popular`).nextUrl).toBe(
+      `${SITE}/page/2?filter=popular`,
+    );
+    const search = parseListing(page(`${SITE}/search/a%20b/page/3`), `${SITE}/page/2?s=a%20b`);
+    expect(search.nextUrl).toBe(`${SITE}/page/3?s=a%20b`);
+    expect(isAllowedAddress(new URL(search.nextUrl ?? ''))).toBe(true);
+    expect(parseListing(page(`${SITE}/tag/x/page/2`), `${SITE}/tag/x`).nextUrl).toBe(
+      `${SITE}/tag/x/page/2`,
+    );
+  });
+
   it('never picks up the hidden trap page from the front page', () => {
     const listing = parseListing(fixture('home.html'), SITE);
     expect(listing.cards.length).toBeGreaterThan(0);

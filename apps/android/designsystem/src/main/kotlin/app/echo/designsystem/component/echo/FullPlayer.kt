@@ -1,6 +1,19 @@
 package app.echo.designsystem.component.echo
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.input.pointer.pointerInput
+import app.echo.designsystem.theme.EchoShapes
+import kotlinx.coroutines.delay
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
@@ -88,6 +101,9 @@ fun FullPlayer(
     onSpeed: () -> Unit,
     modifier: Modifier = Modifier,
     labels: FullPlayerLabels = FullPlayerLabels(),
+    /** Double-tap on the cover's right (true) or left half. */
+    onSkip: (forward: Boolean) -> Unit = {},
+    skipSeconds: Int = 10,
 ) {
     Column(modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = EchoSpacing.xs), verticalAlignment = Alignment.CenterVertically) {
@@ -105,7 +121,7 @@ fun FullPlayer(
             val compact = maxHeight < CompactHeight
             if (maxWidth > maxHeight) {
                 Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-                    PlayerCover(state.cover, actions, Modifier.weight(1f).fillMaxHeight().padding(start = EchoSpacing.sectionPadding))
+                    PlayerCover(state.cover, actions, onSkip, skipSeconds, Modifier.weight(1f).fillMaxHeight().padding(start = EchoSpacing.sectionPadding))
                     Column(Modifier.weight(1.2f).verticalScroll(rememberScrollState())) {
                         PlayerDetails(state, onLike)
                         PlayerControls(state.playback, actions, Modifier.padding(top = EchoSpacing.s))
@@ -115,7 +131,7 @@ fun FullPlayer(
             } else {
                 Column(Modifier.fillMaxSize()) {
                     PlayerCover(
-                        state.cover, actions,
+                        state.cover, actions, onSkip, skipSeconds,
                         Modifier.weight(1f).fillMaxWidth().padding(horizontal = EchoSpacing.sectionPadding, vertical = EchoSpacing.s),
                     )
                     PlayerDetails(state, onLike, Modifier.padding(top = EchoSpacing.s))
@@ -140,9 +156,12 @@ fun FullPlayer(
 /** Below this, the Next tile gives its room to the cover. */
 private val CompactHeight = 620.dp
 
-/** The largest square that fits, up to [MaxCover]; swipe left for the next track, right for the previous. */
+/**
+ * The largest square that fits, up to [MaxCover]; swipe left for the next track, right for the previous. A double-tap on
+ * its left or right half skips back or forward, and says by how much.
+ */
 @Composable
-private fun PlayerCover(cover: Any?, actions: PlaybackActions, modifier: Modifier) {
+private fun PlayerCover(cover: Any?, actions: PlaybackActions, onSkip: (Boolean) -> Unit, skipSeconds: Int, modifier: Modifier) {
     val scope = rememberCoroutineScope()
     val shift = remember { Animatable(0f) }
     val spec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
@@ -150,6 +169,15 @@ private fun PlayerCover(cover: Any?, actions: PlaybackActions, modifier: Modifie
     BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
         val side = minOf(maxWidth, maxHeight, MaxCover)
         val widthPx = with(LocalDensity.current) { side.toPx() }
+        // The skip shown for a moment after a double-tap; the count restarts it.
+        var skipped by remember { mutableStateOf<Pair<Boolean, Int>?>(null) }
+        LaunchedEffect(skipped) {
+            if (skipped != null) {
+                delay(SKIP_HINT_MS)
+                skipped = null
+            }
+        }
+        val skip by rememberUpdatedState(onSkip)
         Crossfade(
             cover,
             Modifier
@@ -157,6 +185,15 @@ private fun PlayerCover(cover: Any?, actions: PlaybackActions, modifier: Modifie
                 .graphicsLayer {
                     translationX = shift.value
                     alpha = 1f - (kotlin.math.abs(shift.value) / widthPx).coerceIn(0f, 1f) * 0.6f
+                }
+                .pointerInput(Unit) {
+                    detectTapGestures(
+                        onDoubleTap = { at ->
+                            val forward = at.x > size.width / 2
+                            skip(forward)
+                            skipped = forward to (skipped?.second ?: 0) + 1
+                        },
+                    )
                 }
                 .draggable(
                     state = rememberDraggableState { delta -> scope.launch { shift.snapTo(shift.value + delta) } },
@@ -169,8 +206,24 @@ private fun PlayerCover(cover: Any?, actions: PlaybackActions, modifier: Modifie
             animationSpec = fade,
             label = "cover",
         ) { image -> CoverImage(image, null, Modifier.fillMaxSize(), shape = MaterialTheme.shapes.extraLarge) }
+        // Kept while it fades out.
+        var last by remember { mutableStateOf(true) }
+        skipped?.let { last = it.first }
+        AnimatedVisibility(
+            skipped != null, Modifier.align(if (last) Alignment.CenterEnd else Alignment.CenterStart).padding(EchoSpacing.l),
+            enter = fadeIn(fade), exit = fadeOut(fade),
+        ) {
+            Surface(shape = EchoShapes.Full, color = MaterialTheme.colorScheme.inverseSurface) {
+                Text(
+                    (if (last) "+" else "−") + "$skipSeconds s", style = MaterialTheme.typography.titleMediumEmphasized,
+                    modifier = Modifier.padding(horizontal = EchoSpacing.l, vertical = EchoSpacing.s),
+                )
+            }
+        }
     }
 }
+
+private const val SKIP_HINT_MS = 700L
 
 private val MaxCover = 480.dp
 

@@ -1,5 +1,14 @@
 package app.echo.android.feature.asmr.artist
 
+import android.widget.Toast
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.text.style.TextOverflow
+import app.echo.core.SourceId
+import app.echo.data.model.Track
+import app.echo.designsystem.component.echo.ArtistImage
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import app.echo.designsystem.component.echo.CoverKeys
 import androidx.compose.ui.res.painterResource
 import androidx.compose.material3.Icon
@@ -52,8 +61,6 @@ import app.echo.data.repository.AsmrRepository
 import app.echo.data.repository.Load
 import app.echo.data.repository.PlaySource
 import app.echo.designsystem.component.echo.CoverCard
-import app.echo.designsystem.component.echo.CoverImage
-import app.echo.designsystem.component.echo.IdolCard
 import app.echo.designsystem.component.echo.ShelfHeader
 import app.echo.designsystem.component.m3e.ButtonStyle
 import app.echo.designsystem.component.m3e.CoverRow
@@ -65,7 +72,6 @@ import app.echo.designsystem.icon.EchoIcons
 import app.echo.designsystem.preview.EchoPreviewTheme
 import app.echo.designsystem.preview.EchoPreviewThemes
 import app.echo.designsystem.preview.EchoScreenPreviews
-import app.echo.designsystem.theme.EchoShapes
 import app.echo.designsystem.theme.EchoTheme
 import app.echo.designsystem.tokens.EchoSizes
 import app.echo.designsystem.tokens.EchoSpacing
@@ -77,34 +83,73 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 
 @OptIn(ExperimentalCoroutinesApi::class)
-class AsmrArtistViewModel(private val id: String, asmr: AsmrRepository) : ViewModel() {
+class AsmrArtistViewModel(private val id: String, private val asmr: AsmrRepository) : ViewModel() {
     private val reload = MutableStateFlow(0)
     val state: StateFlow<Load<ArtistPage>> = reload.flatMapLatest { asmr.artist(id) }
         .stateIn(viewModelScope, SharingStarted.Lazily, Load.Loading)
     fun retry() { reload.value++ }
+
+    private val _preparing = MutableStateFlow(false)
+    /** Play was tapped: the tracks of a work are being read. */
+    val preparing: StateFlow<Boolean> = _preparing
+
+    /**
+     * Play or Shuffle. The sites list an artist's works without their tracks, so a work is opened first: the first one
+     * that has any (shuffled: a random one). Null when none of them could be opened.
+     */
+    fun tracks(shuffle: Boolean, onTracks: (List<Track>?) -> Unit) {
+        val works = (state.value as? Load.Content)?.value?.popular ?: return
+        if (_preparing.value) return
+        val listed = works.flatMap { it.tracks }
+        if (listed.isNotEmpty()) return onTracks(if (shuffle) listed.shuffled() else listed)
+        _preparing.value = true
+        viewModelScope.launch {
+            val found = (if (shuffle) works.shuffled() else works).take(TRIES).firstNotNullOfOrNull { work ->
+                (asmr.work(work.id).first { it !is Load.Loading } as? Load.Content)?.value?.tracks?.ifEmpty { null }
+            }
+            _preparing.value = false
+            onTracks(if (shuffle) found?.shuffled() else found)
+        }
+    }
+
+    private companion object {
+        const val TRIES = 3
+    }
 }
 
 @Composable
 fun AsmrArtistRoute(id: String, shell: ShellActions, contentPadding: PaddingValues) {
     val vm = echoViewModel(key = "artist:$id") { AsmrArtistViewModel(id, it.asmr) }
     val state by vm.state.collectAsStateWithLifecycle()
+    val preparing by vm.preparing.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val nothingToPlay = stringResource(R.string.artist_nothing_to_play)
     // Following isn't stored yet (no account, no table): it is kept for this screen only.
     var following by rememberSaveable(id) { mutableStateOf(false) }
     AsmrArtistScreen(
         state = state, following = following, contentPadding = contentPadding,
         onBack = shell::back, onSearch = { shell.open(Route.AsmrSearch) },
         onPlay = { shuffle ->
-            (state as? Load.Content)?.value?.let { page ->
-                val tracks = page.popular.flatMap { it.tracks }.let { if (shuffle) it.shuffled() else it }
-                shell.play(tracks, 0, page.artist.name, PlaySource.ARTIST)
+            vm.tracks(shuffle) { tracks ->
+                val name = (state as? Load.Content)?.value?.artist?.name.orEmpty()
+                if (tracks != null) shell.play(tracks, 0, name, PlaySource.ARTIST)
+                else Toast.makeText(context, nothingToPlay, Toast.LENGTH_SHORT).show()
             }
         },
         onFollow = { following = !following },
         onWork = { shell.open(Route.Work(it)) },
         onArtist = { shell.open(Route.Artist(it)) },
         onRetry = vm::retry,
-        onAllWorks = { shell.open(Route.AsmrResults(it)) },
+        onAllWorks = { shell.open(Route.AsmrResults(artistQuery(id, it))) },
+        preparing = preparing,
     )
+}
+
+/** "See all" of an artist: their own search on asmr.one ($va:name$, $circle:name$), their name elsewhere. */
+internal fun artistQuery(id: String, name: String): String = when {
+    AsmrRouting.ownerOf(id) != SourceId.ASMRONE -> name
+    id.startsWith("circle:") -> "\$circle:$name\$"
+    else -> "\$va:$name\$"
 }
 
 /** Figma 1.6 Artist (35:666). */
@@ -123,6 +168,7 @@ fun AsmrArtistScreen(
     modifier: Modifier = Modifier,
     /** A shelf arrow: search results for the artist's name. */
     onAllWorks: (String) -> Unit = {},
+    preparing: Boolean = false,
 ) {
     Column(modifier.fillMaxSize().testTag("screen:1.6")) {
         EchoSmallAppBar(title = "", onBack = onBack) {
@@ -134,8 +180,8 @@ fun AsmrArtistScreen(
                 item { ArtistHeader(page) }
                 item {
                     EchoButtonGroup(Modifier.padding(vertical = EchoSpacing.s)) {
-                        EchoButton(stringResource(R.string.work_play), { onPlay(false) }, icon = EchoIcons.PlayArrowFilled)
-                        EchoButton(stringResource(R.string.work_shuffle), { onPlay(true) }, style = ButtonStyle.Tonal, icon = EchoIcons.Shuffle)
+                        EchoButton(stringResource(R.string.work_play), { onPlay(false) }, icon = EchoIcons.PlayArrowFilled, enabled = !preparing)
+                        EchoButton(stringResource(R.string.work_shuffle), { onPlay(true) }, style = ButtonStyle.Tonal, icon = EchoIcons.Shuffle, enabled = !preparing)
                         EchoButton(
                             stringResource(if (following) R.string.artist_following else R.string.artist_follow), onFollow,
                             style = if (following) ButtonStyle.Tonal else ButtonStyle.Outlined,
@@ -143,13 +189,21 @@ fun AsmrArtistScreen(
                         )
                     }
                 }
-                shelf(R.string.artist_popular, page.popular, onWork) { onAllWorks(page.artist.name) }
+                // The sites list an artist's works in one order only: once, then.
+                if (page.popular != page.latest) shelf(R.string.artist_popular, page.popular, onWork) { onAllWorks(page.artist.name) }
                 shelf(R.string.artist_latest, page.latest, onWork) { onAllWorks(page.artist.name) }
                 if (page.appearsWith.isNotEmpty()) {
                     item { ShelfHeader(stringResource(R.string.artist_appears_with)) }
                     item {
                         CoverRow(page.appearsWith.size) { i ->
-                            page.appearsWith[i].let { IdolCard(it.name, null, it.imageUrl, { onArtist(it.id) }, width = 88.dp) }
+                            val a = page.appearsWith[i]
+                            Column(
+                                Modifier.width(88.dp).clickable { onArtist(a.id) },
+                                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(EchoSpacing.xs),
+                            ) {
+                                ArtistImage(a.imageUrl, Modifier.size(88.dp))
+                                Text(a.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
                         }
                     }
                 }
@@ -161,7 +215,7 @@ fun AsmrArtistScreen(
 private fun androidx.compose.foundation.lazy.LazyListScope.shelf(title: Int, works: List<Work>, onWork: (String) -> Unit, onAll: () -> Unit) {
     if (works.isEmpty()) return
     item { ShelfHeader(stringResource(title), onClick = onAll) }
-    item { CoverRow(works.size) { i -> works[i].let { CoverCard(it.title, it.circle, it.coverUrl, { onWork(it.id) }, sharedKey = CoverKeys.work(it.id)) } } }
+    item { CoverRow(works.size) { i -> works[i].let { CoverCard(it.title, it.circle.ifEmpty { null }, it.coverUrl, { onWork(it.id) }, sharedKey = CoverKeys.work(it.id)) } } }
 }
 
 /** The artist's ⋮: Share and Open on its site (when it has a page there). */
@@ -199,7 +253,7 @@ private fun ArtistHeader(page: ArtistPage) {
         horizontalArrangement = Arrangement.spacedBy(EchoSpacing.l),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        CoverImage(page.artist.imageUrl, page.artist.name, Modifier.size(EchoSizes.avatarArtist), shape = EchoShapes.Full)
+        ArtistImage(page.artist.imageUrl, Modifier.size(EchoSizes.avatarArtist))
         Column {
             Text(page.artist.name, style = MaterialTheme.typography.headlineLarge, modifier = Modifier.semantics { heading() })
             Text(

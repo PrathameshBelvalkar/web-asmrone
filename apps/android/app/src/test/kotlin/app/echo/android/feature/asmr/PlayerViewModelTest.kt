@@ -29,7 +29,7 @@ class PlayerViewModelTest {
     fun `like follows the current track and is stored`() = runTest {
         val player = FakePlayerController(backgroundScope)
         val playlists = FakePlaylists()
-        val vm = PlayerViewModel(player, playlists, FakeAsmrRepository(FakeConfig(latencyMs = 0))::lyrics)
+        val vm = PlayerViewModel(player, playlists, lyrics = FakeAsmrRepository(FakeConfig(latencyMs = 0))::lyrics)
         player.play(tracks, 1, "Whispered bedtime story", PlaySource.WORK)
         vm.state.test {
             var s = awaitItem()
@@ -46,7 +46,7 @@ class PlayerViewModelTest {
     @Test
     fun `the lyric line follows the position`() = runTest {
         val player = FakePlayerController(backgroundScope)
-        val vm = PlayerViewModel(player, FakePlaylists(), FakeAsmrRepository(FakeConfig(latencyMs = 0))::lyrics)
+        val vm = PlayerViewModel(player, FakePlaylists(), lyrics = FakeAsmrRepository(FakeConfig(latencyMs = 0))::lyrics)
         player.play(tracks, 0)
         player.playPause()
         vm.state.test {
@@ -63,7 +63,7 @@ class PlayerViewModelTest {
     @Test
     fun `sleep choices`() = runTest {
         val player = FakePlayerController(backgroundScope)
-        val vm = PlayerViewModel(player, FakePlaylists(), FakeAsmrRepository(FakeConfig(latencyMs = 0))::lyrics)
+        val vm = PlayerViewModel(player, FakePlaylists(), lyrics = FakeAsmrRepository(FakeConfig(latencyMs = 0))::lyrics)
         player.play(tracks, 0)
         vm.setSleep(SleepChoice.MIN_30)
         assertNotNull(player.state.value.sleepAt)
@@ -79,5 +79,22 @@ class PlayerViewModelTest {
         assertEquals("1.0×", formatSpeed(1f))
         assertEquals("1.25×", formatSpeed(1.25f))
         assertEquals("0.75×", formatSpeed(0.75f))
+    }
+
+    @Test
+    fun `a double-tap skips by the S9 length, within the track`() = runTest {
+        val player = FakePlayerController(backgroundScope)
+        val vm = PlayerViewModel(player, FakePlaylists(), kotlinx.coroutines.flow.flowOf(25), FakeAsmrRepository(FakeConfig(latencyMs = 0))::lyrics)
+        player.play(tracks, 0)
+        vm.state.test {
+            var s = awaitItem()
+            while (s.player.current == null || s.skipSeconds != 25) s = awaitItem()
+            vm.skip(forward = true)
+            assertEquals(25_000L, player.state.value.positionMs)
+            vm.skip(forward = false)
+            vm.skip(forward = false)
+            assertEquals(0L, player.state.value.positionMs)
+            cancelAndIgnoreRemainingEvents()
+        }
     }
 }

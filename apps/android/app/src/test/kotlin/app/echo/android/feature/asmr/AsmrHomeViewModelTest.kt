@@ -26,7 +26,7 @@ class AsmrHomeViewModelTest {
 
     @Test
     fun `loading then the feed with continue listening`() = runTest {
-        val vm = AsmrHomeViewModel(FakeAsmrRepository(FakeConfig(latencyMs = 0)), FakeLibrary(listOf(continueItem)), FakePlayerController(backgroundScope))
+        val vm = AsmrHomeViewModel(FakeAsmrRepository(FakeConfig(latencyMs = 0)), FakeLibrary(listOf(continueItem, continueItem.copy(id = "jnet:RJ1"), continueItem.copy(id = "hasmr:rj1"))), FakePlayerController(backgroundScope), "asmrone")
         vm.state.test {
             var s = awaitItem()
             if (s is AsmrHomeUiState.Loading) s = awaitItem()
@@ -41,7 +41,7 @@ class AsmrHomeViewModelTest {
     @Test
     fun `offline shows the error, retry reloads`() = runTest {
         val config = FakeConfig(latencyMs = 0, forced = ForcedState.Error(ErrorKind.OFFLINE))
-        val vm = AsmrHomeViewModel(FakeAsmrRepository(config), FakeLibrary(), FakePlayerController(backgroundScope))
+        val vm = AsmrHomeViewModel(FakeAsmrRepository(config), FakeLibrary(), FakePlayerController(backgroundScope), "asmrone")
         vm.state.test {
             var s = awaitItem()
             while (s is AsmrHomeUiState.Loading) s = awaitItem()
@@ -56,7 +56,7 @@ class AsmrHomeViewModelTest {
     @Test
     fun `the playing track is marked`() = runTest {
         val player = FakePlayerController(backgroundScope)
-        val vm = AsmrHomeViewModel(FakeAsmrRepository(FakeConfig(latencyMs = 0)), FakeLibrary(), player)
+        val vm = AsmrHomeViewModel(FakeAsmrRepository(FakeConfig(latencyMs = 0)), FakeLibrary(), player, "asmrone")
         vm.state.test {
             var s = awaitItem()
             while (s !is AsmrHomeUiState.Content) s = awaitItem()

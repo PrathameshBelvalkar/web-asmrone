@@ -88,7 +88,8 @@ class FakeAsmrRepository(private val config: FakeConfig) : AsmrRepository {
             ArtistPage(a, popular = works, latest = works.reversed(), appearsWith = c.artists.filter { it.name in names })
         }
     }
-    override fun search(query: String) = config.serve {
+    override val searchesTracks = true
+    override fun search(query: String, page: Int) = config.serve {
         val words = query.trim().split(' ').filter { it.isNotBlank() }
         fun String.hit() = words.any { matches(it) }
         val works = c.works.filter { it.title.hit() || it.circle.hit() || it.tags.any { t -> t.hit() } }

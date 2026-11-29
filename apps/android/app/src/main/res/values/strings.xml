@@ -38,6 +38,9 @@
 
     <!-- Full player labels -->
     <string name="player_no_artist">This track has no artist page.</string>
+    <string name="player_skip_back">Skip back</string>
+    <string name="player_skip_forward">Skip forward</string>
+    <string name="settings_skip_note">Double-tap the left or right of the cover in the player, or use the skip buttons on the lock screen.</string>
     <string name="player_failed">Couldn’t play this track. Press play to try again.</string>
     <string name="player_next">Next</string>
     <string name="player_up_next">Up next</string>
@@ -102,9 +105,18 @@
         <item quantity="one">%1$d track</item>
         <item quantity="other">%1$d tracks</item>
     </plurals>
-    <string name="results_works_count">%1$d works</string>
-    <string name="results_no_matches_title">No matches</string>
-    <string name="results_no_matches_body">Nothing on this source matches “%1$s”.</string>
+    <plurals name="results_works_found">
+        <item quantity="one">%1$d work</item>
+        <item quantity="other">%1$d works</item>
+    </plurals>
+    <string name="results_no_matches_title">No results</string>
+    <string name="results_no_matches_body">Nothing on %1$s matches “%2$s”. Check the spelling, or try fewer or other words.</string>
+    <string name="results_none_tracks">No tracks found</string>
+    <string name="results_none_artists">No artists found</string>
+    <string name="results_none_playlists">No playlists found</string>
+    <string name="results_none_playlists_body">None of your playlists is called “%1$s”.</string>
+    <string name="results_change_search">Change search</string>
+    <string name="results_show_all">Show all results</string>
 
     <!-- 1.4 Feed -->
     <string name="asmr_feed_subtitle">%1$s · %2$,d works</string>
@@ -129,6 +141,7 @@
     <!-- 1.6 Artist -->
     <string name="artist_voice_actor">Voice actor · %1$d works</string>
     <string name="artist_circle">Circle · %1$d works</string>
+    <string name="artist_nothing_to_play">No tracks to play for this artist.</string>
     <string name="artist_follow">Follow</string>
     <string name="artist_following">Following</string>
     <string name="artist_popular">Popular works</string>
@@ -376,7 +389,7 @@
     <string name="settings_prefs_subtitle">%1$s · changes apply straight away</string>
     <string name="settings_group_browse">Browse</string>
     <string name="settings_subtitles_only">Only show works with subtitles</string>
-    <string name="settings_sfw_only">Only show SFW works in search</string>
+    <string name="settings_sfw_only">Only show SFW works</string>
     <string name="settings_group_source">Source</string>
     <string name="settings_mirror">Site mirror</string>
     <string name="settings_translation">Translation language</string>

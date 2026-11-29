@@ -148,6 +148,16 @@ class HasmrTest {
         }
     }
 
+    @Test
+    fun `goes on to the next page of a search or an order, not of Latest`() {
+        fun next(rel: String, page: String) = HasmrParsers.parseListing("<link rel=\"next\" href=\"$rel\" />", page).nextUrl
+        assertEquals("$site/page/2?filter=popular", next("$site/page/2", "$site/?filter=popular"))
+        val search = next("$site/search/a%20b/page/3", "$site/page/2?s=a%20b")
+        assertEquals("$site/page/3?s=a%20b", search)
+        assertTrue(HasmrClient.isAllowedAddress(search!!.toHttpUrl()))
+        assertEquals("$site/tag/x/page/2", next("$site/tag/x/page/2", "$site/tag/x"))
+    }
+
     // --- audio on other servers ---
 
     @Test

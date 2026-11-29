@@ -122,7 +122,7 @@ class AsmrFeedViewModel(private val kind: AsmrFeedKind, private val asmr: AsmrRe
 @Composable
 fun AsmrFeedRoute(tab: Int, shell: ShellActions, sourceName: String, contentPadding: PaddingValues) {
     val kind = AsmrFeedKind.entries[(tab - 1).coerceIn(AsmrFeedKind.entries.indices)]
-    val vm = echoViewModel(key = "feed:$kind") { AsmrFeedViewModel(kind, it.asmr) }
+    val vm = echoViewModel(key = "feed:$sourceName:$kind") { AsmrFeedViewModel(kind, it.asmr) }
     val state by vm.state.collectAsStateWithLifecycle()
     AsmrFeedScreen(
         state = state, sourceName = sourceName, contentPadding = contentPadding,

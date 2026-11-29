@@ -58,5 +58,17 @@ export function parseListing(html: string, pageUrl: string): HasmrListing {
     });
   });
   const next = $('link[rel="next"]').attr('href') ?? null;
-  return { cards, nextUrl: next ? new URL(next, pageUrl).href : null };
+  return { cards, nextUrl: next ? nextPage(new URL(next, pageUrl), new URL(pageUrl)) : null };
+}
+
+/**
+ * The page after `current`. For a search or an order (`?s=`, `?filter=`) the page's own rel="next" is
+ * wrong: it drops the filter (the next page of Latest) or names another address for the search. Those
+ * pages' own buttons go to `/page/N?…` instead.
+ */
+function nextPage(next: URL, current: URL): string {
+  const number = /\/page\/(\d+)\/?$/.exec(next.pathname)?.[1];
+  const filtered = current.searchParams.has('s') || current.searchParams.has('filter');
+  if (!number || !filtered) return next.href;
+  return new URL(`/page/${number}${current.search}`, HASMR_SITE).href;
 }

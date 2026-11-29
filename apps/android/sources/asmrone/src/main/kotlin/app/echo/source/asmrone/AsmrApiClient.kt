@@ -51,6 +51,9 @@ public class AsmrApiClient(
     public fun mirror(): String = settings()?.getString(KEY_MIRROR) ?: DEFAULT_MIRROR
     public fun baseUrl(): String = "https://api.${mirror()}.com/api"
     public fun language(): TranslationLanguage = Languages.forCode(settings()?.getString(KEY_LANGUAGE))
+    /** "Only works with subtitles": asked of the site, so its pages are full (Node only filters what comes back). */
+    private fun subtitle() = if (onlySubtitled()) "1" else "0"
+
     private fun onlySubtitled() = settings()?.getBoolean(KEY_ONLY_SUBTITLED) == true
     private fun sfw() = settings()?.getBoolean(KEY_ONLY_SFW) == true
 
@@ -73,18 +76,18 @@ public class AsmrApiClient(
     }
 
     public suspend fun getPopularWorks(page: Int = 1, keyword: String = " "): WorksResponse =
-        postWorks("${baseUrl()}/recommender/popular", mapOf("keyword" to keyword, "page" to page, "subtitle" to 0))
+        postWorks("${baseUrl()}/recommender/popular", mapOf("keyword" to keyword, "page" to page, "subtitle" to subtitle().toInt()))
 
     public suspend fun getRecommendedWorks(page: Int = 1, keyword: String = " "): WorksResponse = postWorks(
         "${baseUrl()}/recommender/recommend-for-user",
-        mapOf("keyword" to keyword, "recommenderUuid" to uuid, "page" to page, "subtitle" to 0),
+        mapOf("keyword" to keyword, "recommenderUuid" to uuid, "page" to page, "subtitle" to subtitle().toInt()),
     )
 
     /** [seed]: the shuffle of `order = "random"`, the same on every page. */
     public suspend fun getWorks(page: Int = 1, order: String = "release", sort: String = "desc", seed: Int? = null): WorksResponse =
         getFilteredWorks(
             "${baseUrl()}/works",
-            mapOf("order" to order, "sort" to sort, "page" to "$page", "subtitle" to "0") + listOfNotNull(seed?.let { "seed" to "$it" }),
+            mapOf("order" to order, "sort" to sort, "page" to "$page", "subtitle" to subtitle()) + listOfNotNull(seed?.let { "seed" to "$it" }),
         )
 
     public suspend fun searchWorks(
@@ -100,7 +103,7 @@ public class AsmrApiClient(
             "order" to if (sfw()) "nsfw" else order,
             "sort" to if (sfw()) "asc" else sort,
             "seed" to "$seed",
-            "subtitle" to "0",
+            "subtitle" to subtitle(),
             "includeTranslationWorks" to "true",
         ),
     )

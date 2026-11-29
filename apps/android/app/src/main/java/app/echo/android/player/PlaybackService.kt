@@ -11,15 +11,24 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.session.CommandButton
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionResult
 import app.echo.android.MainActivity
+import app.echo.android.R
 import app.echo.android.container
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import timber.log.Timber
 
@@ -30,11 +39,12 @@ import timber.log.Timber
 @OptIn(UnstableApi::class)
 class PlaybackService : MediaSessionService() {
     private var session: MediaSession? = null
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     override fun onCreate() {
         super.onCreate()
         val streams = container.trackStreams
-        // S.9 skip length: the lock screen's and headphones' skip. Read when the service starts.
+        // S.9 skip length: the lock screen's and headphones' skip; a change applies at once (below).
         val skipMs = runBlocking { container.settings.settings.first().playback.skipSeconds * 1000L }
         val player = ExoPlayer.Builder(this, streams.mediaSourceFactory())
             .setAudioAttributes(
@@ -49,6 +59,12 @@ class PlaybackService : MediaSessionService() {
             .build()
         // Some works are video files (jasmr.net): only their sound is played, so no video decoder is needed.
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, true).build()
+        scope.launch {
+            container.settings.settings.map { it.playback.skipSeconds * 1000L }.distinctUntilChanged().collect {
+                player.setSeekBackIncrementMs(it)
+                player.setSeekForwardIncrementMs(it)
+            }
+        }
         player.addListener(object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
                 Timber.w(error, "Playback failed")
@@ -59,6 +75,12 @@ class PlaybackService : MediaSessionService() {
         session = MediaSession.Builder(this, player)
             .setCallback(Callback(player, streams))
             .setBitmapLoader(CoilBitmapLoader(this))
+            .setMediaButtonPreferences(
+                listOf(
+                    skipButton(CommandButton.ICON_SKIP_BACK, R.string.player_skip_back, Player.COMMAND_SEEK_BACK),
+                    skipButton(CommandButton.ICON_SKIP_FORWARD, R.string.player_skip_forward, Player.COMMAND_SEEK_FORWARD),
+                ),
+            )
             .setSessionActivity(
                 PendingIntent.getActivity(
                     this, 0, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
@@ -67,6 +89,16 @@ class PlaybackService : MediaSessionService() {
             )
             .build()
     }
+
+    /** Beside previous and next, where the notification has room. */
+    private fun skipButton(icon: Int, name: Int, command: Int): CommandButton = CommandButton.Builder(icon)
+        .setDisplayName(getString(name))
+        .setPlayerCommand(command)
+        .setSlots(
+            if (command == Player.COMMAND_SEEK_BACK) CommandButton.SLOT_BACK_SECONDARY else CommandButton.SLOT_FORWARD_SECONDARY,
+            CommandButton.SLOT_OVERFLOW,
+        )
+        .build()
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
 
@@ -77,6 +109,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        scope.cancel()
         session?.run {
             player.release()
             release()

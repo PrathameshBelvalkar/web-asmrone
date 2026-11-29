@@ -43,11 +43,16 @@ data class Lyric(val timeMs: Long, val text: String, val original: String? = nul
 data class ArtistPage(val artist: Artist, val popular: List<Work>, val latest: List<Work>, val appearsWith: List<Artist>)
 
 /** 1.3 Search results: every kind at once ("All"), each filter shows one list. */
-data class AsmrSearchResults(val works: List<Work>, val artists: List<Artist>, val tracks: List<Track>) {
+data class AsmrSearchResults(
+    val works: List<Work>,
+    val artists: List<Artist>,
+    val tracks: List<Track>,
+    /** More works on the next page. */
+    val hasMore: Boolean = false,
+) {
     val isEmpty: Boolean get() = works.isEmpty() && artists.isEmpty() && tracks.isEmpty()
 }
 
-/** 1.1 Home for one tab (For you · Popular · New · Recommended). */
 /** A list of works with its own page: 1.4 Feed's tabs (Home's tab n is the nth) and 1.1 Home's rows. */
 enum class AsmrFeedKind { POPULAR, NEW, RECOMMENDED, TRENDING, RANDOM }
 

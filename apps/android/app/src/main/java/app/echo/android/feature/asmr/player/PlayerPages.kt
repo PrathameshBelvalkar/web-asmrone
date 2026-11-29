@@ -181,6 +181,8 @@ private fun NowPlaying(state: PlayerUiState, vm: PlayerViewModel, nav: PlayerNav
             playback = p.playback(),
         ),
         actions = p.actions(vm.controller),
+        onSkip = vm::skip,
+        skipSeconds = state.skipSeconds,
         onCollapse = nav.collapse,
         onMore = nav.openMore,
         onLike = { vm.toggleLike() },

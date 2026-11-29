@@ -27,6 +27,8 @@ data class PlayerUiState(
     val lyrics: List<Lyric> = emptyList(),
     /** Looking for the track's lyrics. */
     val lyricsLoading: Boolean = false,
+    /** S.9 skip length. */
+    val skipSeconds: Int = 10,
 ) {
     /** The lyric line playing now (1.10), or -1 before the first. */
     val lyricIndex: Int get() = lyrics.indexOfLast { it.timeMs <= player.positionMs }
@@ -37,6 +39,7 @@ class PlayerViewModel(
     val controller: PlayerController,
     private val playlists: PlaylistRepository,
     /** Asked each time: the shell outlives a switch between the fake and the real catalogue. */
+    skipSeconds: Flow<Int> = flowOf(10),
     lyrics: (Track) -> Flow<List<Lyric>>,
 ) : ViewModel() {
     private val currentId = controller.state.map { it.current?.id }.distinctUntilChanged()
@@ -49,8 +52,17 @@ class PlayerViewModel(
             // Null while they load (asmr.one reads the work's file list first).
             if (track == null) flowOf(emptyList()) else lyrics(track).map<List<Lyric>, List<Lyric>?> { it }.onStart { emit(null) }
         },
-    ) { p, liked, lyrics -> PlayerUiState(p, liked, lyrics.orEmpty(), lyricsLoading = lyrics == null) }
+        skipSeconds,
+    ) { p, liked, lyrics, skip -> PlayerUiState(p, liked, lyrics.orEmpty(), lyricsLoading = lyrics == null, skipSeconds = skip) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, PlayerUiState())
+
+    /** A double-tap on the cover: S.9's skip length back or forward. */
+    fun skip(forward: Boolean) {
+        val s = state.value
+        val by = s.skipSeconds * 1000L * (if (forward) 1 else -1)
+        val end = s.player.durationMs.takeIf { it > 0 } ?: Long.MAX_VALUE
+        controller.seekTo((s.player.positionMs + by).coerceIn(0, end))
+    }
 
     fun toggleLike() = viewModelScope.launch {
         val s = state.value

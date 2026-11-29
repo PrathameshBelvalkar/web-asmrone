@@ -2,6 +2,7 @@ package app.echo.source.hasmr
 
 import app.echo.core.text.Collation
 import kotlinx.serialization.Serializable
+import okhttp3.HttpUrl
 import org.jsoup.Jsoup
 
 // hentaiasmr.moe pages (`extension/hasmr/parsers/*`). Field names match the TypeScript results, so they compare
@@ -137,8 +138,23 @@ public object HasmrParsers {
             )
         }
         val next = doc.selectFirst("link[rel=next]")?.attrOrNull("href")
-        return HasmrListing(cards, next?.let { HasmrIds.resolve(pageUrl, it)?.toString() })
+        return HasmrListing(cards, next?.let { HasmrIds.resolve(pageUrl, it) }?.let { nextPage(it, pageUrl) })
     }
+
+    /**
+     * The page after [current]. For a search or an order (`?s=`, `?filter=`) the page's own rel="next" is wrong: it
+     * drops the filter (the next page of Latest) or names another address for the search. Those pages' own buttons go
+     * to `/page/N?…` instead.
+     */
+    private fun nextPage(next: HttpUrl, current: String): String {
+        val here = HasmrIds.resolve(HasmrIds.SITE, current)
+        val number = PAGE_NUMBER.find(next.encodedPath)?.groupValues?.get(1)
+        val filtered = here != null && (here.queryParameter("s") != null || here.queryParameter("filter") != null)
+        if (number == null || !filtered) return next.toString()
+        return "${HasmrIds.SITE}/page/$number?${here?.encodedQuery}"
+    }
+
+    private val PAGE_NUMBER = Regex("/page/(\\d+)/?$")
 
     /** The tag cloud on `/tags`, heaviest (most used) first. */
     public fun parseTagCloud(html: String): List<WeightedTag> {
