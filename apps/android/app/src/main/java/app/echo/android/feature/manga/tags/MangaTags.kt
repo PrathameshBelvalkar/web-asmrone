@@ -61,7 +61,7 @@ import app.echo.designsystem.tokens.EchoSpacing
 
 @Composable
 fun MangaTagsRoute(shell: ShellActions, source: Source, contentPadding: PaddingValues) {
-    val vm = echoViewModel(key = "tags") { MangaIndexViewModel(TagKind.TAG, it.manga, TagSort.AZ) }
+    val vm = echoViewModel(key = "tags") { MangaIndexViewModel(TagKind.TAG, it.manga, TagSort.POPULAR) }
     val state by vm.state.collectAsStateWithLifecycle()
     MangaTagsScreen(
         state = state,
@@ -83,7 +83,7 @@ fun MangaTagsRoute(shell: ShellActions, source: Source, contentPadding: PaddingV
     )
 }
 
-/** Figma 2.3 Tags index (28:1836): tags grouped by letter, with a letter rail to jump. */
+/** Figma 2.3 Tags index (28:1836): the most used tags first; A–Z (2.3b) shows one letter at a time, with a letter rail. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MangaTagsScreen(
