@@ -73,6 +73,8 @@ dependencies {
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.exoplayer.hls)
     implementation(libs.media3.ui.compose)
+    // ASMR audio: the background player and its lock-screen controls (player/PlaybackService).
+    implementation(libs.media3.session)
     implementation(project(":data"))
     implementation(project(":services"))
 
@@ -90,6 +92,8 @@ dependencies {
 
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.turbine)
+    testImplementation(libs.media3.test.utils)
+    testImplementation(libs.media3.test.utils.robolectric)
 
     androidTestImplementation(libs.androidx.test.ext.junit)
     androidTestImplementation(libs.androidx.test.runner)

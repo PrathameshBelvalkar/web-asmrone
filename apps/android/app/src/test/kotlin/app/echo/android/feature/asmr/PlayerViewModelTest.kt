@@ -30,7 +30,7 @@ class PlayerViewModelTest {
     fun `like follows the current track and is stored`() = runTest {
         val player = FakePlayerController(backgroundScope)
         val playlists = FakePlaylists()
-        val vm = PlayerViewModel(player, playlists, FakeAsmrRepository(FakeConfig(latencyMs = 0)))
+        val vm = PlayerViewModel(player, playlists, FakeAsmrRepository(FakeConfig(latencyMs = 0))::lyrics)
         player.play(tracks, 1, "Whispered bedtime story", PlaySource.WORK)
         vm.state.test {
             var s = awaitItem()
@@ -47,7 +47,7 @@ class PlayerViewModelTest {
     @Test
     fun `the lyric line follows the position`() = runTest {
         val player = FakePlayerController(backgroundScope)
-        val vm = PlayerViewModel(player, FakePlaylists(), FakeAsmrRepository(FakeConfig(latencyMs = 0)))
+        val vm = PlayerViewModel(player, FakePlaylists(), FakeAsmrRepository(FakeConfig(latencyMs = 0))::lyrics)
         player.play(tracks, 0)
         player.playPause()
         vm.state.test {
@@ -66,7 +66,7 @@ class PlayerViewModelTest {
         val player = FakePlayerController(backgroundScope)
         val playlists = FakePlaylists()
         val id = playlists.create("Sleep queue", PlaylistPrivacy.PRIVATE)
-        val vm = PlayerViewModel(player, playlists, FakeAsmrRepository(FakeConfig(latencyMs = 0)))
+        val vm = PlayerViewModel(player, playlists, FakeAsmrRepository(FakeConfig(latencyMs = 0))::lyrics)
         player.play(tracks, 0)
         vm.setSleep(SleepChoice.MIN_30)
         assertNotNull(player.state.value.sleepAt)

@@ -33,6 +33,22 @@ class DatabaseTest {
         ReadHistoryEntity(id, "threehentai", "Gallery $id", null, null, page, count, at, finished)
 
     @Test
+    fun `listen progress is one row per work, resumes its last track, and keeps the title it has`() = runTest {
+        val one = Track("jnet:W#0", "jnet:W", "jnet", "01", "Circle", durationMs = 60_000, startMs = 0, endMs = 60_000)
+        val two = one.copy(id = "jnet:W#1", title = "02", startMs = 60_000, endMs = 120_000)
+        library.saveListenProgress(one, "Work", 10_000, 60_000, finished = false)
+        library.saveListenProgress(two, null, 20_000, 60_000, finished = false)
+        val item = library.continueIn(Section.ASMR).first().single()
+        assertEquals("Work", item.title)
+        assertEquals(two, item.track)
+        assertEquals(20_000L, library.listenPosition(two))
+        assertEquals(null, library.listenPosition(one))
+        library.saveListenProgress(two, null, 60_000, 60_000, finished = true)
+        assertEquals(null, library.listenPosition(two))
+        assertTrue(library.continueIn(Section.ASMR).first().isEmpty())
+    }
+
+    @Test
     fun `history is newest first and continue leaves out finished`() = runTest {
         db.history().upsertRead(read("a", 3, 10, at = 1))
         db.history().upsertRead(read("b", 10, 10, at = 3, finished = true))

@@ -1,0 +1,330 @@
+package app.echo.android.player
+
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import app.echo.data.model.PlaybackSettings
+import app.echo.data.model.Track
+import app.echo.data.repository.PlaySource
+import app.echo.data.repository.PlayerController
+import app.echo.data.repository.PlayerState
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import timber.log.Timber
+
+/** Where the controller reads S.9 and keeps listen progress (Room). */
+interface ListenStore {
+    suspend fun settings(): PlaybackSettings
+
+    /** Where [track] was left; null to start at the beginning. */
+    suspend fun position(track: Track): Long?
+    suspend fun save(track: Track, workTitle: String?, positionMs: Long, durationMs: Long, finished: Boolean)
+}
+
+/**
+ * The app's [PlayerController] over a Media3 [Player] (a MediaController of [PlaybackService]). The queue shown on
+ * screen is kept here; the player's items mirror it one to one, so the lock screen, headphones and the app stay in step.
+ *
+ * @param scope runs on the main thread (the player's).
+ * @param connect starts the service and connects; called once, on the first play.
+ * @param setPauseAtEnd "stop at the end of this track", which the [Player] interface doesn't have.
+ */
+class Media3PlayerController(
+    private val scope: CoroutineScope,
+    private val connect: suspend () -> Player,
+    private val item: (Track) -> MediaItem,
+    private val store: ListenStore,
+    private val setPauseAtEnd: (Boolean) -> Unit,
+    private val now: () -> Long = System::currentTimeMillis,
+) : PlayerController {
+    private val _state = MutableStateFlow(PlayerState())
+    override val state: StateFlow<PlayerState> = _state
+
+    private var player: Player? = null
+    private val connecting = Mutex()
+    private var ticker: Job? = null
+    private var sleep: Job? = null
+
+    /** Counts play() and stop(), so a slow start doesn't overwrite a newer one. */
+    private var generation = 0
+    private var lastSavedAt = 0L
+
+    private val listener = object : Player.Listener {
+        override fun onEvents(p: Player, events: Player.Events) = sync()
+
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            // The track before this one played to its end.
+            if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
+                val s = _state.value
+                s.current?.takeIf { it.id != mediaItem?.mediaId }?.let { save(it, s.durationMs, s) }
+            }
+        }
+
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM) endSleepAtEnd()
+            if (!playWhenReady) saveNow()
+        }
+
+        override fun onPlaybackStateChanged(playbackState: Int) {
+            if (playbackState == Player.STATE_ENDED) {
+                val s = _state.value
+                s.current?.let { save(it, s.durationMs, s) }
+                endSleepAtEnd()
+            }
+        }
+    }
+
+    override fun play(queue: List<Track>, startIndex: Int, playingFrom: String, source: PlaySource) {
+        if (queue.isEmpty()) return stop()
+        val start = startIndex.coerceIn(0, queue.lastIndex)
+        saveNow()
+        val turn = ++generation
+        // Shown at once; the service may take a moment to start.
+        _state.update {
+            it.copy(queue = queue, index = start, positionMs = 0, isPlaying = true, playingFrom = playingFrom, playSource = source)
+        }
+        scope.launch {
+            val p = connected() ?: return@launch
+            val settings = store.settings()
+            val from = if (settings.resume) store.position(queue[start])?.let { resumePoint(it, queue[start], settings) } else null
+            if (turn != generation) return@launch
+            p.setMediaItems(queue.map(item), start, from ?: 0)
+            p.setPlaybackSpeed(settings.defaultSpeed)
+            p.prepare()
+            p.play()
+        }
+    }
+
+    override fun playPause() = withPlayer { p ->
+        when {
+            p.playWhenReady && p.playbackState != Player.STATE_ENDED && p.playbackState != Player.STATE_IDLE -> p.pause()
+            else -> {
+                // After a failure the player is idle; after the last track it is at the end.
+                if (p.playbackState == Player.STATE_IDLE) p.prepare()
+                if (p.playbackState == Player.STATE_ENDED) p.seekToDefaultPosition(p.currentMediaItemIndex)
+                p.play()
+            }
+        }
+    }
+
+    override fun seekTo(positionMs: Long) = withPlayer { p ->
+        p.seekTo(positionMs.coerceIn(0, _state.value.durationMs.takeIf { it > 0 } ?: Long.MAX_VALUE))
+    }
+
+    override fun next() = withPlayer { p ->
+        saveNow()
+        if (p.hasNextMediaItem()) {
+            p.seekToNextMediaItem()
+        } else {
+            p.pause()
+            if (_state.value.durationMs > 0) p.seekTo(_state.value.durationMs)
+        }
+    }
+
+    /** Like every player: restart the track if more than 3 s in, otherwise go to the previous one. */
+    override fun previous() = withPlayer { p ->
+        saveNow()
+        if (p.currentPosition > RESTART_THRESHOLD_MS || !p.hasPreviousMediaItem()) p.seekTo(0) else p.seekToPreviousMediaItem()
+    }
+
+    override fun skipTo(index: Int) = withPlayer { p ->
+        if (index in _state.value.queue.indices) {
+            saveNow()
+            p.seekToDefaultPosition(index)
+            if (p.playbackState == Player.STATE_IDLE) p.prepare()
+        }
+    }
+
+    override fun move(from: Int, to: Int) = withPlayer { p ->
+        val q = _state.value.queue
+        if (from !in q.indices || to !in q.indices) return@withPlayer
+        _state.update { it.copy(queue = q.toMutableList().apply { add(to, removeAt(from)) }) }
+        p.moveMediaItem(from, to)
+        sync()
+    }
+
+    override fun remove(index: Int) = withPlayer { p ->
+        val q = _state.value.queue
+        if (index !in q.indices) return@withPlayer
+        if (q.size == 1) return@withPlayer stop()
+        if (index == _state.value.index) saveNow()
+        _state.update { it.copy(queue = q.toMutableList().apply { removeAt(index) }) }
+        p.removeMediaItem(index)
+        sync()
+    }
+
+    override fun setSpeed(speed: Float) = withPlayer { it.setPlaybackSpeed(speed.coerceIn(0.5f, 3f)) }
+    override fun toggleShuffle() = withPlayer { it.shuffleModeEnabled = !it.shuffleModeEnabled }
+
+    override fun toggleRepeat() = withPlayer {
+        it.repeatMode = if (it.repeatMode == Player.REPEAT_MODE_ALL) Player.REPEAT_MODE_OFF else Player.REPEAT_MODE_ALL
+    }
+
+    override fun setSleepTimer(minutes: Int?) {
+        clearSleep()
+        if (minutes == null) return
+        val at = now() + minutes * 60_000L
+        _state.update { it.copy(sleepAt = at) }
+        sleep = scope.launch {
+            delay(minutes * 60_000L)
+            _state.update { it.copy(sleepAt = null) }
+            player?.pause()
+        }
+    }
+
+    override fun sleepAtEndOfTrack() {
+        clearSleep()
+        _state.update { it.copy(sleepAtEndOfTrack = true) }
+        setPauseAtEnd(true)
+    }
+
+    override fun clearUpNext() = withPlayer { p ->
+        val s = _state.value
+        val current = s.current ?: return@withPlayer
+        _state.update { it.copy(queue = listOf(current), index = 0) }
+        if (s.index < s.queue.lastIndex) p.removeMediaItems(s.index + 1, s.queue.size)
+        if (s.index > 0) p.removeMediaItems(0, s.index)
+        sync()
+    }
+
+    override fun stop() {
+        saveNow()
+        generation++
+        clearSleep()
+        ticker?.cancel()
+        ticker = null
+        _state.value = PlayerState()
+        player?.run {
+            stop()
+            clearMediaItems()
+        }
+    }
+
+    // helpers
+
+    private suspend fun connected(): Player? = connecting.withLock {
+        player ?: try {
+            connect().also {
+                player = it
+                it.addListener(listener)
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Timber.w(e, "Could not start the player")
+            _state.update { it.copy(isPlaying = false) }
+            null
+        }
+    }
+
+    private fun withPlayer(block: (Player) -> Unit) {
+        player?.let(block)
+    }
+
+    /** The service went away (the system stopped it): the next play connects again. */
+    fun disconnected() {
+        saveNow()
+        player = null
+        ticker?.cancel()
+        ticker = null
+        clearSleep()
+        _state.value = PlayerState()
+    }
+
+    /** The player's state → [PlayerState]. Ignored while a new queue is on its way to the player. */
+    private fun sync() {
+        val p = player ?: return
+        val s = _state.value
+        if (p.mediaItemCount != s.queue.size || p.mediaItemCount == 0) return
+        if (p.currentMediaItem?.mediaId != s.queue.getOrNull(p.currentMediaItemIndex)?.id) return
+        val known = p.duration.takeIf { it != C.TIME_UNSET && it > 0 }
+        val index = p.currentMediaItemIndex
+        // Some sites give no length per track (hentaiasmr.moe): the player knows it once the track is open.
+        val queue = if (known != null && s.queue[index].durationMs <= 0) {
+            s.queue.toMutableList().also { it[index] = it[index].copy(durationMs = known) }
+        } else {
+            s.queue
+        }
+        _state.value = s.copy(
+            queue = queue,
+            index = index,
+            isPlaying = p.playWhenReady && p.playbackState != Player.STATE_IDLE && p.playbackState != Player.STATE_ENDED,
+            positionMs = p.currentPosition.coerceAtLeast(0),
+            speed = p.playbackParameters.speed,
+            shuffle = p.shuffleModeEnabled,
+            repeat = p.repeatMode == Player.REPEAT_MODE_ALL,
+        )
+        if (p.isPlaying) startTicking()
+    }
+
+    private fun startTicking() {
+        if (ticker?.isActive == true) return
+        ticker = scope.launch {
+            while (isActive) {
+                delay(TICK_MS)
+                if (player?.isPlaying != true) break
+                sync()
+                if (now() - lastSavedAt >= SAVE_EVERY_MS) saveNow()
+            }
+        }
+    }
+
+    private fun clearSleep() {
+        sleep?.cancel()
+        sleep = null
+        if (_state.value.sleepAtEndOfTrack) setPauseAtEnd(false)
+        _state.update { it.copy(sleepAt = null, sleepAtEndOfTrack = false) }
+    }
+
+    private fun endSleepAtEnd() {
+        if (_state.value.sleepAtEndOfTrack) clearSleep()
+    }
+
+    private fun saveNow() {
+        val p = player ?: return
+        val s = _state.value
+        val track = s.current ?: return
+        if (p.currentMediaItem?.mediaId != track.id) return
+        save(track, p.currentPosition.coerceAtLeast(0), s)
+    }
+
+    /** S.9 "counts as finished": a work is done when its last track in the queue is. */
+    private fun save(track: Track, positionMs: Long, s: PlayerState) {
+        if (positionMs <= 0) return
+        lastSavedAt = now()
+        val duration = track.durationMs
+        val at = s.queue.indexOfFirst { it.id == track.id }
+        val last = s.queue.drop(at + 1).none { it.workId == track.workId }
+        // The Library's Listening queue holds several works: its title is only the first one's.
+        val oneWork = s.playSource == PlaySource.WORK && s.playingFrom.isNotEmpty() && s.queue.all { it.workId == track.workId }
+        val title = s.playingFrom.takeIf { oneWork }
+        scope.launch { store.save(track, title, positionMs, duration, finished = last && isFinished(positionMs, duration, store.settings())) }
+    }
+
+    private fun resumePoint(positionMs: Long, track: Track, settings: PlaybackSettings): Long? =
+        positionMs.takeUnless { isFinished(it, track.durationMs, settings) }
+
+    companion object {
+        private const val TICK_MS = 250L
+        private const val SAVE_EVERY_MS = 10_000L
+        private const val RESTART_THRESHOLD_MS = 3_000L
+
+        /**
+         * Within S.9's distance of the end: the minutes or the percentage, whichever is nearer the end, so a short
+         * track isn't "finished" at its start.
+         */
+        fun isFinished(positionMs: Long, durationMs: Long, settings: PlaybackSettings): Boolean {
+            if (durationMs <= 0) return false
+            val margin = minOf(settings.finishedThresholdMs, durationMs * settings.finishedThresholdPercent / 100)
+            return positionMs >= durationMs - margin
+        }
+    }
+}

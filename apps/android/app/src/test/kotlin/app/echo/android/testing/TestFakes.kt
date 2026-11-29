@@ -40,6 +40,12 @@ class FakeLibrary(items: List<ContinueItem> = emptyList()) : LibraryRepository {
     override suspend fun saveReadProgress(gallery: app.echo.data.model.Gallery, page: Int, finished: Boolean) {
         progress[gallery.id] = page to finished
     }
+    /** Last position saved per track id, with whether its work was finished. */
+    val listened = mutableMapOf<String, Pair<Long, Boolean>>()
+    override suspend fun saveListenProgress(track: app.echo.data.model.Track, workTitle: String?, positionMs: Long, durationMs: Long, finished: Boolean) {
+        listened[track.id] = positionMs to finished
+    }
+    override suspend fun listenPosition(track: app.echo.data.model.Track) = listened[track.id]?.takeIf { !it.second }?.first
     val watched = mutableMapOf<String, Long>()
     override suspend fun saveWatchProgress(movie: app.echo.data.model.Movie, positionMs: Long, durationMs: Long, finished: Boolean) {
         watched[movie.id] = positionMs

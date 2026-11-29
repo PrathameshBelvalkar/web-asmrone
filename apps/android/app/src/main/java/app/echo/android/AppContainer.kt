@@ -8,6 +8,9 @@ import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.mediacodec.MediaCodecUtil
+import app.echo.android.player.SwitchingPlayerController
+import app.echo.android.player.TrackStreams
+import app.echo.android.player.media3Player
 import app.echo.core.SourceId
 import app.echo.core.http.EchoHttp
 import app.echo.core.http.ImageHeaders
@@ -39,7 +42,11 @@ import app.echo.data.repository.SettingsRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -50,7 +57,7 @@ import java.io.File
 /**
  * Hand-made DI (design.md §5.4): builds the long-lived objects once and hands them to ViewModels.
  * Device data (settings, profile, library, playlists) is real. The catalogue is FakeCatalog or the Kotlin scrapers,
- * by [catalogMode]; the player is a fake until the Media3 service (docs/android/coding.md Phase 3).
+ * by [catalogMode]; the audio player follows it (a fake one for the fake catalogue, [PlaybackService] for the sites).
  */
 class AppContainer(context: Context) {
     private val appContext = context.applicationContext
@@ -95,9 +102,8 @@ class AppContainer(context: Context) {
      * Tests pin it with the `echo.catalog` system property. [setCatalogMode] switches it; screens built after that
      * (the shell restarts) get the other repositories.
      */
-    @Volatile
-    var catalogMode: CatalogMode = CatalogMode.forced() ?: runBlocking { settings.settings.first().catalogMode }
-        private set
+    private val _catalogMode = MutableStateFlow(CatalogMode.forced() ?: runBlocking { settings.settings.first().catalogMode })
+    val catalogMode: CatalogMode get() = _catalogMode.value
 
     val fakeConfig = FakeConfig()
     private val fake = Catalog(
@@ -118,12 +124,23 @@ class AppContainer(context: Context) {
     val jav: JavRepository get() = catalog.jav
     val hentai: HentaiRepository get() = catalog.hentai
 
-    val player: PlayerController = FakePlayerController(appScope)
+    // Audio --------------------------------------------------------------------------------------------------------
+
+    /** The queue's tracks and where they stream from; shared by the player and [PlaybackService]. */
+    val trackStreams = TrackStreams { asmr }
+
+    val player: PlayerController = SwitchingPlayerController(
+        scope = appScope,
+        real = _catalogMode.map { it == CatalogMode.REAL }
+            .stateIn(CoroutineScope(Dispatchers.Unconfined + SupervisorJob()), SharingStarted.Eagerly, catalogMode == CatalogMode.REAL),
+        fakePlayer = FakePlayerController(appScope),
+        createReal = { media3Player(appContext, this) },
+    )
 
     /** S.11 debug: stores [mode] and uses it from now on. The caller restarts the shell so every screen reloads. */
     suspend fun setCatalogMode(mode: CatalogMode) {
         settings.setCatalogMode(mode)
-        if (CatalogMode.forced() == null) catalogMode = mode
+        if (CatalogMode.forced() == null) _catalogMode.value = mode
     }
 
     private class Catalog(val asmr: AsmrRepository, val manga: MangaRepository, val jav: JavRepository, val hentai: HentaiRepository)
@@ -153,9 +170,11 @@ class AppContainer(context: Context) {
 
     /** S.7 Clear all data: Room, settings, profile and the site cache. The caller restarts at O.1. */
     suspend fun clearAllData() {
+        // First, or its last progress would be saved into the emptied history.
+        withContext(Dispatchers.Main.immediate) { player.stop() }
         data.clearAllData()
         withContext(Dispatchers.IO) { httpCache.evictAll() }
-        if (CatalogMode.forced() == null) catalogMode = CatalogMode.DEFAULT
+        if (CatalogMode.forced() == null) _catalogMode.value = CatalogMode.DEFAULT
     }
 
     /** Debug builds: fill Room with the Figma rows on a fresh install. */

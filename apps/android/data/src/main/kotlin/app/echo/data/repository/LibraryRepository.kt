@@ -22,6 +22,7 @@ import app.echo.data.model.Track
 import app.echo.data.model.Work
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import app.echo.data.db.PlaylistPrivacy as DbPrivacy
 
@@ -41,6 +42,16 @@ interface LibraryRepository {
 
     /** Records the page a gallery is on (2.7 turns, 2.10 when finished). */
     suspend fun saveReadProgress(gallery: Gallery, page: Int, finished: Boolean)
+
+    /**
+     * Records the track a work is on and where in it (relative to a chapter's start). [workTitle] is what the Continue
+     * cards show; null when the caller doesn't know it (a queue of several works): the one already stored stays.
+     * [finished] when the work's last track is done.
+     */
+    suspend fun saveListenProgress(track: Track, workTitle: String?, positionMs: Long, durationMs: Long, finished: Boolean)
+
+    /** Where [track] was left, or null when its work is finished or was last on another track. */
+    suspend fun listenPosition(track: Track): Long?
 
     /** Records where a JAV movie is (3.7 Theater); 3.12 and 0.2 read it back. */
     suspend fun saveWatchProgress(movie: Movie, positionMs: Long, durationMs: Long, finished: Boolean)
@@ -98,6 +109,21 @@ class RoomLibraryRepository(private val db: EchoDatabase, private val now: () ->
         Section.MANGA -> h.clearRead()
         Section.JAV, Section.HENTAI -> h.clearWatch(section.kind)
     }
+
+    override suspend fun saveListenProgress(track: Track, workTitle: String?, positionMs: Long, durationMs: Long, finished: Boolean) {
+        val title = workTitle ?: h.listenFor(track.workId).first()?.workTitle ?: track.title
+        h.upsertListen(
+            ListenHistoryEntity(
+                workId = track.workId, sourceId = track.sourceId, trackId = track.id, workTitle = title,
+                trackTitle = track.title, artist = track.artist, coverUrl = track.coverUrl, positionMs = positionMs,
+                durationMs = durationMs, updatedAt = now(), finished = finished,
+                startMs = track.startMs, endMs = track.endMs,
+            ),
+        )
+    }
+
+    override suspend fun listenPosition(track: Track): Long? =
+        h.listenFor(track.workId).first()?.takeIf { it.trackId == track.id && !it.finished }?.positionMs
 
     override suspend fun saveWatchProgress(movie: Movie, positionMs: Long, durationMs: Long, finished: Boolean) {
         h.upsertWatch(

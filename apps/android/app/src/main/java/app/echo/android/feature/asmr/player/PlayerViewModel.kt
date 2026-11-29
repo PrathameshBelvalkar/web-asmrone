@@ -4,11 +4,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.echo.data.model.Lyric
 import app.echo.data.model.Playlist
-import app.echo.data.repository.AsmrRepository
+import app.echo.data.model.Track
 import app.echo.data.repository.PlayerController
 import app.echo.data.repository.PlayerState
 import app.echo.data.repository.PlaylistRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -34,7 +35,8 @@ data class PlayerUiState(
 class PlayerViewModel(
     val controller: PlayerController,
     private val playlists: PlaylistRepository,
-    asmr: AsmrRepository,
+    /** Asked each time: the shell outlives a switch between the fake and the real catalogue. */
+    lyrics: (Track) -> Flow<List<Lyric>>,
 ) : ViewModel() {
     private val currentId = controller.state.map { it.current?.id }.distinctUntilChanged()
 
@@ -43,7 +45,7 @@ class PlayerViewModel(
         currentId.flatMapLatest { id -> if (id == null) flowOf(false) else playlists.isLiked(id) },
         currentId.flatMapLatest { id ->
             val track = controller.state.value.current?.takeIf { it.id == id }
-            if (track == null) flowOf(emptyList()) else asmr.lyrics(track)
+            if (track == null) flowOf(emptyList()) else lyrics(track)
         },
         playlists.playlists,
     ) { p, liked, lyrics, lists -> PlayerUiState(p, liked, lyrics, lists) }

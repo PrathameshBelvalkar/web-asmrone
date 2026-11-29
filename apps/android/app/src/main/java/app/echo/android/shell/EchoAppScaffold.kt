@@ -106,7 +106,7 @@ fun EchoAppScaffold(vm: ShellViewModel, start: Route, nav: NavHostController = r
     val tipAnchors = remember { TipAnchors() }
     var tourStep by rememberSaveable { mutableIntStateOf(0) }
     val sheet = rememberPlayerSheetState()
-    val playerVm = echoViewModel { PlayerViewModel(it.player, it.playlists, it.asmr) }
+    val playerVm = echoViewModel { PlayerViewModel(it.player, it.playlists) { t -> it.asmr.lyrics(t) } }
     val playerState by playerVm.state.collectAsStateWithLifecycle()
     val playerNav = remember(nav) {
         PlayerNav(

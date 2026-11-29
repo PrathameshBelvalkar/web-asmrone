@@ -68,7 +68,8 @@ public object AsmrOneMappers {
             releaseDate = parseDate(work.release),
             description = createDescription(work),
             isExplicit = work.nsfw,
-            extras = mapOf("isLiked" to ((work.userRating ?: 0) > 3).toString()),
+            // rjCode is the phone's own addition (the work page shows it); Node's albums carry only isLiked.
+            extras = mapOf("isLiked" to ((work.userRating ?: 0) > 3).toString(), "rjCode" to work.source_id),
         )
     }
 
