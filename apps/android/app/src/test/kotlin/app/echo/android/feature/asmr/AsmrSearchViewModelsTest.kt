@@ -7,6 +7,7 @@ import app.echo.android.feature.asmr.search.AsmrSearchViewModel
 import app.echo.android.testing.FakeLibrary
 import app.echo.android.testing.FakePlaylists
 import app.echo.android.testing.MainDispatcherRule
+import app.echo.android.ui.readableQuery
 import app.echo.data.fake.FakeAsmrRepository
 import app.echo.data.fake.FakeConfig
 import app.echo.data.fake.FakePlayerController
@@ -75,5 +76,12 @@ class AsmrSearchViewModelsTest {
             assertEquals(Load.Empty, s.results)
             cancelAndIgnoreRemainingEvents()
         }
+    }
+
+    @Test
+    fun `search tokens read as words`() {
+        assertEquals("Ear Cleaning", "\$tag:Ear Cleaning\$".readableQuery())
+        assertEquals("Maid sleep", " \$tag:Maid\$  sleep".readableQuery())
+        assertEquals("rain", "rain".readableQuery())
     }
 }

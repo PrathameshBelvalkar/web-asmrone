@@ -30,6 +30,7 @@ import app.echo.android.navigation.ShellActions
 import app.echo.android.ui.ErrorState
 import app.echo.android.ui.LoadingState
 import app.echo.android.ui.echoViewModel
+import app.echo.android.ui.readableQuery
 import app.echo.android.ui.formatDuration
 import app.echo.data.fake.FakeCatalog
 import app.echo.data.model.Artist
@@ -164,7 +165,7 @@ fun AsmrResultsScreen(
 ) {
     Column(modifier.fillMaxSize().testTag("screen:1.3")) {
         EchoSearchAppBar(
-            source = source, sectionIcon = sectionIcon, profileInitial = profileInitial, placeholder = state.query,
+            source = source, sectionIcon = sectionIcon, profileInitial = profileInitial, placeholder = state.query.readableQuery(),
             onSearch = onSearch, onSwitchSource = onSwitchSource, onProfile = onProfile,
         )
         val labels = listOf(R.string.results_all, R.string.results_works, R.string.results_tracks, R.string.results_artists, R.string.results_playlists)
@@ -178,13 +179,13 @@ fun AsmrResultsScreen(
         when (val r = state.results) {
             Load.Loading -> LoadingState(Modifier.padding(bottom))
             is Load.Error -> ErrorState(r.kind, onRetry, Modifier.padding(top = EchoSpacing.xxxl))
-            Load.Empty -> NoMatches(state.query)
+            Load.Empty -> NoMatches(state.query.readableQuery())
             is Load.Content -> when (state.filter) {
                 ResultsFilter.ALL -> AllResults(r.value, state.playingTrackId, bottom, onFilter, onWork, onArtist, onTrack)
                 ResultsFilter.WORKS -> WorkGrid(r.value.works, bottom, onWork)
                 ResultsFilter.TRACKS -> LazyColumn(contentPadding = bottom) { item { TrackList(r.value, state.playingTrackId, onTrack) } }
                 ResultsFilter.ARTISTS -> LazyColumn(contentPadding = bottom) { item { ArtistList(r.value.artists, onArtist) } }
-                ResultsFilter.PLAYLISTS -> if (state.playlists.isEmpty()) NoMatches(state.query)
+                ResultsFilter.PLAYLISTS -> if (state.playlists.isEmpty()) NoMatches(state.query.readableQuery())
                 else LazyColumn(contentPadding = bottom) { item { PlaylistList(state.playlists, onPlaylist) } }
             }
         }

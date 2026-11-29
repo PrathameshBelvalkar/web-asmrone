@@ -34,3 +34,8 @@ fun formatTimeLeft(item: ContinueItem): String {
 
 /** "Circle Aoi · 4:12" (Figma track rows). */
 fun Track.meta(): String = listOf(artist, formatDuration(durationMs).takeIf { durationMs > 0 }.orEmpty()).filter { it.isNotEmpty() }.joinToString(" · ")
+
+private val QUERY_TOKEN = Regex("\\$[a-z]+:(.*?)\\$")
+
+/** asmr.one's search tokens as people read them: "$tag:Ear Cleaning$" is "Ear Cleaning". */
+fun String.readableQuery(): String = replace(QUERY_TOKEN, "$1").replace(Regex("\\s+"), " ").trim()

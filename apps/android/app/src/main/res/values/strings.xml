@@ -368,7 +368,7 @@
     <string name="settings_storage_summary">Image cache, source caches, clear data</string>
     <string name="settings_updates">App updates</string>
     <string name="settings_updates_available">%1$s available</string>
-    <string name="settings_updates_none">Up to date</string>
+    <string name="settings_updates_none">Installed</string>
     <string name="settings_about">About</string>
     <string name="settings_about_summary">Version %1$s · licences</string>
 
@@ -478,7 +478,7 @@
     <string name="settings_updates_subtitle">Nekohub updates itself from GitHub releases</string>
     <string name="settings_update_available">Nekohub %1$s is available</string>
     <string name="settings_update_meta">You have %1$s · %2$s MB · released %3$s</string>
-    <string name="settings_up_to_date">Nekohub %1$s is up to date</string>
+    <string name="settings_up_to_date">Nekohub %1$s is installed</string>
     <string name="settings_update_now">Update now</string>
     <string name="settings_release_notes">Release notes</string>
     <string name="settings_group_channel">Update channel</string>
@@ -531,7 +531,7 @@
     <string name="onboarding_sources_title">What do you want in Nekohub?</string>
     <string name="onboarding_sources_body">Pick one or more. You can change this any time in the source switcher.</string>
     <string name="onboarding_section_asmr">ASMR</string>
-    <string name="onboarding_section_asmr_body">asmr.one, Japanese ASMR, JASMR, Hentai ASMR</string>
+    <string name="onboarding_section_asmr_body">asmr.one, JASMR, Hentai ASMR</string>
     <string name="onboarding_section_manga">Manga &amp; doujinshi</string>
     <string name="onboarding_section_manga_body">3hentai · Mihon-style reader</string>
     <string name="onboarding_section_jav">JAV</string>

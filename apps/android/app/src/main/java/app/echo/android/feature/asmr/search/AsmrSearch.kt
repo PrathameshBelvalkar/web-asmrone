@@ -34,6 +34,7 @@ import app.echo.android.R
 import app.echo.android.navigation.Route
 import app.echo.android.navigation.ShellActions
 import app.echo.android.ui.echoViewModel
+import app.echo.android.ui.readableQuery
 import app.echo.data.model.Section
 import app.echo.data.repository.AsmrRepository
 import app.echo.data.repository.LibraryRepository
@@ -158,10 +159,10 @@ fun AsmrSearchScreen(
                         state.recent.forEach { q ->
                             item {
                                 SegmentedListItem(
-                                    headline = q,
+                                    headline = q.readableQuery(),
                                     onClick = { onSubmit(q) },
                                     leading = { Icon(painterResource(EchoIcons.History), null) },
-                                    trailing = { EchoIconButton(EchoIcons.Close, stringResource(R.string.search_remove, q), { onRemoveRecent(q) }) },
+                                    trailing = { EchoIconButton(EchoIcons.Close, stringResource(R.string.search_remove, q.readableQuery()), { onRemoveRecent(q) }) },
                                 )
                             }
                         }
@@ -172,7 +173,7 @@ fun AsmrSearchScreen(
                 item { Label(stringResource(R.string.search_suggestions)) }
                 items(state.suggestions) { s ->
                     ListItem(
-                        headlineContent = { Text(s, style = MaterialTheme.typography.bodyLarge) },
+                        headlineContent = { Text(s.readableQuery(), style = MaterialTheme.typography.bodyLarge) },
                         leadingContent = { Icon(painterResource(EchoIcons.Search), null) },
                         trailingContent = { EchoIconButton(EchoIcons.NorthWest, stringResource(R.string.search_use, s), { onQueryChange(s) }) },
                         colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surface),
