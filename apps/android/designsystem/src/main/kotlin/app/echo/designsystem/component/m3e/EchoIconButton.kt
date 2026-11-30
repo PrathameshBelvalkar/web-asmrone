@@ -66,17 +66,23 @@ fun EchoIconButton(
     loading: Boolean = false,
     /** A container between the M3 sizes (the player's play button). */
     containerSize: DpSize? = null,
+    /** An icon other than the size's own, to go with [containerSize]. */
+    iconSize: Dp? = null,
+    /** Moves the icon inside the button (the player's skip, shuffle and repeat). */
+    iconModifier: Modifier = Modifier,
+    /** Drawn instead of [icon], at the size it is given (the player's morphing play/pause). Says [contentDescription] itself. */
+    iconContent: (@Composable (Modifier) -> Unit)? = null,
 ) {
     val container = containerSize ?: containerSize(size, width)
-    val iconSize = iconSize(size)
+    val glyphSize = iconSize ?: iconSize(size)
     val content: @Composable () -> Unit = {
         if (loading) LoadingIndicator(
-            Modifier.size(iconSize * LOADING_SCALE).semantics { if (contentDescription != null) this.contentDescription = contentDescription },
+            Modifier.size(glyphSize * LOADING_SCALE).semantics { if (contentDescription != null) this.contentDescription = contentDescription },
             color = LocalContentColor.current,
-        ) else Icon(
+        ) else if (iconContent != null) iconContent(Modifier.size(glyphSize).then(iconModifier)) else Icon(
             painter = painterResource(if (checked == true) checkedIcon else icon),
             contentDescription = contentDescription,
-            modifier = Modifier.size(iconSize),
+            modifier = Modifier.size(glyphSize).then(iconModifier),
         )
     }
     // The visual size, inside at least a 48 dp touch target (accessibility pass).

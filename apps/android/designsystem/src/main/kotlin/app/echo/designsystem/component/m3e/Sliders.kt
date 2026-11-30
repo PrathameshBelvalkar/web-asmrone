@@ -34,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -117,9 +118,10 @@ fun SeekSlider(
     onSeek: (Float) -> Unit,
     modifier: Modifier = Modifier,
     animateWave: Boolean = false,
+    /** The inactive track. */
+    inactive: Color = MaterialTheme.colorScheme.secondaryContainer,
 ) {
     val active = MaterialTheme.colorScheme.primary
-    val inactive = MaterialTheme.colorScheme.secondaryContainer
     var dragFraction by remember { mutableFloatStateOf(-1f) }
     var widthPx by remember { mutableFloatStateOf(1f) }
     val currentOnSeek by rememberUpdatedState(onSeek)

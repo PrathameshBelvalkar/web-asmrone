@@ -59,10 +59,15 @@ fun PlayerControls(
     modifier: Modifier = Modifier,
     large: Boolean = true,
 ) {
+    val previous = rememberIconMotion()
+    val next = rememberIconMotion()
+    val playPauseLabel = stringResource(if (state.isPlaying) R.string.echo_cd_pause else R.string.echo_cd_play)
     Column(modifier.fillMaxWidth()) {
         SeekSlider(
             progress = { state.progress }, onSeek = actions.onSeek, animateWave = state.isPlaying && !state.loading,
             modifier = Modifier.padding(horizontal = EchoSpacing.sheetPadding),
+            // Over the cover's colours a container tone can be the same as what is behind it.
+            inactive = if (large) MaterialTheme.colorScheme.onSurface.copy(alpha = TRACK_ALPHA) else MaterialTheme.colorScheme.secondaryContainer,
         )
         Row(Modifier.fillMaxWidth().padding(horizontal = EchoSpacing.sheetPadding)) {
             Time(state.elapsed)
@@ -76,34 +81,44 @@ fun PlayerControls(
         ) {
             EchoIconButton(
                 EchoIcons.Shuffle, stringResource(R.string.echo_cd_shuffle), actions.onShuffle,
-                checked = state.shuffle,
+                checked = state.shuffle, iconModifier = Modifier.squeezeOnChange(state.shuffle),
             )
             EchoIconButton(
-                EchoIcons.SkipPreviousFilled, stringResource(R.string.echo_cd_previous), actions.onPrevious,
-                style = IconButtonStyle.Tonal, size = ComponentSize.M,
+                EchoIcons.SkipPreviousFilled, stringResource(R.string.echo_cd_previous), { previous.play(); actions.onPrevious() },
+                style = IconButtonStyle.Tonal, size = ComponentSize.M, iconModifier = Modifier.nudge(previous, -1),
             )
             EchoIconButton(
                 icon = if (state.isPlaying) EchoIcons.PauseFilled else EchoIcons.PlayArrowFilled,
-                contentDescription = stringResource(if (state.isPlaying) R.string.echo_cd_pause else R.string.echo_cd_play),
+                contentDescription = playPauseLabel,
                 onClick = actions.onPlayPause,
                 style = IconButtonStyle.Filled,
                 size = ComponentSize.M,
                 shape = IconButtonShape.Square,
                 width = IconButtonWidth.Wide,
                 containerSize = if (large) LargePlay else null,
+                iconSize = if (large) LargePlayIcon else null,
                 loading = state.loading,
+                iconContent = { PlayPauseIcon(state.isPlaying, playPauseLabel, it) },
             )
             EchoIconButton(
-                EchoIcons.SkipNextFilled, stringResource(R.string.echo_cd_next), actions.onNext,
-                style = IconButtonStyle.Tonal, size = ComponentSize.M,
+                EchoIcons.SkipNextFilled, stringResource(R.string.echo_cd_next), { next.play(); actions.onNext() },
+                style = IconButtonStyle.Tonal, size = ComponentSize.M, iconModifier = Modifier.nudge(next, 1),
             )
-            EchoIconButton(EchoIcons.Repeat, stringResource(R.string.echo_cd_repeat), actions.onRepeat, checked = state.repeat)
+            EchoIconButton(
+                EchoIcons.Repeat, stringResource(R.string.echo_cd_repeat), actions.onRepeat,
+                checked = state.repeat, iconModifier = Modifier.spinOnChange(state.repeat),
+            )
         }
     }
 }
 
 /** M3's M (56 × 72) is small for a full screen, L (96 × 128) takes it over. */
 private val LargePlay = DpSize(104.dp, 76.dp)
+
+/** The glyph fills about half of its box, so M's 24 dp looks lost in there. */
+private val LargePlayIcon = 44.dp
+
+private const val TRACK_ALPHA = 0.24f
 
 @Composable
 private fun Time(text: String) =

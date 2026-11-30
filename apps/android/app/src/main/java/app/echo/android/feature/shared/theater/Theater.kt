@@ -83,6 +83,7 @@ import androidx.media3.ui.compose.SURFACE_TYPE_TEXTURE_VIEW
 import kotlin.math.roundToInt
 import app.echo.android.R
 import app.echo.android.feature.jav.clock
+import app.echo.designsystem.component.echo.PlayPauseIcon
 import app.echo.designsystem.component.echo.ReaderTheme
 import app.echo.designsystem.component.m3e.EchoSlider
 import app.echo.designsystem.icon.EchoIcons
@@ -605,8 +606,8 @@ private fun CentreControls(playing: Boolean, waiting: Boolean, onTogglePlay: () 
             if (waiting) {
                 CircularProgressIndicator(Modifier.size(32.dp))
             } else {
-                Icon(
-                    painterResource(if (playing) EchoIcons.PauseFilled else EchoIcons.PlayArrowFilled),
+                PlayPauseIcon(
+                    playing,
                     stringResource(if (playing) R.string.jav_pause else R.string.jav_play),
                     Modifier.size(32.dp),
                 )

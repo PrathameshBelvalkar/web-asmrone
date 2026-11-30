@@ -1,12 +1,20 @@
 package app.echo.designsystem.component.echo
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.Crossfade
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.util.lerp
+import app.echo.designsystem.theme.ReducedMotionScheme
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberUpdatedState
@@ -14,8 +22,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.pointer.pointerInput
 import app.echo.designsystem.theme.EchoShapes
 import kotlinx.coroutines.delay
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.animate
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
@@ -76,9 +84,11 @@ data class NowPlayingUi(
     val speed: String,
     val playback: PlaybackUi,
     val nextCover: Any? = null,
-    /** Whether a swipe on the cover has a track to go to. */
-    val hasNext: Boolean = nextTitle != null,
-    val hasPrevious: Boolean = true,
+    val previousCover: Any? = null,
+    /** Where the track is in the queue, and the ones a swipe on the cover goes to (null: none that way). */
+    val index: Int = 0,
+    val nextIndex: Int? = null,
+    val previousIndex: Int? = null,
     /** A sleep timer is running. */
     val sleeping: Boolean = false,
     /** A speed other than normal. */
@@ -91,7 +101,7 @@ data class NowPlayingUi(
 enum class PlayerPage { NowPlaying, UpNext, Lyrics }
 
 /**
- * The body of 1.8 Full player: centered small app bar (collapse, "PLAYING FROM …", more), one cover (swipe it for the
+ * The body of 1.8 Full player: centered small app bar (collapse, "PLAYING FROM …", more), the cover (swipe it for the
  * previous / next track), title / artists / meta + like, [PlayerControls], the "Next" tile and the floating toolbar
  * (Up next · Lyrics · Sleep · speed). The cover takes the room the rest leaves, so a title on two lines makes it a
  * little smaller instead of pushing anything off the screen. On a screen wider than tall it goes to the left. Used as
@@ -131,7 +141,7 @@ fun FullPlayer(
             val compact = maxHeight < CompactHeight
             if (maxWidth > maxHeight) {
                 Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-                    PlayerCover(state, onSwipe, onSkip, skipSeconds, Modifier.weight(1f).fillMaxHeight().padding(start = EchoSpacing.sectionPadding))
+                    PlayerCover(state, onSwipe, onSkip, skipSeconds, Modifier.weight(1f).fillMaxHeight().clipToBounds().padding(start = EchoSpacing.sectionPadding))
                     Column(Modifier.weight(1.2f).verticalScroll(rememberScrollState())) {
                         PlayerDetails(state, onLike)
                         PlayerControls(state.playback, actions, Modifier.padding(top = EchoSpacing.s))
@@ -142,7 +152,7 @@ fun FullPlayer(
                 Column(Modifier.fillMaxSize()) {
                     PlayerCover(
                         state, onSwipe, onSkip, skipSeconds,
-                        Modifier.weight(1f).fillMaxWidth().padding(horizontal = EchoSpacing.sectionPadding, vertical = EchoSpacing.s),
+                        Modifier.weight(1f).fillMaxWidth().clipToBounds().padding(horizontal = EchoSpacing.sectionPadding, vertical = EchoSpacing.s),
                     )
                     PlayerDetails(state, onLike, Modifier.padding(top = EchoSpacing.s))
                     PlayerControls(state.playback, actions, Modifier.padding(top = EchoSpacing.s))
@@ -171,18 +181,23 @@ fun FullPlayer(
 private val CompactHeight = 620.dp
 
 /**
- * The largest square that fits, up to [MaxCover]; swipe left for the next track, right for the previous. A double-tap on
- * its left or right half skips back or forward, and says by how much.
+ * The largest square that fits, up to [MaxCover]; swipe left for the next track, right for the previous: their covers
+ * come along beside it. Changing the track any other way slides too. A double-tap on its left or right half skips back
+ * or forward, and says by how much.
  */
 @Composable
 private fun PlayerCover(state: NowPlayingUi, onSwipe: (Boolean) -> Unit, onSkip: (Boolean) -> Unit, skipSeconds: Int, modifier: Modifier) {
     val scope = rememberCoroutineScope()
-    val shift = remember { Animatable(0f) }
+    // One track on repeat is its own neighbour: nowhere to go.
+    val nextIndex = state.nextIndex.takeIf { it != state.index }
+    val previousIndex = state.previousIndex.takeIf { it != state.index }
     val spec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
     val fade = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+    val still = MaterialTheme.motionScheme === ReducedMotionScheme
     BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
         val side = minOf(maxWidth, maxHeight, MaxCover)
-        val widthPx = with(LocalDensity.current) { side.toPx() }
+        // From one cover to the next; those beside it are just out of sight.
+        val step = with(LocalDensity.current) { (maxWidth + EchoSpacing.sectionPadding).toPx() }
         val flingPx = with(LocalDensity.current) { FLING.toPx() }
         // The skip shown for a moment after a double-tap; the count restarts it.
         var skipped by remember { mutableStateOf<Pair<Boolean, Int>?>(null) }
@@ -194,8 +209,11 @@ private fun PlayerCover(state: NowPlayingUi, onSwipe: (Boolean) -> Unit, onSkip:
         }
         val skip by rememberUpdatedState(onSkip)
         val swipe by rememberUpdatedState(onSwipe)
-        val hasNext by rememberUpdatedState(state.hasNext)
-        val hasPrevious by rememberUpdatedState(state.hasPrevious)
+        val strip = rememberCoverStrip(state, if (still) 0f else step)
+        val shown by rememberUpdatedState(strip)
+        val hasNext by rememberUpdatedState(nextIndex != null)
+        val hasPrevious by rememberUpdatedState(previousIndex != null)
+        LaunchedEffect(strip) { if (strip.shift != 0f) strip.animate(scope, 0f, spec, strip.velocity) }
         // Gestures are on the box, which stays put: on the moving image a drag would cancel part of itself.
         Box(
             Modifier
@@ -204,21 +222,37 @@ private fun PlayerCover(state: NowPlayingUi, onSwipe: (Boolean) -> Unit, onSkip:
                 .draggable(
                     state = rememberDraggableState { delta ->
                         // Nothing that way: it gives a little and comes back.
-                        val open = if (shift.value + delta < 0) hasNext else hasPrevious
-                        scope.launch { shift.snapTo(shift.value + if (open) delta else delta * CLOSED_PART) }
+                        val open = if (shown.shift + delta < 0) hasNext else hasPrevious
+                        shown.drag(if (open) delta else delta * CLOSED_PART)
                     },
                     orientation = Orientation.Horizontal,
+                    // Catches a cover on its way.
+                    startDragImmediately = strip.moving,
                     onDragStopped = { velocity ->
-                        val forward = shift.value < 0
-                        val far = abs(shift.value) > widthPx * SWIPE_PART || (abs(velocity) > flingPx && (velocity < 0) == forward)
-                        if (far && shift.value != 0f && (if (forward) hasNext else hasPrevious)) {
-                            // Off one side, and the other track comes in from the other.
-                            val off = if (forward) -widthPx else widthPx
-                            shift.animateTo(off, tween(SLIDE_MS))
-                            swipe(forward)
-                            shift.snapTo(-off)
+                        val strip = shown
+                        val dragged = strip.endDrag()
+                        if (!strip.leaving) {
+                            // By this drag, not by where the strip is: it may have been caught on its way in.
+                            val forward = dragged < 0
+                            val flung = abs(velocity) > flingPx
+                            // A flick decides by its direction (back the other way: stay); otherwise how far it was taken.
+                            val go = if (flung) (velocity < 0) == forward else abs(dragged) > step * SWIPE_PART
+                            if (go && dragged != 0f && (if (forward) hasNext else hasPrevious)) {
+                                strip.leaving = true
+                                strip.animate(scope, if (forward) -step else step, spec, velocity)
+                                swipe(forward)
+                                // The new track's strip goes on from here; if it never comes, back to this one.
+                                scope.launch {
+                                    delay(NO_TRACK_MS)
+                                    if (shown === strip) {
+                                        strip.leaving = false
+                                        strip.animate(scope, 0f, spec, 0f)
+                                    }
+                                }
+                            } else {
+                                strip.animate(scope, 0f, spec, velocity)
+                            }
                         }
-                        shift.animateTo(0f, spec)
                     },
                 )
                 .pointerInput(Unit) {
@@ -231,15 +265,28 @@ private fun PlayerCover(state: NowPlayingUi, onSwipe: (Boolean) -> Unit, onSkip:
                     )
                 },
         ) {
-            Crossfade(
-                state.cover,
-                Modifier.fillMaxSize().graphicsLayer {
-                    translationX = shift.value
-                    alpha = 1f - (abs(shift.value) / widthPx).coerceIn(0f, 1f)
-                },
-                animationSpec = fade,
-                label = "cover",
-            ) { image -> CoverImage(image, null, Modifier.fillMaxSize(), shape = MaterialTheme.shapes.extraLarge) }
+            val covers = buildList {
+                previousIndex?.let { add(StripCover(it, -1, state.previousCover)) }
+                add(StripCover(state.index, 0, state.cover))
+                // Two tracks on repeat: the same one on both sides.
+                nextIndex?.let { add(StripCover(if (it == previousIndex) NEXT_AGAIN else it, 1, state.nextCover)) }
+            }
+            for (cover in covers) {
+                // By track, so a cover keeps its image as it moves to the middle.
+                key(cover.key) {
+                    CoverImage(
+                        cover.image, null,
+                        Modifier.fillMaxSize().graphicsLayer {
+                            val x = cover.place * step + strip.shift
+                            val away = (abs(x) / step).coerceIn(0f, 1f)
+                            translationX = x
+                            scaleX = lerp(1f, BESIDE_SCALE, away)
+                            scaleY = scaleX
+                        },
+                        shape = MaterialTheme.shapes.extraLarge,
+                    )
+                }
+            }
         }
         // Kept while it fades out.
         var last by remember { mutableStateOf(true) }
@@ -263,9 +310,84 @@ private const val SKIP_HINT_MS = 700L
 private val MaxCover = 480.dp
 
 /** How much of the cover's width a swipe needs; a quick flick needs less. */
-private const val SWIPE_PART = 0.2f
-private val FLING = 400.dp
-private const val SLIDE_MS = 140
+private const val SWIPE_PART = 0.25f
+private val FLING = 300.dp
+
+/** A cover beside the middle one is a little smaller. */
+private const val BESIDE_SCALE = 0.9f
+
+/** How long a swipe waits for its track (a restored queue loads first). */
+private const val NO_TRACK_MS = 3_000L
+private const val NEXT_AGAIN = -1
+
+/** A cover in the strip: [place] −1 before, 0 the current one, 1 after. */
+private class StripCover(val key: Int, val place: Int, val image: Any?)
+
+/** Where the strip of covers is, for one track: [shift] 0 has its cover in the middle. */
+@Stable
+private class CoverStrip(start: Float, var velocity: Float) {
+    var shift by mutableFloatStateOf(start)
+        private set
+    var moving by mutableStateOf(false)
+        private set
+
+    private var dragged = 0f
+
+    /** Its track is being left for another. */
+    var leaving = false
+    private var job: Job? = null
+
+    fun drag(delta: Float) {
+        if (leaving) return
+        job?.cancel()
+        moving = false
+        velocity = 0f
+        dragged += delta
+        shift += delta
+    }
+
+    /** How far the drag went. */
+    fun endDrag(): Float = dragged.also { dragged = 0f }
+
+    fun animate(scope: CoroutineScope, to: Float, spec: FiniteAnimationSpec<Float>, from: Float) {
+        job?.cancel()
+        job = scope.launch {
+            moving = true
+            try {
+                animate(shift, to, from, spec) { value, v ->
+                    shift = value
+                    velocity = v
+                }
+            } finally {
+                if (job === coroutineContext[Job]) moving = false
+            }
+        }
+    }
+}
+
+/** A new strip for a new track. When it is the one beside, it takes over where the last strip is, so nothing jumps. */
+@Composable
+private fun rememberCoverStrip(state: NowPlayingUi, step: Float): CoverStrip {
+    val last = remember { arrayOfNulls<CoverStrip>(1) }
+    val latest = remember { arrayOfNulls<NowPlayingUi>(1) }
+    val strip = remember(state.index) {
+        val old = last[0]
+        val was = latest[0]
+        val start = when {
+            old == null || was == null || step == 0f -> 0f
+            state.index == was.nextIndex && (state.index != was.previousIndex || old.shift <= 0f) -> old.shift + step
+            state.index == was.previousIndex -> old.shift - step
+            else -> 0f
+            // Caught on its way in and sent on: never further than one cover, or neither would show.
+        }.coerceIn(-step, step)
+        CoverStrip(start, if (start == 0f) 0f else old?.velocity ?: 0f)
+    }
+    SideEffect {
+        last[0] = strip
+        latest[0] = state
+    }
+    return strip
+}
 
 /** How much of a drag shows when there is no track that way. */
 private const val CLOSED_PART = 0.25f

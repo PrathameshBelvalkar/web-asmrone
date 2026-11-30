@@ -10,7 +10,6 @@ import android.content.Intent
 import app.echo.android.feature.shared.AddToPlaylistSheet
 import app.echo.android.feature.shared.TrackExtra
 import app.echo.android.feature.shared.LocalTrackActions
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,6 +29,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.SwipeToDismissBox
@@ -37,17 +37,13 @@ import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import android.os.Build
-import androidx.compose.ui.draw.blur
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.compositeOver
-import app.echo.designsystem.theme.LocalEchoTheme
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -59,6 +55,7 @@ import app.echo.data.repository.PlayerState
 import app.echo.android.ui.LoadingState
 import app.echo.designsystem.component.echo.EmptyState
 import app.echo.designsystem.component.echo.CoverImage
+import app.echo.designsystem.component.echo.PlayerBackground
 import app.echo.designsystem.component.echo.FullPlayer
 import app.echo.designsystem.component.echo.FullPlayerLabels
 import app.echo.designsystem.component.echo.LyricLine
@@ -104,32 +101,21 @@ class PlayerNav(
 
 /**
  * The expanded player sheet: 1.8 Full player, 1.9 Up Next, 1.10 Lyrics. In the cover's colours when Dynamic player
- * colour is on and the track has a cover; otherwise the app colours. Over a gradient from primaryContainer.
+ * colour is on and the track has a cover; otherwise the app colours. Over the moving, blurred cover ([PlayerBackground]).
  */
 @Composable
 fun PlayerPages(state: PlayerUiState, page: PlayerPage, vm: PlayerViewModel, nav: PlayerNav) {
     // Colours from the current cover; no cover (or still loading) keeps the app colours.
     PlayerTheme(seed = rememberCoverSeed(state.player.current?.coverUrl)) {
         Box(Modifier.fillMaxSize()) {
-            val cover = state.player.current?.coverUrl
-            // S.8 Blurred cover background; blur needs Android 12.
-            val blurred = cover != null && LocalEchoTheme.current.config.blurredPlayerBackground && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-            if (blurred) CoverImage(cover, null, Modifier.fillMaxSize().blur(BackgroundBlur), shape = null)
-            val surface = MaterialTheme.colorScheme.surface
-            val tint = MaterialTheme.colorScheme.primaryContainer
-            Box(
-                Modifier.fillMaxSize().background(
-                    Brush.verticalGradient(
-                        // Enough of the surface over the cover for text to read on any image.
-                        if (blurred) listOf(tint.copy(alpha = 0.72f).compositeOver(surface.copy(alpha = 0.8f)), surface.copy(alpha = 0.94f))
-                        else listOf(tint.copy(alpha = 0.55f), surface),
-                    ),
-                ),
-            )
-            when (page) {
-                PlayerPage.NowPlaying -> NowPlaying(state, vm, nav)
-                PlayerPage.UpNext -> UpNext(state, vm, nav)
-                PlayerPage.Lyrics -> Lyrics(state, vm, nav)
+            PlayerBackground(state.player.current?.coverUrl, reading = page != PlayerPage.NowPlaying)
+            // The sheet's own content colour is the app's, from outside the cover's theme.
+            CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+                when (page) {
+                    PlayerPage.NowPlaying -> NowPlaying(state, vm, nav)
+                    PlayerPage.UpNext -> UpNext(state, vm, nav)
+                    PlayerPage.Lyrics -> Lyrics(state, vm, nav)
+                }
             }
         }
     }
@@ -173,8 +159,10 @@ private fun NowPlaying(state: PlayerUiState, vm: PlayerViewModel, nav: PlayerNav
             liked = state.liked,
             nextTitle = p.next?.title,
             nextCover = p.next?.coverUrl,
-            hasNext = p.next != null,
-            hasPrevious = p.previous != null,
+            previousCover = p.previous?.coverUrl,
+            index = p.index,
+            nextIndex = if (p.next != null) p.nextIndex ?: (p.index + 1) else null,
+            previousIndex = if (p.previous != null) p.previousIndex ?: (p.index - 1) else null,
             sleeping = p.sleepAt != null || p.sleepAtEndOfTrack,
             speedChanged = p.speed != 1f,
             error = stringResource(R.string.player_failed).takeIf { p.failed },
@@ -305,8 +293,6 @@ private fun UpNext(state: PlayerUiState, vm: PlayerViewModel, nav: PlayerNav) {
 }
 
 private val ToolbarSpace = androidx.compose.ui.unit.Dp(112f)
-
-private val BackgroundBlur = androidx.compose.ui.unit.Dp(64f)
 
 /** 1.10 Text size steps through these. */
 private val LyricScales = listOf(1f, 1.2f, 1.4f)

@@ -92,7 +92,7 @@ private fun systemAnimationsOff(context: Context): Boolean =
 
 /** Animates every role of the scheme towards this one. */
 @Composable
-private fun ColorScheme.animated(spec: AnimationSpec<Color>): ColorScheme {
+internal fun ColorScheme.animated(spec: AnimationSpec<Color>): ColorScheme {
     @Composable
     fun Color.a() = animateColorAsState(this, spec, label = "colour").value
     return copy(

@@ -3,6 +3,7 @@ package app.echo.android.shell
 import androidx.lifecycle.Lifecycle
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.first
+import app.echo.designsystem.component.echo.LocalAudioPlaying
 import app.echo.designsystem.component.echo.LocalSharedTransitionScope
 import androidx.compose.animation.SharedTransitionLayout
 import app.echo.android.feature.shared.TrackExtra
@@ -201,7 +202,10 @@ fun EchoAppScaffold(vm: ShellViewModel, start: Route, nav: NavHostController = r
     // A Surface, not just a background: it also sets the content colour (onSurface), so plain Text reads in dark.
     // Any track row's ⋮ opens the track sheet here (feature/shared/TrackActions.kt).
     var trackActions by remember { mutableStateOf<Pair<Track, List<TrackExtra>>?>(null) }
-    CompositionLocalProvider(LocalTrackActions provides { track, extras -> trackActions = track to extras }) {
+    CompositionLocalProvider(
+        LocalTrackActions provides { track, extras -> trackActions = track to extras },
+        LocalAudioPlaying provides (shell.player.isPlaying && !shell.player.isLoading),
+    ) {
     androidx.compose.material3.Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) { Box(Modifier.fillMaxSize()) {
         CompositionLocalProvider(
             LocalProfileAvatar provides shell.profile.avatarChoice(),

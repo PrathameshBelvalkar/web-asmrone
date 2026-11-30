@@ -1,5 +1,17 @@
 package app.echo.android.debug
 
+import app.echo.designsystem.theme.rememberCoverSeed
+import app.echo.designsystem.theme.PlayerTheme
+import app.echo.designsystem.component.echo.PlayerBackground
+import app.echo.designsystem.component.echo.NowPlayingUi
+import app.echo.designsystem.component.echo.FullPlayer
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.foundation.layout.height
+import android.graphics.Shader
+import android.graphics.Paint
+import android.graphics.LinearGradient
+import android.graphics.Canvas
+import android.graphics.Bitmap
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -12,6 +24,7 @@ import app.echo.designsystem.component.echo.MediaHeader
 import app.echo.designsystem.component.echo.MediaHeaderStyle
 import app.echo.designsystem.component.echo.PlaybackActions
 import app.echo.designsystem.component.echo.PlaybackUi
+import app.echo.designsystem.component.echo.LocalAudioPlaying
 import app.echo.designsystem.component.echo.PlayerControls
 import app.echo.designsystem.component.echo.ReaderAction
 import app.echo.designsystem.component.echo.ReaderBottomBar
@@ -28,6 +41,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -84,6 +98,7 @@ internal fun ComponentGallery() {
     val progress by remember { mutableFloatStateOf(0.35f) }
     var seek by remember { mutableFloatStateOf(0.42f) }
     var repeat by remember { mutableStateOf(false) }
+    var shuffle by remember { mutableStateOf(false) }
     var page by remember { mutableFloatStateOf(34f) }
     var age by remember { mutableIntStateOf(24) }
     var theme by remember { mutableIntStateOf(1) }
@@ -106,7 +121,11 @@ internal fun ComponentGallery() {
         ShelfHeader("Trending tracks", onClick = {})
         SegmentedList {
             PreviewData.tracks.forEachIndexed { i, (title, artist, duration) ->
-                item { TrackRow(title, artist, duration, cover = null, playing = i == playing, onClick = { playing = i }, onMore = {}) }
+                item {
+                    CompositionLocalProvider(LocalAudioPlaying provides isPlaying) {
+                        TrackRow(title, artist, duration, cover = null, playing = i == playing, onClick = { playing = i }, onMore = {})
+                    }
+                }
             }
         }
         Label("Echo · Mini player")
@@ -145,9 +164,11 @@ internal fun ComponentGallery() {
         }
         Label("Phase 2b · M3E · Slider (wavy seek) + Player controls")
         PlayerControls(
-            PlaybackUi(isPlaying = isPlaying, progress = seek, elapsed = "7:42", remaining = "−10:58", repeat = repeat),
-            PlaybackActions({ isPlaying = !isPlaying }, {}, {}, { seek = it }, {}, { repeat = !repeat }),
+            PlaybackUi(isPlaying = isPlaying, progress = seek, elapsed = "7:42", remaining = "−10:58", shuffle = shuffle, repeat = repeat),
+            PlaybackActions({ isPlaying = !isPlaying }, {}, {}, { seek = it }, { shuffle = !shuffle }, { repeat = !repeat }),
         )
+        Label("Echo · Full player: swipe the cover, change track")
+        FullPlayerDemo()
         Label("M3E · Slider (Standard, XS, with stops) — page")
         EchoSlider(page, { page = it }, valueRange = 1f..52f, steps = 50, modifier = Modifier.padding(horizontal = EchoSpacing.screenMargin))
         Label("M3E · Slider (with value indicator) — age")
@@ -216,3 +237,40 @@ private fun Label(text: String) = Text(
     color = MaterialTheme.colorScheme.onSurfaceVariant,
     modifier = Modifier.padding(start = EchoSpacing.screenMargin, top = EchoSpacing.l),
 )
+
+/** The full player over its background, with covers drawn here: the last two are the hardest to read text on. */
+@Composable
+private fun FullPlayerDemo() {
+    val covers = remember {
+        listOf(0xFF1565C0 to 0xFFFF7043, 0xFF2E7D32 to 0xFFFDD835, 0xFF6A1B9A to 0xFF26C6DA, 0xFFFFFFFF to 0xFFFFFFFF, 0xFF000000 to 0xFF000000)
+            .map { (a, b) -> demoCover(a.toInt(), b.toInt()) }
+    }
+    var index by remember { mutableIntStateOf(0) }
+    var playing by remember { mutableStateOf(false) }
+    val next = (index + 1).takeIf { it in covers.indices }
+    val previous = (index - 1).takeIf { it in covers.indices }
+    PlayerTheme(rememberCoverSeed(covers[index])) {
+        Box(Modifier.fillMaxWidth().height(820.dp)) {
+            PlayerBackground(covers[index])
+            CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+                FullPlayer(
+                    NowPlayingUi(
+                        title = "Demo track ${index + 1}", artists = "Artist name", meta = "Track ${index + 1} of ${covers.size}",
+                        playingFrom = "Playing from work", source = "Work title", cover = covers[index], liked = false,
+                        nextTitle = next?.let { "Demo track ${it + 1}" }, nextCover = next?.let(covers::get), previousCover = previous?.let(covers::get),
+                        speed = "1.0×", index = index, nextIndex = next, previousIndex = previous,
+                        playback = PlaybackUi(isPlaying = playing, progress = 0.3f, elapsed = "7:42", remaining = "−10:58"),
+                    ),
+                    PlaybackActions({ playing = !playing }, { previous?.let { index = it } }, { next?.let { index = it } }, {}, {}, {}),
+                    {}, {}, {}, {}, {}, {},
+                )
+            }
+        }
+    }
+}
+
+private fun demoCover(from: Int, to: Int): Bitmap = Bitmap.createBitmap(COVER_PX, COVER_PX, Bitmap.Config.ARGB_8888).also {
+    Canvas(it).drawPaint(Paint().apply { shader = LinearGradient(0f, 0f, COVER_PX.toFloat(), COVER_PX.toFloat(), from, to, Shader.TileMode.CLAMP) })
+}
+
+private const val COVER_PX = 400

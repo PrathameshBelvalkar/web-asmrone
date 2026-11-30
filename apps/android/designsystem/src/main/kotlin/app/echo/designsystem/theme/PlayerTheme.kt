@@ -35,7 +35,8 @@ fun PlayerTheme(seed: Color?, content: @Composable () -> Unit) {
         schemeFromSeed(seed, state.isDark).let { if (state.isDark && state.config.pureBlack) it.pureBlack() else it }
     }
     MaterialTheme(
-        colorScheme = scheme,
+        // A new track's colours fade in with its cover.
+        colorScheme = scheme.animated(MaterialTheme.motionScheme.slowEffectsSpec()),
         motionScheme = MaterialTheme.motionScheme,
         shapes = MaterialTheme.shapes,
         typography = MaterialTheme.typography,

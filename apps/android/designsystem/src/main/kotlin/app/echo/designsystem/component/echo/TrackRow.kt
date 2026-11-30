@@ -2,12 +2,10 @@ package app.echo.designsystem.component.echo
 
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import app.echo.designsystem.R
 import app.echo.designsystem.component.m3e.EchoIconButton
@@ -24,7 +22,8 @@ private const val UNKNOWN = "0:00"
 
 /**
  * A track in an ASMR list (Figma "List item/01 · Opening, whispered"): thumbnail, title, "artist · duration",
- * more button. The playing track is selected (primaryContainer, emphasized title) with an equalizer icon.
+ * more button. The playing track is selected (primaryContainer, emphasized title) with an equalizer that moves
+ * while audio plays.
  * Use inside a [SegmentedList].
  */
 @Composable
@@ -54,7 +53,7 @@ fun TrackRow(
         trailing = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (playing) {
-                    Icon(painterResource(EchoIcons.GraphicEq), contentDescription = null, modifier = Modifier.size(EchoSizes.iconSmall))
+                    NowPlayingIcon(Modifier.size(EchoSizes.iconSmall))
                 }
                 if (trailing != null) trailing() else EchoIconButton(EchoIcons.MoreVert, stringResource(R.string.echo_cd_more), onMore)
             }

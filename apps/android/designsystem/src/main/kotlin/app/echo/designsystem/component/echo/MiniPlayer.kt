@@ -48,6 +48,8 @@ fun MiniPlayer(
     /** Shown instead of [artist] when the track can't be played. */
     error: String? = null,
 ) {
+    val next = rememberIconMotion()
+    val playPauseLabel = stringResource(if (isPlaying) R.string.echo_cd_pause else R.string.echo_cd_play)
     Surface(
         onClick = onClick,
         modifier = modifier.fillMaxWidth().padding(horizontal = EchoSpacing.m),
@@ -74,13 +76,17 @@ fun MiniPlayer(
                 }
                 EchoIconButton(
                     icon = if (isPlaying) EchoIcons.PauseFilled else EchoIcons.PlayArrowFilled,
-                    contentDescription = stringResource(if (isPlaying) R.string.echo_cd_pause else R.string.echo_cd_play),
+                    contentDescription = playPauseLabel,
                     onClick = onPlayPause,
                     style = IconButtonStyle.Filled,
                     shape = IconButtonShape.Square,
                     loading = loading,
+                    iconContent = { PlayPauseIcon(isPlaying, playPauseLabel, it) },
                 )
-                EchoIconButton(EchoIcons.SkipNextFilled, stringResource(R.string.echo_cd_next), onNext)
+                EchoIconButton(
+                    EchoIcons.SkipNextFilled, stringResource(R.string.echo_cd_next), { next.play(); onNext() },
+                    iconModifier = Modifier.nudge(next, 1),
+                )
             }
             LinearWavyProgressIndicator(
                 progress = progress,
