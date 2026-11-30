@@ -173,7 +173,7 @@ class Media3PlayerController(
         p.seekTo(positionMs.coerceIn(0, _state.value.durationMs.takeIf { it > 0 } ?: Long.MAX_VALUE))
     }
 
-    override fun next() = withPlayer { p ->
+    override fun next() = withPlayer(notLoaded = { s -> s.at(s.nextIndex ?: (s.index + 1)) }) { p ->
         saveNow()
         if (p.hasNextMediaItem()) {
             p.seekToNextMediaItem()
@@ -184,17 +184,19 @@ class Media3PlayerController(
     }
 
     /** Like every player: restart the track if more than 3 s in, otherwise go to the previous one. */
-    override fun previous() = withPlayer { p ->
+    override fun previous() = withPlayer(
+        notLoaded = { s -> if (s.positionMs > RESTART_THRESHOLD_MS || s.previous == null) s.copy(positionMs = 0) else s.at(s.previousIndex ?: (s.index - 1)) },
+    ) { p ->
         saveNow()
         if (p.currentPosition > RESTART_THRESHOLD_MS || !p.hasPreviousMediaItem()) p.seekTo(0) else p.seekToPreviousMediaItem()
     }
 
-    override fun previousTrack() = withPlayer { p ->
+    override fun previousTrack() = withPlayer(notLoaded = { s -> s.at(s.previousIndex ?: (s.index - 1)) }) { p ->
         saveNow()
         if (p.hasPreviousMediaItem()) p.seekToPreviousMediaItem()
     }
 
-    override fun skipTo(index: Int) = withPlayer { p ->
+    override fun skipTo(index: Int) = withPlayer(notLoaded = { s -> s.at(index) }) { p ->
         if (index in _state.value.queue.indices) {
             saveNow()
             p.seekToDefaultPosition(index)
@@ -287,16 +289,24 @@ class Media3PlayerController(
         }
     }
 
-    private fun withPlayer(block: (Player) -> Unit) {
+    /** The start of another track; unchanged when there is none. */
+    private fun PlayerState.at(to: Int): PlayerState =
+        if (to in queue.indices) copy(index = to, positionMs = 0, nextIndex = null, previousIndex = null) else this
+
+    /**
+     * [notLoaded] is what [block] comes to for a queue the player doesn't have yet (restored, or the service stopped).
+     * The queue is then loaded at that track: a seek sent right behind it to the service gets lost.
+     */
+    private fun withPlayer(notLoaded: ((PlayerState) -> PlayerState)? = null, block: (Player) -> Unit) {
         if (starting) return
         val p = player
         when {
             p != null && p.mediaItemCount > 0 -> block(p)
             _state.value.current != null -> {
-                _state.update { it.copy(isLoading = true) }
+                _state.update { (notLoaded?.invoke(it) ?: it).copy(isLoading = true) }
                 scope.launch {
                     val loaded = load()
-                    if (loaded == null) _state.update { it.copy(isLoading = false) } else block(loaded)
+                    if (loaded == null) _state.update { it.copy(isLoading = false) } else if (notLoaded == null) block(loaded)
                 }
             }
         }

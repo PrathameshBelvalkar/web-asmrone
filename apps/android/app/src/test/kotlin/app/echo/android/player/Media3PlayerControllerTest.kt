@@ -363,6 +363,19 @@ class Media3PlayerControllerTest {
     }
 
     @Test
+    fun `next and previous on a restored queue load it at that track, shown at once`() {
+        store.queue = SavedQueue(queue, 1, 1_000, "Work", PlaySource.WORK)
+        c.restore()
+        until("shown") { c.state.value.current?.id == "t2" }
+        c.next()
+        assertEquals(2, c.state.value.index)
+        until("loaded there") { player.mediaItemCount == 4 && player.currentMediaItemIndex == 2 && !c.state.value.isLoading }
+        assertFalse("still paused", player.playWhenReady)
+        c.previousTrack()
+        until("back") { c.state.value.index == 1 }
+    }
+
+    @Test
     fun `finished is the nearer of the minutes and the percentage`() {
         val s = PlaybackSettings()
         assertFalse(Media3PlayerController.isFinished(60_000, 3 * 60_000L, s)) // 2 min would finish it at its start
