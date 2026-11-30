@@ -120,7 +120,6 @@ fun SettingsScreen(
     var picking by rememberSaveable { mutableStateOf(false) }
     val sourceName = state.settings.musicSourceName()
     val asmrOne = state.settings.musicSource() == Sources.asmrOne
-    val update = updates.available
     SettingsFrame("S.1", stringResource(R.string.settings_title), onBack, size = FlexibleAppBarSize.Large) {
         GroupLabel(stringResource(R.string.settings_group_you))
         SegmentedList {
@@ -171,24 +170,10 @@ fun SettingsScreen(
             item { NavTile(R.string.settings_look, R.string.settings_look_summary, EchoIcons.Palette) { onOpen(Route.LookAndFeel) } }
             item { NavTile(R.string.settings_playback, R.string.settings_playback_summary, EchoIcons.Speed) { onOpen(Route.Playback) } }
             if (Section.MANGA in state.profile.visibleSections) item { NavTile(R.string.settings_reader, R.string.settings_reader_summary, EchoIcons.MenuBook) { onOpen(Route.ReaderDefaults) } }
-            item { NavTile(R.string.settings_ai, R.string.settings_ai_summary, EchoIcons.Subtitles) { onOpen(Route.AiSubtitles) } }
         }
         GroupLabel(stringResource(R.string.settings_group_device))
         SegmentedList {
             item { NavTile(R.string.settings_storage, R.string.settings_storage_summary, EchoIcons.Storage) { onOpen(Route.Storage) } }
-            item {
-                SegmentedListItem(
-                    headline = stringResource(R.string.settings_updates),
-                    onClick = { onOpen(Route.Updates) },
-                    leading = { TileIcon(EchoIcons.Download) },
-                    trailing = {
-                        ValueTrailing(
-                            if (update != null) stringResource(R.string.settings_updates_available, update.version)
-                            else stringResource(R.string.settings_updates_none),
-                        )
-                    },
-                )
-            }
             item {
                 SegmentedListItem(
                     headline = stringResource(R.string.settings_about),

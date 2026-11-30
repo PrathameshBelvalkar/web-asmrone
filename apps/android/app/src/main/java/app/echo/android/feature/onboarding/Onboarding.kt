@@ -1,6 +1,5 @@
 package app.echo.android.feature.onboarding
 
-import kotlinx.coroutines.flow.flow
 import androidx.compose.ui.platform.LocalContext
 import app.echo.android.container
 import app.echo.data.model.CatalogMode
@@ -117,10 +116,6 @@ class OnboardingViewModel(private val container: AppContainer) : ViewModel() {
     val state: StateFlow<OnboardingState?> = combine(container.profile.profile, container.settings.theme, ::OnboardingState)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    /** Welcome art: covers of popular all-ages works (the age is asked later). Empty until loaded, or offline. */
-    val covers: StateFlow<List<String>> = flow { emit(container.asmr.allAgesCovers()) }
-        .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
-
     fun profile(change: Profile.() -> Profile) = viewModelScope.launch { container.profile.update(change) }
     fun theme(change: ThemeSettings.() -> ThemeSettings) = viewModelScope.launch { container.settings.updateTheme(change) }
 
@@ -203,23 +198,18 @@ fun SplashScreen() = EchoSplash(
 
 // O.2–O.4 Welcome ----------------------------------------------------------------------------------------------------
 
-private data class WelcomePage(@StringRes val title: Int, @StringRes val body: Int, val art: @Composable (covers: List<String>) -> Unit)
-
-/** Covers on one welcome page. */
-private const val ART_COVERS = 3
+private data class WelcomePage(@StringRes val title: Int, @StringRes val body: Int, val art: @Composable () -> Unit)
 
 private val WelcomePages = listOf(
-    WelcomePage(R.string.onboarding_welcome_1_title, R.string.onboarding_welcome_1_body) { OneAppArt(it.take(ART_COVERS)) },
+    WelcomePage(R.string.onboarding_welcome_1_title, R.string.onboarding_welcome_1_body) { OneAppArt() },
     WelcomePage(R.string.onboarding_welcome_2_title, R.string.onboarding_welcome_2_body) { SwitchSourcesArt() },
-    WelcomePage(R.string.onboarding_welcome_3_title, R.string.onboarding_welcome_3_body) { PickUpArt(it.drop(ART_COVERS)) },
+    WelcomePage(R.string.onboarding_welcome_3_title, R.string.onboarding_welcome_3_body) { PickUpArt() },
 )
 
 @Composable
 fun WelcomeRoute(page: Int, shell: ShellActions) = WithOnboarding { state, vm ->
-    val covers by vm.covers.collectAsStateWithLifecycle()
     WelcomeScreen(
         page = page,
-        covers = covers,
         onDone = {
             // The first time through, O.5 starts with ASMR and Manga ticked.
             val first = state.profile.onboardingStep < STEP_SOURCES
@@ -231,7 +221,7 @@ fun WelcomeRoute(page: Int, shell: ShellActions) = WithOnboarding { state, vm ->
 
 /** Figma O.2–O.4 Welcome (29:27982, 29:28023, 29:28073): one pager, Skip · Next, then Get started. */
 @Composable
-fun WelcomeScreen(page: Int, onDone: () -> Unit, covers: List<String> = emptyList()) {
+fun WelcomeScreen(page: Int, onDone: () -> Unit) {
     val pager = rememberPagerState(initialPage = page) { WelcomePages.size }
     val scope = rememberCoroutineScope()
     val last = pager.currentPage == WelcomePages.lastIndex
@@ -245,7 +235,7 @@ fun WelcomeScreen(page: Int, onDone: () -> Unit, covers: List<String> = emptyLis
         HorizontalPager(pager, Modifier.weight(1f)) { index ->
             val content = WelcomePages[index]
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                content.art(covers)
+                content.art()
                 // Figma "Copy": 32 dp sides, 8 dp above, 10 dp between; 30 sp title, 15 sp body.
                 Column(
                     Modifier.fillMaxWidth().padding(start = 32.dp, end = 32.dp, top = 8.dp),
@@ -432,7 +422,6 @@ fun YourProfileScreen(profile: Profile, onProfile: (Profile.() -> Profile) -> Un
 
 // O.7 Age ------------------------------------------------------------------------------------------------------------
 
-private const val MIN_AGE = 13
 private const val MAX_AGE = 80
 
 /** The big age number (Figma O.7: about 88 sp, larger than displayLarge). */
@@ -441,16 +430,15 @@ private val AGE_FONT = 88.sp
 @Composable
 fun AgeRoute(shell: ShellActions) = WithOnboarding { state, vm ->
     AgeScreen(
-        initial = state.profile.age ?: Profile.ADULT_AGE,
+        initial = (state.profile.age ?: Profile.ADULT_AGE).coerceAtLeast(Profile.ADULT_AGE),
         onContinue = { age ->
-            // Adults see the adult sections they picked in O.5; under 18 they stay hidden (S.12 can change it).
-            vm.reach(STEP_LOOK) { copy(age = age, showAdultSources = age >= Profile.ADULT_AGE) }
+            vm.reach(STEP_LOOK) { copy(age = age, showAdultSources = true) }
             shell.open(Route.MakeItYours)
         },
     )
 }
 
-/** Figma O.7 Age (29:28227): the big number, the slider with a mark at 18, −/+ to fine-tune, two notes. */
+/** Figma O.7 Age (29:28227): the big number, the slider from 18, −/+ to fine-tune, two notes. */
 @Composable
 fun AgeScreen(initial: Int, onContinue: (Int) -> Unit) {
     var age by rememberSaveable { mutableIntStateOf(initial) }
@@ -468,8 +456,8 @@ fun AgeScreen(initial: Int, onContinue: (Int) -> Unit) {
             )
         }
         ValueIndicatorSlider(
-            value = age, onValueChange = { age = it }, range = MIN_AGE..MAX_AGE,
-            marker = Profile.ADULT_AGE, maxLabel = "$MAX_AGE+",
+            value = age, onValueChange = { age = it }, range = Profile.ADULT_AGE..MAX_AGE,
+            maxLabel = "$MAX_AGE+",
             modifier = Modifier.padding(horizontal = EchoSpacing.sectionPadding),
         )
         Row(
@@ -478,7 +466,7 @@ fun AgeScreen(initial: Int, onContinue: (Int) -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(EchoSpacing.m),
         ) {
             EchoIconButton(
-                EchoIcons.Remove, stringResource(R.string.onboarding_age_down), { age = (age - 1).coerceAtLeast(MIN_AGE) },
+                EchoIcons.Remove, stringResource(R.string.onboarding_age_down), { age = (age - 1).coerceAtLeast(Profile.ADULT_AGE) },
                 style = IconButtonStyle.Tonal, size = ComponentSize.M,
             )
             Text(stringResource(R.string.onboarding_fine_tune), style = MaterialTheme.typography.labelLarge)

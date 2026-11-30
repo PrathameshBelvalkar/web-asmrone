@@ -149,9 +149,6 @@ public class AsmrOneSource(
         },
     )
 
-    override suspend fun loadPopularForAllAges(): List<Album> =
-        api.searchWorks(keyword = ALL_AGES, order = "dl_count").works.filter { it.age_category_string == "general" && !it.nsfw }.map(AsmrOneMappers::workToAlbum)
-
     override suspend fun loadSearchFeed(query: String): Feed<Shelf> = Feed.of(
         PagedData.continuous { continuation ->
             val last = continuation?.toIntOrNull() ?: 0
@@ -354,8 +351,6 @@ public class AsmrOneSource(
     }
 
     private companion object {
-        private const val ALL_AGES = "\$age:general\$"
-
         const val POPULAR_SEARCHES = 10
         val DEFAULT_SHELVES = listOf("Popular", "Recommended", "All")
 

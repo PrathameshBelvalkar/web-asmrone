@@ -60,7 +60,6 @@ import app.echo.designsystem.tokens.EchoSpacing
 
 // S.12 Profile -------------------------------------------------------------------------------------------------------
 
-private const val MIN_AGE = 13
 private const val MAX_AGE = 80
 
 @Composable
@@ -72,7 +71,6 @@ fun EditProfileRoute(shell: ShellActions, onReset: () -> Unit) = WithSettings("S
 @Composable
 fun EditProfileScreen(profile: Profile, onBack: () -> Unit, onProfile: (Profile.() -> Profile) -> Unit, onReset: () -> Unit) {
     var dialog by rememberSaveable { mutableStateOf<String?>(null) }
-    val adultAge = (profile.age ?: 0) >= Profile.ADULT_AGE
     SettingsFrame(
         "S.12", stringResource(R.string.settings_profile_title), onBack,
         subtitle = stringResource(R.string.settings_profile_subtitle),
@@ -108,14 +106,6 @@ fun EditProfileScreen(profile: Profile, onBack: () -> Unit, onProfile: (Profile.
         GroupLabel(stringResource(R.string.settings_group_content))
         SegmentedList {
             item {
-                SwitchListItem(
-                    stringResource(R.string.settings_adult_sources), profile.showAdultSources && adultAge,
-                    { on -> onProfile { copy(showAdultSources = on) } },
-                    supporting = stringResource(R.string.settings_adult_sources_summary),
-                    enabled = adultAge,
-                )
-            }
-            item {
                 SegmentedListItem(
                     headline = stringResource(R.string.settings_reset_profile),
                     supporting = stringResource(R.string.settings_reset_profile_summary),
@@ -144,9 +134,11 @@ fun EditProfileScreen(profile: Profile, onBack: () -> Unit, onProfile: (Profile.
             dismissButton = { TextButton(onClick = { dialog = null }) { Text(stringResource(android.R.string.cancel)) } },
         )
         DIALOG_NAME -> NameDialog(profile.name, onSave = { name -> onProfile { copy(name = name.trim()) }; dialog = null }) { dialog = null }
-        DIALOG_AGE -> AgeDialog(profile.age ?: Profile.ADULT_AGE, onSave = { age -> onProfile { copy(age = age) }; dialog = null }) {
-            dialog = null
-        }
+        DIALOG_AGE -> AgeDialog(
+            (profile.age ?: Profile.ADULT_AGE).coerceAtLeast(Profile.ADULT_AGE),
+            // 18 or more, so the adult sources show (there is no switch for them).
+            onSave = { age -> onProfile { copy(age = age, showAdultSources = true) }; dialog = null },
+        ) { dialog = null }
     }
 }
 
@@ -167,7 +159,7 @@ private fun NameDialog(initial: String, onSave: (String) -> Unit, onDismiss: () 
     )
 }
 
-/** The `AgeSlider` dialog: 13 to 80+, with a mark at 18. */
+/** The `AgeSlider` dialog: 18 to 80+. */
 @Composable
 private fun AgeDialog(initial: Int, onSave: (Int) -> Unit, onDismiss: () -> Unit) {
     var age by rememberSaveable { mutableIntStateOf(initial) }
@@ -178,8 +170,8 @@ private fun AgeDialog(initial: Int, onSave: (Int) -> Unit, onDismiss: () -> Unit
             Column(verticalArrangement = Arrangement.spacedBy(EchoSpacing.m)) {
                 Text(stringResource(R.string.settings_age_summary), style = MaterialTheme.typography.bodyMedium)
                 ValueIndicatorSlider(
-                    value = age, onValueChange = { age = it }, range = MIN_AGE..MAX_AGE,
-                    marker = Profile.ADULT_AGE, maxLabel = "$MAX_AGE+",
+                    value = age, onValueChange = { age = it }, range = Profile.ADULT_AGE..MAX_AGE,
+                    maxLabel = "$MAX_AGE+",
                 )
             }
         },

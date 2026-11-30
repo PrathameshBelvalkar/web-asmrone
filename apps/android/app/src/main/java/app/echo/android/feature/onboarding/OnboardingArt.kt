@@ -1,6 +1,7 @@
 package app.echo.android.feature.onboarding
 
 import androidx.annotation.DrawableRes
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -25,12 +26,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import app.echo.designsystem.component.echo.CoverImage
+import app.echo.android.R
 import app.echo.designsystem.icon.EchoIcons
 import app.echo.designsystem.theme.EchoShapes
 
@@ -38,6 +40,9 @@ import app.echo.designsystem.theme.EchoShapes
  * The welcome illustrations (Figma "Echo · Onboarding illustration", O.2–O.4): a 360 × 356 dp stage with the pieces at
  * Figma's positions. Figma's dark wireframe grey (#383838) is the primary colour, like the filled buttons.
  */
+
+/** Covers of asmr.one works, in the app so the first screens are whole at once and offline. */
+private val Covers = listOf(R.drawable.onboarding_cover_1, R.drawable.onboarding_cover_2, R.drawable.onboarding_cover_3)
 
 private val StageWidth = 360.dp
 private val StageHeight = 356.dp
@@ -49,7 +54,7 @@ private fun Stage(content: @Composable BoxScope.() -> Unit) = Box(Modifier.fillM
 }
 
 /**
- * A cover placeholder card at ([x], [y]) on the stage, [rotation] degrees clockwise about its centre. Figma: #e6e6e6 with
+ * A cover card at ([x], [y]) on the stage, [rotation] degrees clockwise about its centre. Figma: #e6e6e6 with
  * a 1 dp outline and a 24 dp drop shadow.
  */
 @Composable
@@ -57,8 +62,8 @@ private fun ArtCard(
     x: Dp, y: Dp, width: Dp, height: Dp,
     radius: Dp = 24.dp,
     rotation: Float = 0f,
-    cover: String? = null,
-    content: @Composable BoxScope.() -> Unit = {},
+    @DrawableRes cover: Int,
+    content: @Composable BoxScope.() -> Unit,
 ) {
     val shape = RoundedCornerShape(radius)
     Box(
@@ -67,7 +72,7 @@ private fun ArtCard(
             .clip(shape)
             .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape),
     ) {
-        CoverImage(cover, null, Modifier.fillMaxSize(), shape = null)
+        Image(painterResource(cover), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         content()
     }
 }
@@ -85,11 +90,11 @@ private fun BoxScope.Badge(@DrawableRes icon: Int) {
 
 /** O.2 "one app" (Figma 29:27982): three tilted covers, for listening, reading and watching. */
 @Composable
-internal fun OneAppArt(covers: List<String>) = Stage {
+internal fun OneAppArt() = Stage {
     // Positions are the unrotated top-left, from each card's centre in Figma (92, 166), (256, 137), (193, 239).
-    ArtCard(7.dp, 81.dp, 170.dp, 170.dp, radius = 32.dp, rotation = 8f, cover = covers.getOrNull(0)) { Badge(EchoIcons.MusicNoteFilled) }
-    ArtCard(181.dp, 32.dp, 150.dp, 210.dp, rotation = -6f, cover = covers.getOrNull(1)) { Badge(EchoIcons.BookFilled) }
-    ArtCard(88.dp, 174.dp, 210.dp, 130.dp, rotation = 2f, cover = covers.getOrNull(2)) { Badge(EchoIcons.PlayArrowFilled) }
+    ArtCard(7.dp, 81.dp, 170.dp, 170.dp, radius = 32.dp, rotation = 8f, cover = Covers[0]) { Badge(EchoIcons.MusicNoteFilled) }
+    ArtCard(181.dp, 32.dp, 150.dp, 210.dp, rotation = -6f, cover = Covers[1]) { Badge(EchoIcons.BookFilled) }
+    ArtCard(88.dp, 174.dp, 210.dp, 130.dp, rotation = 2f, cover = Covers[2]) { Badge(EchoIcons.PlayArrowFilled) }
 }
 
 /** O.3 "switch sources" (Figma 29:28023): the search bar with its source pill, and the switcher under it. */
@@ -148,10 +153,10 @@ private fun SwitcherRow(@DrawableRes icon: Int, label: String, selected: Boolean
 
 /** O.4 "pick up" (Figma 29:28073): three covers labelled ASMR · MANGA · JAV, each with how far you got. */
 @Composable
-internal fun PickUpArt(covers: List<String>) = Stage {
-    ArtCard(10.dp, 40.dp, 150.dp, 150.dp, cover = covers.getOrNull(0)) { Progress("ASMR", 90f / 150f) }
-    ArtCard(180.dp, 20.dp, 120.dp, 170.dp, cover = covers.getOrNull(1)) { Progress("MANGA", 78f / 120f) }
-    ArtCard(60.dp, 200.dp, 240.dp, 130.dp, cover = covers.getOrNull(2)) { Progress("JAV", 84f / 240f) }
+internal fun PickUpArt() = Stage {
+    ArtCard(10.dp, 40.dp, 150.dp, 150.dp, cover = Covers[0]) { Progress("ASMR", 90f / 150f) }
+    ArtCard(180.dp, 20.dp, 120.dp, 170.dp, cover = Covers[1]) { Progress("MANGA", 78f / 120f) }
+    ArtCard(60.dp, 200.dp, 240.dp, 130.dp, cover = Covers[2]) { Progress("JAV", 84f / 240f) }
 }
 
 /** The label pill (10 dp from the corner) and the 5 dp progress bar along the bottom of an O.4 card. */

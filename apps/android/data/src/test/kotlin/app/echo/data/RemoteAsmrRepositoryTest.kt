@@ -48,8 +48,6 @@ import org.junit.Test
 class RemoteAsmrRepositoryTest {
     /** A source with scripted answers; unset ones are "not supported". */
     private open class Scripted : AsmrSource {
-        var allAges: () -> List<Album> = { emptyList() }
-        override suspend fun loadPopularForAllAges() = allAges()
         var received: SourceSettings? = null
         /** Pages of each list; null: the site answers with an error. */
         var lists: Map<WorkList, List<List<Album>>?> = emptyMap()
@@ -307,16 +305,6 @@ class RemoteAsmrRepositoryTest {
         assertEquals(listOf("MP3" to listOf("1"), "Bonus / WAV" to listOf("Bonus")), work.folders.map { f -> f.title to f.tracks.map { it.title } })
         val fresh = RemoteAsmrRepository(settings, AsmrService(asmrOne, jasmr, jnet, hasmr), headers)
         assertEquals("https://x/b.mp3", fresh.stream(work.folders[1].tracks[0]).result().value().url)
-    }
-
-    @Test
-    fun `welcome covers are only works for all ages, and none when the site is down`() = runTest {
-        fun album(id: String, title: String, explicit: Boolean) =
-            Album(id = id, title = title, cover = ImageHolder.fromUrl("https://x/$id.jpg"), isExplicit = explicit)
-        asmrOne.allAges = { listOf(album("1", "Rain", false), album("2", "Rain 2", true), album("3", "loli", false)) }
-        assertEquals(listOf("https://x/1.jpg"), repo.allAgesCovers())
-        asmrOne.allAges = { throw SourceError.Upstream(500, "down") }
-        assertEquals(emptyList<String>(), repo.allAgesCovers())
     }
 
     @Test

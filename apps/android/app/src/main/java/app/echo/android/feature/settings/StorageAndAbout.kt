@@ -219,7 +219,6 @@ fun AboutScreen(
     updates: UpdateFeed = FakeUpdates.feed,
 ) {
     val uri = LocalUriHandler.current
-    val update = updates.available
     SettingsFrame("S.11", stringResource(R.string.settings_about), onBack, subtitle = stringResource(R.string.settings_about_subtitle)) {
         Column(
             Modifier.fillMaxWidth().padding(vertical = EchoSpacing.l),
@@ -247,26 +246,8 @@ fun AboutScreen(
         SegmentedList {
             item {
                 SegmentedListItem(
-                    headline = stringResource(R.string.settings_updates), onClick = { onOpen(Route.Updates) },
-                    leading = { TileIcon(EchoIcons.Download) },
-                    trailing = {
-                        ValueTrailing(
-                            if (update != null) stringResource(R.string.settings_updates_available, update.version)
-                            else stringResource(R.string.settings_updates_none),
-                        )
-                    },
-                )
-            }
-            item {
-                SegmentedListItem(
                     headline = stringResource(R.string.settings_source_code), onClick = { uri.openUri(ECHO_REPO) },
                     leading = { TileIcon(EchoIcons.OpenInNew) }, trailing = { ValueTrailing(null) },
-                )
-            }
-            item {
-                SegmentedListItem(
-                    headline = stringResource(R.string.settings_whats_new), onClick = { onOpen(Route.Updates) },
-                    leading = { TileIcon(EchoIcons.Info) }, trailing = { ValueTrailing(null) },
                 )
             }
         }

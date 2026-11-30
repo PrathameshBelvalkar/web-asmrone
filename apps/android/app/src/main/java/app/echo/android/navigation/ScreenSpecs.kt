@@ -87,8 +87,8 @@ object ScreenSpecs {
         s("H.11", "Theater (landscape)", Route.HentaiTheater("h1", 1), I, hideBars = true),
         // Settings (P.1 is a sheet in the shell)
         s("S.1", "Settings", Route.Settings, P,
-            Route.Preferences, Route.AiSubtitles, Route.JavSettings, Route.Storage, Route.LookAndFeel,
-            Route.Playback, Route.ReaderDefaults, Route.About, Route.EditProfile, Route.Updates),
+            Route.Preferences, Route.JavSettings, Route.Storage, Route.LookAndFeel,
+            Route.Playback, Route.ReaderDefaults, Route.About, Route.EditProfile),
         s("S.2", "Preferences", Route.Preferences, P),
         s("S.4", "AI subtitles", Route.AiSubtitles, P),
         s("S.5", "JAV", Route.JavSettings, P),
@@ -96,7 +96,7 @@ object ScreenSpecs {
         s("S.8", "Look and feel", Route.LookAndFeel, P),
         s("S.9", "Playback", Route.Playback, P),
         s("S.10", "Reader", Route.ReaderDefaults, P),
-        s("S.11", "About", Route.About, P, Route.Updates),
+        s("S.11", "About", Route.About, P),
         s("S.12", "Profile", Route.EditProfile, P),
         s("S.13", "App updates", Route.Updates, P),
         // Onboarding
