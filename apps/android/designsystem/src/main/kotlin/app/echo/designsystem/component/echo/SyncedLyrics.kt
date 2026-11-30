@@ -64,8 +64,6 @@ fun SyncedLyrics(
     modifier: Modifier = Modifier,
     showOriginal: Boolean = true,
     showTranslation: Boolean = true,
-    /** 1.10 Text size: 1 = default; the lyric lines grow with it, the timestamps don't. */
-    textScale: Float = 1f,
     contentPadding: PaddingValues = PaddingValues(horizontal = EchoSpacing.sectionPadding, vertical = EchoSpacing.xl),
 ) {
     val listState = rememberLazyListState()
@@ -80,7 +78,7 @@ fun SyncedLyrics(
         }
     }
     var placed by remember(lines) { mutableStateOf(false) }
-    LaunchedEffect(current, following, lines, textScale) {
+    LaunchedEffect(current, following, lines) {
         if (current < 0 || !following || current > lines.lastIndex) return@LaunchedEffect
         if (!placed) {
             // Opening the page: no animation from the top.
@@ -111,7 +109,6 @@ fun SyncedLyrics(
                 },
                 showOriginal = showOriginal,
                 showTranslation = showTranslation,
-                textScale = textScale,
             )
         }
     }
@@ -139,7 +136,6 @@ private fun LyricRow(
     onClick: () -> Unit,
     showOriginal: Boolean,
     showTranslation: Boolean,
-    textScale: Float,
 ) {
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
@@ -181,9 +177,9 @@ private fun LyricRow(
         ) {
             val ink = lerp(colors.onSurfaceVariant, colors.onSurface, focus)
             Text(line.time, style = type.labelSmall, color = colors.onSurfaceVariant)
-            if (showTranslation || line.original == null) Text(line.text, style = type.headlineSmallEmphasized.scaled(textScale), color = ink)
+            if (showTranslation || line.original == null) Text(line.text, style = type.headlineSmallEmphasized, color = ink)
             if (showOriginal && line.original != null) {
-                Text(line.original, style = type.titleMedium.scaled(textScale), color = if (showTranslation) colors.onSurfaceVariant else ink)
+                Text(line.original, style = type.titleMedium, color = if (showTranslation) colors.onSurfaceVariant else ink)
             }
         }
     }
@@ -208,9 +204,6 @@ private const val CURRENT_AT = 0.33f
 private const val REST_SCALE = 22f / 24f
 private val BarWidth = 4.dp
 private val BarGap = 16.dp
-
-private fun androidx.compose.ui.text.TextStyle.scaled(scale: Float) =
-    if (scale == 1f) this else copy(fontSize = fontSize * scale, lineHeight = lineHeight * scale)
 
 internal val PreviewLyrics = listOf(
     LyricLine("1:12", "Good evening… you came back.", "おかえりなさい…"),

@@ -3,10 +3,6 @@ package app.echo.android.feature.asmr.player
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.AlertDialog
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.platform.LocalContext
-import android.content.Intent
 import app.echo.android.feature.shared.AddToPlaylistSheet
 import app.echo.android.feature.shared.TrackExtra
 import app.echo.android.feature.shared.LocalTrackActions
@@ -294,16 +290,11 @@ private fun UpNext(state: PlayerUiState, vm: PlayerViewModel, nav: PlayerNav) {
 
 private val ToolbarSpace = androidx.compose.ui.unit.Dp(112f)
 
-/** 1.10 Text size steps through these. */
-private val LyricScales = listOf(1f, 1.2f, 1.4f)
-
 /** 1.10 Lyrics (35:1467): synced lines over compact controls; Both · EN · JP picks which lines show. */
 @Composable
 private fun Lyrics(state: PlayerUiState, vm: PlayerViewModel, nav: PlayerNav) {
     val p = state.player
     var languages by remember { mutableStateOf(0) }
-    var textSize by rememberSaveable { mutableIntStateOf(0) }
-    val context = LocalContext.current
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).testTag("screen:1.10")) {
         EchoSmallAppBar(
             title = p.current?.title.orEmpty(),
@@ -331,25 +322,18 @@ private fun Lyrics(state: PlayerUiState, vm: PlayerViewModel, nav: PlayerNav) {
                     showTranslation = !bilingual || languages != 2,
                     showOriginal = bilingual && languages != 1,
                     contentPadding = PaddingValues(
-                        start = EchoSpacing.sectionPadding, end = EchoSpacing.sectionPadding, top = EchoSpacing.xl, bottom = ToolbarSpace,
+                        start = EchoSpacing.sectionPadding, end = EchoSpacing.sectionPadding, top = EchoSpacing.xl,
+                        bottom = if (bilingual) ToolbarSpace else EchoSpacing.xl,
                     ),
-                    textScale = LyricScales[textSize],
                     modifier = Modifier.fillMaxSize(),
                 )
             }
-            if (state.lyrics.isNotEmpty()) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = EchoSpacing.l)) {
+            if (bilingual) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = EchoSpacing.l)) {
                 EchoFloatingToolbar(style = ToolbarStyle.Vibrant) {
-                    if (bilingual) ConnectedButtonGroup(
+                    ConnectedButtonGroup(
                         options = listOf(R.string.lyrics_both, R.string.lyrics_en, R.string.lyrics_jp).map { ConnectedOption(stringResource(it)) },
                         selected = languages, onSelect = { languages = it }, equalWidth = false,
                     )
-                    EchoIconButton(EchoIcons.FormatSize, stringResource(R.string.lyrics_text_size), { textSize = (textSize + 1) % LyricScales.size })
-                    EchoIconButton(EchoIcons.Share, stringResource(R.string.lyrics_share), {
-                        // The line being sung, with the track.
-                        val line = state.lyrics.getOrNull(state.lyricIndex)?.text
-                        val text = listOfNotNull(line?.let { "“$it”" }, listOfNotNull(p.current?.title, p.current?.artist?.ifEmpty { null }).joinToString(" · ")).joinToString("\n")
-                        context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null))
-                    })
                 }
             }
         }

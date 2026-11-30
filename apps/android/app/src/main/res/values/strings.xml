@@ -201,8 +201,6 @@
     <string name="lyrics_both">Both</string>
     <string name="lyrics_en">EN</string>
     <string name="lyrics_jp">JP</string>
-    <string name="lyrics_text_size">Text size</string>
-    <string name="lyrics_share">Share</string>
     <string name="lyrics_none">No lyrics for this track</string>
     <string name="lyrics_none_body">When a work comes with subtitles, they show here in time with the audio.</string>
     <!-- Phase 6: shared screens 0.2 Library, 0.3 History, 0.4 states -->
