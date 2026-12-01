@@ -561,6 +561,12 @@ private fun WelcomeScreenPreview(@PreviewParameter(EchoPreviewThemes::class) the
 
 @EchoScreenPreviews
 @Composable
+private fun WelcomeSourcesPreview(@PreviewParameter(EchoPreviewThemes::class) theme: EchoPreviewTheme) = EchoTheme(theme.config) {
+    Surface { WelcomeScreen(page = 1, onDone = {}) }
+}
+
+@EchoScreenPreviews
+@Composable
 private fun ChooseSourcesScreenPreview(@PreviewParameter(EchoPreviewThemes::class) theme: EchoPreviewTheme) = EchoTheme(theme.config) {
     Surface { ChooseSourcesScreen(DefaultSections, {}, {}) }
 }

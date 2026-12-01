@@ -543,7 +543,7 @@ Build order is by how many screens use them (the count). Build the top half befo
 | `ProfileAvatar` | 23 screens | 36 dp avatar + 2 dp ring in a 48 dp target, initial "P" placeholder. Opens P.1. | `Box` + `CircleShape` + `border` |
 | `SourceSwitcherButton` | 20 | The source pill inside the search app bar ("asmr.one", "3hentai", "javdatabase", "Hentai"). Opens 0.1. | Small tonal pill + `EchoIcons.ExpandMore` |
 | `ShelfHeader` | 19 | Shelf title (titleLarge) + optional subtitle + trailing arrow icon button. The whole row is clickable when it has a target. | `Row` |
-| `CompactMiniPlayer` | 15 | Collapsed player: a 56 dp pill beside the nav bar with cover, title, artist and play/pause. surfaceContainer, level 2. | `Surface` |
+| `CompactMiniPlayer` | 15 | Collapsed player: a 56 dp pill beside the nav bar with cover in a progress ring, title, artist and play/pause. surfaceContainer, level 2. | `Surface` |
 | `MiniPlayer` | 1.9 | The player above Up next: cover, title, artist, play/pause (Filled, square), next and a wavy progress line. extraLarge shape, surfaceContainer, level 3. | `Surface` + `LinearWavyProgressIndicator` |
 | `PlayerSheet` | 1.8–1.11 | Draggable sheet: Collapsed = `CompactMiniPlayer`, Expanded = full player. Up Next and Lyrics are pages inside it. Swipe down collapses, swipe the mini player down stops. | `AnchoredDraggableState` with anchors Hidden / Collapsed / Expanded, `defaultSpatialSpec` |
 | `CoverImage` | everywhere | Cover with a shape and an aspect ratio. With no image it shows Figma's grey box (surfaceContainerHighest + image icon). | Coil `AsyncImage` with a placeholder |

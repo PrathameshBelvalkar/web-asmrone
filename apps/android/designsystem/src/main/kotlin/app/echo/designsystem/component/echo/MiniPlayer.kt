@@ -1,5 +1,13 @@
 package app.echo.designsystem.component.echo
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -104,7 +112,8 @@ fun MiniPlayer(
 
 /**
  * The collapsed player (Figma "Nav bar options" › F): a pill in the bottom row, beside the compact navigation bar.
- * Cover, title, artist and play/pause; tapping the rest opens 1.8 Full player.
+ * Cover in a progress ring, title, artist and play/pause; tapping the rest opens 1.8 Full player. The ring is
+ * bright while it plays and dim when paused.
  */
 @Composable
 fun CompactMiniPlayer(
@@ -112,6 +121,7 @@ fun CompactMiniPlayer(
     artist: String,
     cover: Any?,
     isPlaying: Boolean,
+    progress: () -> Float,
     onPlayPause: () -> Unit,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -133,7 +143,7 @@ fun CompactMiniPlayer(
         border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.5f)),
     ) {
         Row(Modifier.padding(start = 6.dp, end = EchoSpacing.xs), verticalAlignment = Alignment.CenterVertically) {
-            CoverImage(cover, contentDescription = null, modifier = Modifier.size(EchoSizes.miniPlayerCover), shape = EchoShapes.Full)
+            RingedCover(cover, progress, bright = isPlaying)
             Column(Modifier.weight(1f).padding(start = EchoSpacing.s)) {
                 if (!oneLine || error == null) {
                     Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -159,15 +169,36 @@ fun CompactMiniPlayer(
     }
 }
 
+@Composable
+private fun RingedCover(cover: Any?, progress: () -> Float, bright: Boolean) {
+    val colors = MaterialTheme.colorScheme
+    val alpha by animateFloatAsState(if (bright) 1f else PAUSED_RING, MaterialTheme.motionScheme.defaultEffectsSpec(), label = "ring")
+    Box(
+        Modifier.size(EchoSizes.miniPlayerCover).drawBehind {
+            val line = Stroke(RingWidth.toPx(), cap = StrokeCap.Round)
+            val inset = line.width / 2
+            val area = Size(size.width - line.width, size.height - line.width)
+            drawArc(colors.outlineVariant, 0f, 360f, false, Offset(inset, inset), area, style = line)
+            drawArc(colors.primary, -90f, 360f * progress().coerceIn(0f, 1f), false, Offset(inset, inset), area, alpha, line)
+        },
+        contentAlignment = Alignment.Center,
+    ) {
+        CoverImage(cover, contentDescription = null, modifier = Modifier.size(EchoSizes.miniPlayerCover - (RingWidth + 1.dp) * 2), shape = EchoShapes.Full)
+    }
+}
+
+private val RingWidth = 3.dp
+private const val PAUSED_RING = 0.45f
+
 internal const val ONE_LINE_FONT_SCALE = 1.3f
 
 @EchoPreviews
 @Composable
 private fun CompactMiniPlayerPreview() = EchoThemesPreview {
     val width = Modifier.width(212.dp)
-    CompactMiniPlayer(PreviewData.TRACK, PreviewData.ARTIST, cover = null, isPlaying = true, onPlayPause = {}, onClick = {}, modifier = width)
+    CompactMiniPlayer(PreviewData.TRACK, PreviewData.ARTIST, cover = null, isPlaying = true, progress = { 0.4f }, onPlayPause = {}, onClick = {}, modifier = width)
     CompactMiniPlayer(
-        PreviewData.TRACK, PreviewData.ARTIST, cover = null, isPlaying = false, onPlayPause = {}, onClick = {}, modifier = width,
+        PreviewData.TRACK, PreviewData.ARTIST, cover = null, isPlaying = false, progress = { 0.4f }, onPlayPause = {}, onClick = {}, modifier = width,
         error = "Can't play this track",
     )
 }

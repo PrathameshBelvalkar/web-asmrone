@@ -265,6 +265,7 @@ fun EchoAppScaffold(vm: ShellViewModel, start: Route, nav: NavHostController = r
                         artist = p.current?.artist.orEmpty(),
                         cover = p.current?.coverUrl,
                         isPlaying = p.isPlaying,
+                        progress = { p.progress },
                         onPlayPause = vm.player::playPause,
                         onClick = sheet::expand,
                         modifier = Modifier

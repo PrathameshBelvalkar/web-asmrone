@@ -126,7 +126,7 @@ internal fun SwitchSourcesArt() = Stage {
             SwitcherRow(EchoIcons.MusicNoteFilled, "ASMR", selected = true)
             SwitcherRow(EchoIcons.BookFilled, "Manga")
             SwitcherRow(EchoIcons.MovieFilled, "JAV")
-            SwitcherRow(EchoIcons.PlayArrowFilled, "Hentai")
+            SwitcherRow(EchoIcons.AnimeFilled, "Hentai")
         }
     }
 }

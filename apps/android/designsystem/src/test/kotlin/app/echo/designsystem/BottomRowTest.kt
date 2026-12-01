@@ -65,7 +65,7 @@ class BottomRowTest {
                     collapsedBottom = EchoSpacing.s,
                     miniPlayer = {
                         CompactMiniPlayer(
-                            "Title", "Artist", null, isPlaying = false, onPlayPause = { plays++ }, onClick = sheet::expand,
+                            "Title", "Artist", null, isPlaying = false, progress = { 0f }, onPlayPause = { plays++ }, onClick = sheet::expand,
                             modifier = Modifier.padding(
                                 start = EchoSpacing.bottomRowMargin,
                                 end = EchoSpacing.bottomRowMargin + EchoSizes.navigationBarCompactWidth + EchoSpacing.miniPlayerBesideNavBar,
