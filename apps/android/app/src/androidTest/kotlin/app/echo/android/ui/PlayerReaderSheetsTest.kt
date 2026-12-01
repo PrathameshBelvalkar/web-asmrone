@@ -33,7 +33,7 @@ class PlayerReaderSheetsTest : EchoUiTest() {
         waitForScreen("1.8")
 
         // Up next and Lyrics.
-        tap("Up next")
+        compose.onNodeWithContentDescription("Up next").performClick()
         waitForScreen("1.9")
         tap("Lyrics")
         waitForScreen("1.10")

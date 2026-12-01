@@ -1,5 +1,12 @@
 package app.echo.designsystem.component.echo
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
@@ -60,6 +67,21 @@ fun TrackRow(
         },
     )
 }
+
+/** A track's cover in a list; the playing one is dimmed under the moving equalizer (1.5 Work). */
+@Composable
+fun TrackCover(cover: Any?, playing: Boolean, modifier: Modifier = Modifier, size: Dp = EchoSizes.Button.s) {
+    val shape = MaterialTheme.shapes.small
+    Box(modifier.size(size), contentAlignment = Alignment.Center) {
+        CoverImage(cover, contentDescription = null, modifier = Modifier.size(size), shape = shape)
+        if (playing) {
+            Box(Modifier.size(size).clip(shape).background(Color.Black.copy(alpha = PLAYING_SCRIM)))
+            CompositionLocalProvider(LocalContentColor provides Color.White) { NowPlayingIcon(Modifier.size(EchoSizes.iconSmall)) }
+        }
+    }
+}
+
+private const val PLAYING_SCRIM = 0.5f
 
 @EchoPreviews
 @Composable

@@ -773,10 +773,11 @@ Figma `35:508` · route `AsmrWork(id)`
 1. `EchoSmallAppBar`: back, search → 1.2, more.
 2. `MediaHeader`: cover, title, circle, "RJ01234567 · 12 tracks · 2h 14m", `ChipRow(Assist)` of voice actors and tags
    (→ 1.6).
-3. `EchoButtonGroup`: Play (Filled, M) · Shuffle (Tonal, M) · like (Tonal icon toggle, square, morphs) → 1.8.
+3. Beside the cover, under the text: Play (Filled) · Shuffle (Tonal) · like · add to playlist, 40 dp icon buttons that end
+   with the cover. The title gets smaller, then ends in "…", so nothing goes below it.
 4. Description (bodyMedium, 3 lines, expandable).
-5. `ShelfHeader` "Tracks". `SegmentedList`: folder row "Main audio · 8 tracks · 1h 52m", then `TrackRow`s, the playing
-   one emphasized with "Playing · 18:40".
+5. `ShelfHeader` "Tracks". `SegmentedList`: folder row "Main audio · 8 tracks · 1h 52m", then the tracks with a
+   `TrackCover`, the playing one emphasized with "Playing · 18:40" and an equalizer over its cover.
 6. `ShelfHeader` "More like this". `CoverCarousel(Uncontained)`.
 7. Shell.
 
@@ -807,8 +808,8 @@ Figma `35:947` · `PlayerSheet` expanded · `feature/asmr/player/`
 4. `SeekSlider(wavy)` with "7:42" / "−10:58".
 5. Controls `EchoButtonGroup`: replay 10 (Tonal) · previous · **play/pause (Filled, L, wide, square, morphs)** · next ·
    forward 10 (Tonal).
-6. "NEXT" `SegmentedListItem` "03 · Rain and heartbeat" → 1.9.
-7. `EchoFloatingToolbar`: Up next → 1.9 · Lyrics → 1.10 · Sleep · 1.0×.
+6. One bar level with the app's bottom row: next track ("Next", "03 · Rain and heartbeat") → 1.9, then Up next → 1.9 ·
+   Lyrics → 1.10 · Sleep · Speed.
 
 Colours from the cover when Dynamic player colour is on ([§7.2](#72-theme-modes)). Blurred cover background when that
 setting is on. Swipe down → collapse to the mini player.

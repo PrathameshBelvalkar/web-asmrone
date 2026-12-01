@@ -63,17 +63,14 @@ import app.echo.designsystem.component.echo.CoverCard
 import app.echo.designsystem.component.echo.LikeButton
 import app.echo.designsystem.component.echo.MediaHeader
 import app.echo.designsystem.component.echo.ShelfHeader
-import app.echo.designsystem.component.m3e.ButtonStyle
+import app.echo.designsystem.component.echo.TrackCover
 import app.echo.designsystem.component.m3e.ChipRow
 import app.echo.designsystem.component.m3e.ChipSpec
 import app.echo.designsystem.component.m3e.ChipStyle
 import app.echo.designsystem.component.m3e.ComponentSize
 import app.echo.designsystem.component.m3e.CoverRow
-import app.echo.designsystem.component.m3e.EchoButton
-import app.echo.designsystem.component.m3e.EchoButtonGroup
 import app.echo.designsystem.component.m3e.EchoIconButton
 import app.echo.designsystem.component.m3e.EchoSmallAppBar
-import app.echo.designsystem.component.m3e.IconButtonShape
 import app.echo.designsystem.component.m3e.IconButtonStyle
 import app.echo.designsystem.component.m3e.SegmentedList
 import app.echo.designsystem.component.m3e.SegmentedListItem
@@ -228,7 +225,13 @@ private fun WorkContent(
                 cover = work.coverUrl,
                 onArtistClick = { onArtist(work.circleId ?: work.circle) },
                 coverKey = CoverKeys.work(work.id),
-            )
+            ) {
+                val hasTracks = work.tracks.isNotEmpty()
+                EchoIconButton(EchoIcons.PlayArrowFilled, stringResource(R.string.work_play), { onPlay(0, false) }, style = IconButtonStyle.Filled, enabled = hasTracks)
+                EchoIconButton(EchoIcons.Shuffle, stringResource(R.string.work_shuffle), { onPlay(0, true) }, style = IconButtonStyle.Tonal, enabled = hasTracks)
+                LikeButton(liked = state.liked, onToggle = onLike, size = ComponentSize.S)
+                EchoIconButton(EchoIcons.PlaylistAdd, stringResource(R.string.work_add_to_playlist), onAddToPlaylist, style = IconButtonStyle.Tonal)
+            }
         }
         item {
             val chips = work.voiceActors.map { ChipSpec(it, EchoIcons.Person) } + work.tags.map { ChipSpec(it, EchoIcons.Tune) }
@@ -237,15 +240,6 @@ private fun WorkContent(
                 onClick = { i -> if (i < work.voiceActors.size) onArtist(work.voiceActorIds.getOrNull(i) ?: work.voiceActors[i]) else onTag(work.tags[i - work.voiceActors.size]) },
                 modifier = Modifier.padding(vertical = EchoSpacing.m),
             )
-        }
-        item {
-            EchoButtonGroup {
-                EchoButton(stringResource(R.string.work_play), { onPlay(0, false) }, size = ComponentSize.M, icon = EchoIcons.PlayArrowFilled, enabled = work.tracks.isNotEmpty())
-                EchoButton(stringResource(R.string.work_shuffle), { onPlay(0, true) }, style = ButtonStyle.Tonal, size = ComponentSize.M, icon = EchoIcons.Shuffle, enabled = work.tracks.isNotEmpty())
-                Spacer(Modifier.weight(1f))
-                LikeButton(liked = state.liked, onToggle = onLike)
-                EchoIconButton(EchoIcons.PlaylistAdd, stringResource(R.string.work_add_to_playlist), onAddToPlaylist, size = ComponentSize.M)
-            }
         }
         work.description?.let { text ->
             item {
@@ -269,6 +263,7 @@ private fun WorkContent(
                     // asmr.one's main folder has no name when the files are at the top.
                     title = folder.title.takeIf { it.isNotEmpty() && folders.size > 1 } ?: stringResource(R.string.work_main_audio),
                     folder = folder,
+                    cover = work.coverUrl,
                     open = open,
                     playingTrackId = state.playingTrackId,
                     onToggle = { openFolders = if (open) openFolders - f else openFolders + f },
@@ -291,6 +286,8 @@ private fun WorkContent(
 private fun FolderList(
     title: String,
     folder: WorkFolder,
+    /** The work's, for tracks without their own. */
+    cover: String?,
     open: Boolean,
     playingTrackId: String?,
     onToggle: () -> Unit,
@@ -327,7 +324,7 @@ private fun FolderList(
                         },
                         selected = if (playing) true else null,
                         onClick = { onTrack(i) },
-                        leading = { Icon(painterResource(if (playing) EchoIcons.QueueMusic else EchoIcons.MusicNote), null) },
+                        leading = { TrackCover(t.coverUrl ?: cover, playing) },
                         trailing = {
                             EchoIconButton(EchoIcons.MoreVert, stringResource(app.echo.designsystem.R.string.echo_cd_more), { trackActions(t, emptyList()) })
                         },

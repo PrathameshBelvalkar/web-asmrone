@@ -4,7 +4,11 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.height
 import androidx.compose.material3.Surface
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
@@ -57,17 +61,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.echo.designsystem.R
-import app.echo.designsystem.component.m3e.EchoFloatingToolbar
 import app.echo.designsystem.component.m3e.EchoIconButton
-import app.echo.designsystem.component.m3e.SegmentedListItem
-import app.echo.designsystem.component.m3e.ToolbarAction
+import app.echo.designsystem.component.m3e.IconButtonStyle
 import app.echo.designsystem.icon.EchoIcons
 import app.echo.designsystem.preview.EchoScreenPreviews
 import app.echo.designsystem.theme.EchoTheme
+import app.echo.designsystem.tokens.EchoElevation
+import app.echo.designsystem.tokens.EchoSizes
 import app.echo.designsystem.tokens.EchoSpacing
 
 /** What the full player shows. */
@@ -102,8 +108,8 @@ enum class PlayerPage { NowPlaying, UpNext, Lyrics }
 
 /**
  * The body of 1.8 Full player: centered small app bar (collapse, "PLAYING FROM …", more), the cover (swipe it for the
- * previous / next track), title / artists / meta + like, [PlayerControls], the "Next" tile and the floating toolbar
- * (Up next · Lyrics · Sleep · speed). The cover takes the room the rest leaves, so a title on two lines makes it a
+ * previous / next track), title / artists / meta + like, [PlayerControls], and one bar with the next track and
+ * Up next · Lyrics · Sleep · speed. The cover takes the room the rest leaves, so a title on two lines makes it a
  * little smaller instead of pushing anything off the screen. On a screen wider than tall it goes to the left. Used as
  * `fullPlayer` of [PlayerSheet].
  */
@@ -138,14 +144,13 @@ fun FullPlayer(
             EchoIconButton(EchoIcons.MoreVert, stringResource(R.string.echo_cd_more), onMore)
         }
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-            val compact = maxHeight < CompactHeight
             if (maxWidth > maxHeight) {
                 Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
                     PlayerCover(state, onSwipe, onSkip, skipSeconds, Modifier.weight(1f).fillMaxHeight().clipToBounds().padding(start = EchoSpacing.sectionPadding))
                     Column(Modifier.weight(1.2f).verticalScroll(rememberScrollState())) {
                         PlayerDetails(state, onLike)
                         PlayerControls(state.playback, actions, Modifier.padding(top = EchoSpacing.s))
-                        PlayerToolbar(state, onPage, onSleep, onSpeed, labels)
+                        PlayerBar(state, onPage, onSleep, onSpeed, labels)
                     }
                 }
             } else {
@@ -156,29 +161,12 @@ fun FullPlayer(
                     )
                     PlayerDetails(state, onLike, Modifier.padding(top = EchoSpacing.s))
                     PlayerControls(state.playback, actions, Modifier.padding(top = EchoSpacing.s))
-                    // Also after the last track, so the controls stay where they are.
-                    if (!compact) {
-                        SegmentedListItem(
-                            headline = state.nextTitle ?: labels.endOfQueue,
-                            overline = labels.next,
-                            onClick = { onPage(PlayerPage.UpNext) },
-                            modifier = Modifier.padding(horizontal = EchoSpacing.screenMargin),
-                            leading = {
-                                if (state.nextTitle != null) CoverImage(state.nextCover, null, Modifier.size(40.dp), shape = MaterialTheme.shapes.small)
-                                else Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) { Icon(painterResource(EchoIcons.QueueMusic), null) }
-                            },
-                            headlineMaxLines = 1,
-                        )
-                    }
-                    PlayerToolbar(state, onPage, onSleep, onSpeed, labels)
+                    PlayerBar(state, onPage, onSleep, onSpeed, labels)
                 }
             }
         }
     }
 }
-
-/** Below this, the Next tile gives its room to the cover. */
-private val CompactHeight = 620.dp
 
 /**
  * The largest square that fits, up to [MaxCover]; swipe left for the next track, right for the previous: their covers
@@ -418,14 +406,55 @@ private fun PlayerDetails(state: NowPlayingUi, onLike: () -> Unit, modifier: Mod
     }
 }
 
+/** The next track (tap it for the queue) and the player's pages and tools, in one pill level with the app's bottom row. */
 @Composable
-private fun PlayerToolbar(state: NowPlayingUi, onPage: (PlayerPage) -> Unit, onSleep: () -> Unit, onSpeed: () -> Unit, labels: FullPlayerLabels) {
-    Box(Modifier.fillMaxWidth().padding(vertical = EchoSpacing.m), contentAlignment = Alignment.Center) {
-        EchoFloatingToolbar {
-            ToolbarAction(labels.upNext, EchoIcons.QueueMusic, { onPage(PlayerPage.UpNext) })
-            ToolbarAction(labels.lyrics, EchoIcons.Chat, { onPage(PlayerPage.Lyrics) })
-            ToolbarAction(labels.sleep, EchoIcons.Timer, onSleep, selected = state.sleeping)
-            ToolbarAction(state.speed, EchoIcons.Speed, onSpeed, selected = state.speedChanged)
+private fun PlayerBar(state: NowPlayingUi, onPage: (PlayerPage) -> Unit, onSleep: () -> Unit, onSpeed: () -> Unit, labels: FullPlayerLabels) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        modifier = Modifier.fillMaxWidth()
+            .padding(start = EchoSpacing.bottomRowMargin, end = EchoSpacing.bottomRowMargin, top = EchoSpacing.l, bottom = EchoSpacing.s)
+            .height(EchoSizes.navigationBarHeight),
+        shape = EchoShapes.Full,
+        color = colors.surfaceContainer,
+        contentColor = colors.onSurface,
+        shadowElevation = EchoElevation.level2,
+        border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.5f)),
+    ) {
+        Row(Modifier.padding(end = EchoSpacing.xs), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.weight(1f).fillMaxHeight().clickable { onPage(PlayerPage.UpNext) }.padding(start = 6.dp, end = EchoSpacing.s),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(EchoSpacing.s),
+            ) {
+                // Also after the last track, so the bar stays as it is.
+                if (state.nextTitle != null) {
+                    CoverImage(state.nextCover, null, Modifier.size(EchoSizes.miniPlayerCover), shape = EchoShapes.Full)
+                } else {
+                    Box(Modifier.size(EchoSizes.miniPlayerCover), contentAlignment = Alignment.Center) { Icon(painterResource(EchoIcons.QueueMusic), null) }
+                }
+                Column {
+                    // Two lines of large text don't fit the bar.
+                    if (LocalDensity.current.fontScale <= ONE_LINE_FONT_SCALE) {
+                        Text(labels.next, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 1)
+                    }
+                    Text(
+                        state.nextTitle ?: labels.endOfQueue, style = MaterialTheme.typography.titleSmall,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            VerticalDivider(Modifier.height(EchoSpacing.xxl))
+            EchoIconButton(EchoIcons.QueueMusic, labels.upNext, { onPage(PlayerPage.UpNext) })
+            EchoIconButton(EchoIcons.Chat, labels.lyrics, { onPage(PlayerPage.Lyrics) })
+            EchoIconButton(EchoIcons.Timer, labels.sleep, onSleep, style = if (state.sleeping) IconButtonStyle.Tonal else IconButtonStyle.Standard)
+            EchoIconButton(
+                EchoIcons.Speed, "${labels.speed} ${state.speed}", onSpeed,
+                style = if (state.speedChanged) IconButtonStyle.Tonal else IconButtonStyle.Standard,
+                // A tap goes to the next speed: it has to show which one.
+                iconContent = if (state.speedChanged) {
+                    { _ -> Text(state.speed, style = MaterialTheme.typography.labelMediumEmphasized, maxLines = 1, softWrap = false, modifier = Modifier.semantics { contentDescription = "${labels.speed} ${state.speed}" }) }
+                } else null,
+            )
         }
     }
 }
@@ -436,6 +465,7 @@ data class FullPlayerLabels(
     val upNext: String = "Up next",
     val lyrics: String = "Lyrics",
     val sleep: String = "Sleep",
+    val speed: String = "Speed",
     val endOfQueue: String = "End of queue",
 )
 
@@ -469,6 +499,9 @@ private fun FullPlayerLongTitlePreview() = EchoTheme(darkTheme = false) {
                 title = "03. Ear cleaning and whispered talk on a rainy night, from the left ear to the right and back again",
                 artists = "A circle with a rather long name · Aoi Mizuno · Hana Seto · Kosuzu Momoka",
                 nextTitle = "04. A very long next title that would not fit on one line of the tile either",
+                speed = "1.25×",
+                speedChanged = true,
+                sleeping = true,
                 playback = PreviewPlayback.copy(isPlaying = true, loading = true),
             ),
             NoPlaybackActions, {}, {}, {}, {}, {}, {},

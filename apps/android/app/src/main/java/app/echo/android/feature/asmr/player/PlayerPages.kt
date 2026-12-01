@@ -178,6 +178,7 @@ private fun NowPlaying(state: PlayerUiState, vm: PlayerViewModel, nav: PlayerNav
         labels = FullPlayerLabels(
             next = stringResource(R.string.player_next), upNext = stringResource(R.string.player_up_next),
             lyrics = stringResource(R.string.player_lyrics), sleep = stringResource(R.string.player_sleep),
+            speed = stringResource(R.string.player_speed),
             endOfQueue = stringResource(R.string.player_end_of_queue),
         ),
         modifier = Modifier.testTag("screen:1.8"),

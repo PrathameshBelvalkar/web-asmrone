@@ -159,7 +159,7 @@ fun CompactMiniPlayer(
     }
 }
 
-private const val ONE_LINE_FONT_SCALE = 1.3f
+internal const val ONE_LINE_FONT_SCALE = 1.3f
 
 @EchoPreviews
 @Composable
