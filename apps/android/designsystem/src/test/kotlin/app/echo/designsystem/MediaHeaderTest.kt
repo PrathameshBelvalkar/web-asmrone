@@ -16,6 +16,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
 import app.echo.designsystem.component.echo.LikeButton
 import app.echo.designsystem.component.echo.MediaHeader
@@ -71,16 +72,24 @@ class MediaHeaderTest {
         val (width, _, title) = case
         // The header is as tall as the cover.
         val header = compose.onNodeWithTag("header").getUnclippedBoundsInRoot()
-        val cover = if (width < 352) 108f else 148f
+        val cover = (width - 32 - 16 - 184f).coerceIn(116f, 148f)
         assertTrue("$case height ${header.bottom - header.top}", (header.bottom - header.top).value <= cover + 1f)
         val titleBounds = compose.onNodeWithText(title).getUnclippedBoundsInRoot()
+        // Circles are 40 dp of each 48 dp target, so targets that touch are circles 8 dp apart.
+        val targets = listOf("Play", "Shuffle", "Like", "Add").map { bounds(it) }
+        targets.zipWithNext { a, b -> assertTrue("$case gap ${b.left - a.left}", (b.left - a.left).value >= (if (width < 348) 40f else 47.5f)) }
         for (name in listOf("Play", "Shuffle", "Like", "Add")) {
-            val b = compose.onNodeWithContentDescription(name).getUnclippedBoundsInRoot()
+            val b = bounds(name)
             assertTrue("$case $name $b", b.bottom.value <= header.bottom.value + 1f)
             assertTrue("$case $name $b", b.right.value <= width - 16 + 5f)
             assertTrue("$case $name over the title $b $titleBounds", b.top.value >= titleBounds.bottom.value - 1f)
         }
         assertTrue("$case title $titleBounds", titleBounds.bottom > titleBounds.top)
+    }
+
+    /** As drawn: the row is scaled down on the smallest screens. */
+    private fun bounds(name: String): DpRect = with(compose.density) {
+        compose.onNodeWithContentDescription(name).fetchSemanticsNode().boundsInRoot.let { DpRect(it.left.toDp(), it.top.toDp(), it.right.toDp(), it.bottom.toDp()) }
     }
 
     private companion object {

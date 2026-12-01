@@ -13,15 +13,17 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.text.TextAutoSize
-import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
@@ -103,11 +105,10 @@ private fun ActionsHeader(
     actions: @Composable RowScope.() -> Unit,
 ) {
     BoxWithConstraints(modifier.fillMaxWidth().padding(horizontal = EchoSpacing.screenMargin)) {
-        // Room for four buttons beside it on the narrowest phones.
-        val side = if (maxWidth < NarrowHeader) SmallCover else LargeCover
-        val textWidth = maxWidth - side - EchoSpacing.l
-        // 48 dp touch targets where four fit, and 40 dp ones where they don't.
-        val target = if (textWidth < EchoSizes.minTouchTarget * ACTIONS) EchoSizes.Button.s else EchoSizes.minTouchTarget
+        // The cover gives way on small screens, so the buttons keep the gaps between them.
+        val side = (maxWidth - EchoSpacing.l - ActionsWidth).coerceIn(SmallCover, LargeCover)
+        // Below that (340 dp wide and less) the whole row gets a little smaller, gaps and all.
+        val scale = ((maxWidth - side - EchoSpacing.l) / ActionsWidth).coerceAtMost(1f)
         Row(Modifier.height(side), horizontalArrangement = Arrangement.spacedBy(EchoSpacing.l)) {
             CoverImage(cover, null, sharedCover(coverKey).size(side), shape = MaterialTheme.shapes.extraLarge)
             Column(Modifier.weight(1f).fillMaxHeight()) {
@@ -135,20 +136,32 @@ private fun ActionsHeader(
                         )
                     }
                 }
-                CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides target) {
-                    // The first button's circle lines up with the text, and the last ones with the cover's bottom.
-                    val inset = (target - EchoSizes.Button.s) / 2
-                    Row(Modifier.offset(x = -inset, y = inset), verticalAlignment = Alignment.CenterVertically, content = actions)
-                }
+                // 40 dp circles in 48 dp touch targets: the first circle lines up with the text, all with the cover's
+                // bottom, and the targets reach past the row (4 dp up, into the text's room).
+                val inset = (EchoSizes.minTouchTarget - EchoSizes.Button.s) / 2
+                Row(
+                    Modifier
+                        .height(EchoSizes.minTouchTarget - inset)
+                        .wrapContentSize(Alignment.BottomStart, unbounded = true)
+                        .offset(x = -inset, y = inset)
+                        .graphicsLayer {
+                            scaleX = scale
+                            scaleY = scale
+                            // From the first circle's bottom left.
+                            transformOrigin = TransformOrigin(inset.toPx() / size.width, 1f - inset.toPx() / size.height)
+                        },
+                    verticalAlignment = Alignment.CenterVertically,
+                    content = actions,
+                )
             }
         }
     }
 }
 
 private val LargeCover = 148.dp
-private val SmallCover = 108.dp
-private val NarrowHeader = 320.dp
-private const val ACTIONS = 4
+private val SmallCover = 116.dp
+/** Four 40 dp circles and the 8 dp gaps between them. */
+private val ActionsWidth = 184.dp
 
 @EchoPreviews
 @Composable
@@ -159,6 +172,19 @@ private fun MediaHeaderActionsPreview() = EchoThemesPreview {
         "03. Ear cleaning and whispered talk on a rainy night, from the left ear to the right and back again, with a heartbeat",
     ).forEach { title ->
         MediaHeader(title, "A circle with a rather long name", listOf("RJ01234567 · 12 tracks · 2h 14m"), null) {
+            EchoIconButton(EchoIcons.PlayArrowFilled, "Play", {}, style = IconButtonStyle.Filled)
+            EchoIconButton(EchoIcons.Shuffle, "Shuffle", {}, style = IconButtonStyle.Tonal)
+            LikeButton(liked = true, onToggle = {}, size = ComponentSize.S)
+            EchoIconButton(EchoIcons.PlaylistAdd, "Add to playlist", {}, style = IconButtonStyle.Tonal)
+        }
+    }
+}
+
+@EchoPreviews
+@Composable
+private fun MediaHeaderNarrowPreview() = EchoThemesPreview {
+    listOf(320.dp, 340.dp, 360.dp).forEach { width ->
+        MediaHeader("Whispered bedtime story — rain & heartbeat", "Circle Aoi", listOf("RJ01234567 · 12 tracks · 2h 14m"), null, Modifier.width(width)) {
             EchoIconButton(EchoIcons.PlayArrowFilled, "Play", {}, style = IconButtonStyle.Filled)
             EchoIconButton(EchoIcons.Shuffle, "Shuffle", {}, style = IconButtonStyle.Tonal)
             LikeButton(liked = true, onToggle = {}, size = ComponentSize.S)
