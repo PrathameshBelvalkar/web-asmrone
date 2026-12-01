@@ -1,21 +1,26 @@
 package app.echo.designsystem.component.m3e
 
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -29,10 +34,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.material3.ripple
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.echo.designsystem.icon.EchoIcons
 import app.echo.designsystem.preview.EchoPreviews
@@ -46,10 +55,9 @@ import app.echo.designsystem.tokens.EchoSpacing
 data class NavDestination(val label: String, @DrawableRes val icon: Int, @DrawableRes val selectedIcon: Int)
 
 /**
- * Flexible navigation bar, floating, with an expanded active item (Figma "M3E · Navigation bar (Flexible) —
- * floating, expanded active item", 39 screens): a pill on surfaceContainer, 12 dp from the screen edges, with
- * the active destination as a wide primary pill (icon and label side by side) and the others stacked.
- * Applies the navigation bar insets itself.
+ * Floating navigation bar (Figma "Nav bar options" › F and F3): a small pill on surfaceContainer. On its own it is
+ * centred and the active destination shows its label; [compact], it is icons only and sits at the end of the row,
+ * leaving the rest to the mini player. Applies the navigation bar insets itself.
  */
 @Composable
 fun EchoNavigationBar(
@@ -57,29 +65,34 @@ fun EchoNavigationBar(
     selected: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    compact: Boolean = false,
 ) {
+    val motion = MaterialTheme.motionScheme
+    val bias by animateFloatAsState(if (compact) 1f else 0f, motion.defaultSpatialSpec(), label = "navPosition")
+    val gap by animateDpAsState(if (compact) EchoSpacing.none else EchoSpacing.xs, motion.defaultEffectsSpec(), label = "navGap")
     Box(
         modifier
             .fillMaxWidth()
             .windowInsetsPadding(WindowInsets.navigationBars)
-            .padding(horizontal = EchoSpacing.m, vertical = EchoSpacing.xs),
+            .padding(horizontal = EchoSpacing.bottomRowMargin, vertical = EchoSpacing.s),
     ) {
         Surface(
+            modifier = Modifier.align(BiasAlignment(bias, 0f)).height(EchoSizes.navigationBarHeight),
             shape = EchoShapes.Full,
             color = MaterialTheme.colorScheme.surfaceContainer,
             shadowElevation = EchoElevation.level2,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
         ) {
             Row(
-                Modifier.fillMaxWidth().padding(EchoSpacing.s).selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(EchoSpacing.xs),
+                Modifier.padding(EchoSpacing.xs).selectableGroup(),
+                horizontalArrangement = Arrangement.spacedBy(gap),
             ) {
                 destinations.forEachIndexed { index, destination ->
                     NavItem(
                         destination = destination,
                         selected = index == selected,
+                        showLabel = index == selected && !compact,
                         onClick = { onSelect(index) },
-                        modifier = Modifier.weight(if (index == selected) 1.2f else 1f),
                     )
                 }
             }
@@ -88,15 +101,20 @@ fun EchoNavigationBar(
 }
 
 @Composable
-private fun NavItem(destination: NavDestination, selected: Boolean, onClick: () -> Unit, modifier: Modifier) {
+private fun NavItem(destination: NavDestination, selected: Boolean, showLabel: Boolean, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val spec = MaterialTheme.motionScheme.fastEffectsSpec<androidx.compose.ui.graphics.Color>()
-    val container by animateColorAsState(if (selected) colors.primary else colors.primary.copy(alpha = 0f), spec, label = "nav")
-    val content by animateColorAsState(if (selected) colors.onPrimary else colors.onSurfaceVariant, spec, label = "navContent")
+    val motion = MaterialTheme.motionScheme
+    val container by animateColorAsState(
+        if (selected) colors.secondaryContainer else colors.secondaryContainer.copy(alpha = 0f), motion.fastEffectsSpec(), label = "nav",
+    )
+    val content by animateColorAsState(
+        if (selected) colors.onSecondaryContainer else colors.onSurfaceVariant, motion.fastEffectsSpec(), label = "navContent",
+    )
     val interaction = remember { MutableInteractionSource() }
-    Box(
-        modifier
-            .height(EchoSizes.navIndicatorWidth)
+    Row(
+        Modifier
+            .height(EchoSizes.navItem)
+            .widthIn(min = EchoSizes.navItem)
             .clip(EchoShapes.Full)
             .background(container)
             .selectable(
@@ -105,22 +123,31 @@ private fun NavItem(destination: NavDestination, selected: Boolean, onClick: () 
                 role = Role.Tab,
                 interactionSource = interaction,
                 indication = ripple(),
-            ),
-        contentAlignment = Alignment.Center,
+            )
+            // The label comes and goes; the name doesn't.
+            .semantics { contentDescription = destination.label }
+            .padding(horizontal = EchoSpacing.m),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        val icon = painterResource(if (selected) destination.selectedIcon else destination.icon)
-        if (selected) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(icon, contentDescription = null, tint = content, modifier = Modifier.size(EchoSizes.icon))
-                Spacer(Modifier.width(EchoSpacing.s))
-                Text(destination.label, style = MaterialTheme.typography.labelLargeEmphasized, color = content, maxLines = 1)
-            }
-        } else {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(icon, contentDescription = null, tint = content, modifier = Modifier.size(EchoSizes.icon))
-                Spacer(Modifier.height(EchoSpacing.xxs))
-                Text(destination.label, style = MaterialTheme.typography.labelMedium, color = content, maxLines = 1)
-            }
+        Icon(
+            painterResource(if (selected) destination.selectedIcon else destination.icon),
+            contentDescription = null,
+            tint = content,
+            modifier = Modifier.size(EchoSizes.icon),
+        )
+        AnimatedVisibility(
+            visible = showLabel,
+            enter = expandHorizontally(motion.defaultEffectsSpec()) + fadeIn(motion.defaultEffectsSpec()),
+            exit = shrinkHorizontally(motion.defaultEffectsSpec()) + fadeOut(motion.fastEffectsSpec()),
+        ) {
+            Text(
+                destination.label,
+                style = MaterialTheme.typography.labelLargeEmphasized,
+                color = content,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.padding(start = EchoSpacing.s, end = EchoSpacing.xs).clearAndSetSemantics {},
+            )
         }
     }
 }
@@ -138,5 +165,6 @@ private fun EchoNavigationBarPreview() = EchoThemesPreview {
     val destinations = sectionDestinations("Home", "Search", "Library")
     EchoNavigationBar(destinations, selected = 0, onSelect = {})
     EchoNavigationBar(destinations, selected = 2, onSelect = {})
+    EchoNavigationBar(destinations, selected = 0, onSelect = {}, compact = true)
 }
 

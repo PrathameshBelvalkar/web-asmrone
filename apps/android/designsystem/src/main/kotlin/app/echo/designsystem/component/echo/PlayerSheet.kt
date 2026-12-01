@@ -25,6 +25,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import app.echo.designsystem.tokens.EchoSizes
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -88,9 +89,10 @@ fun rememberPlayerSheetState(initial: PlayerSheetValue = PlayerSheetValue.Collap
 
 /**
  * The player (Figma "Echo · Mini player (Bottom sheet, collapsed)" ↔ 1.8 Full player, design.md §8.3): one
- * draggable sheet. Collapsed it shows [miniPlayer] [collapsedBottom] above the bottom of the screen (above the
- * navigation bar); expanded it fills the screen with [fullPlayer]. Drag up to expand, down to collapse, and down
- * again on the mini player to hide (stop). Put it last in the shell's Box so it draws on top.
+ * draggable sheet. Collapsed it shows [miniPlayer] [collapsedBottom] above the bottom of the screen (in the
+ * navigation bar's row); expanded it fills the screen with [fullPlayer]. Drag up to expand, down to collapse, and down
+ * again on the mini player to hide (stop). Collapsed, it takes touches across the whole row, so the
+ * navigation bar goes above it then.
  */
 @Composable
 fun PlayerSheet(
@@ -99,7 +101,7 @@ fun PlayerSheet(
     fullPlayer: @Composable () -> Unit,
     modifier: Modifier = Modifier,
     collapsedBottom: Dp = 0.dp,
-    collapsedHeight: Dp = MiniPlayerHeight,
+    collapsedHeight: Dp = EchoSizes.navigationBarHeight,
 ) {
     state.spec = MaterialTheme.motionScheme.defaultSpatialSpec()
     val scope = rememberCoroutineScope()
@@ -143,6 +145,3 @@ fun PlayerSheet(
         }
     }
 }
-
-/** Mini player height in Figma (62 dp row + 22 dp progress). */
-val MiniPlayerHeight = 84.dp

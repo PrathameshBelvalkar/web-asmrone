@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.first
 import app.echo.designsystem.component.echo.LocalAudioPlaying
 import app.echo.designsystem.component.echo.LocalSharedTransitionScope
 import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.core.animateFloatAsState
 import app.echo.android.feature.shared.TrackExtra
 import app.echo.android.feature.shared.TrackActionsSheet
 import app.echo.android.feature.shared.LocalTrackActions
@@ -33,6 +34,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -45,12 +47,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -78,7 +82,7 @@ import app.echo.android.navigation.ShellActions
 import app.echo.android.navigation.Tab
 import app.echo.data.model.Section
 import app.echo.data.model.Track
-import app.echo.designsystem.component.echo.MiniPlayer
+import app.echo.designsystem.component.echo.CompactMiniPlayer
 import app.echo.designsystem.component.echo.PlayerPage
 import app.echo.designsystem.component.echo.PlayerSheet
 import app.echo.designsystem.component.echo.PlayerSheetValue
@@ -87,6 +91,7 @@ import app.echo.designsystem.component.m3e.EchoNavigationBar
 import app.echo.designsystem.component.m3e.EchoSmallAppBar
 import app.echo.designsystem.component.m3e.sectionDestinations
 import app.echo.designsystem.icon.EchoIcons
+import app.echo.designsystem.tokens.EchoSizes
 import app.echo.designsystem.tokens.EchoSpacing
 
 /**
@@ -196,8 +201,11 @@ fun EchoAppScaffold(vm: ShellViewModel, start: Route, nav: NavHostController = r
     val showNavBar = chrome == Chrome.SECTION
     val hasQueue = shell.player.current != null
     val showPlayer = hasQueue && (showNavBar || sheet.currentValue == PlayerSheetValue.Expanded)
-    val bottomPadding = (if (showNavBar) navBarHeight else 0.dp) +
-        (if (showPlayer && showNavBar) MiniPlayerReserve else 0.dp)
+    // The mini player and the navigation bar share one row.
+    val bottomPadding = if (showNavBar) navBarHeight else 0.dp
+    val hasMiniPlayer = hasQueue && sheet.currentValue != PlayerSheetValue.Hidden
+    val miniPlayerAlpha by animateFloatAsState(if (hasMiniPlayer) 1f else 0f, MaterialTheme.motionScheme.defaultEffectsSpec(), label = "miniPlayer")
+    val playerDown by remember { derivedStateOf { sheet.expandFraction == 0f } }
 
     // A Surface, not just a background: it also sets the content colour (onSurface), so plain Text reads in dark.
     // Any track row's ⋮ opens the track sheet here (feature/shared/TrackActions.kt).
@@ -239,26 +247,33 @@ fun EchoAppScaffold(vm: ShellViewModel, start: Route, nav: NavHostController = r
                     if (target != tab || !nav.popBackStack(SectionNav.root(section, target), inclusive = false)) nav.navigateToTab(section, target)
                     tab = target
                 },
-                modifier = Modifier.align(Alignment.BottomCenter).onSizeChanged { navBarHeightPx = it.height }.testTag("navbar"),
+                // The collapsed sheet would take the bar's taps; opening, it covers the bar.
+                modifier = Modifier.align(Alignment.BottomCenter).zIndex(if (playerDown) 1f else 0f)
+                    .onSizeChanged { navBarHeightPx = it.height }.testTag("navbar"),
+                compact = hasMiniPlayer,
             )
         }
 
         if (showPlayer) {
             PlayerSheet(
                 state = sheet,
-                collapsedBottom = if (showNavBar) navBarHeight + EchoSpacing.miniPlayerAboveNavBar else 0.dp,
+                collapsedBottom = if (showNavBar) (navBarHeight - EchoSizes.navigationBarHeight - EchoSpacing.s).coerceAtLeast(0.dp) else 0.dp,
                 miniPlayer = {
                     val p = shell.player
-                    MiniPlayer(
+                    CompactMiniPlayer(
                         title = p.current?.title.orEmpty(),
                         artist = p.current?.artist.orEmpty(),
                         cover = p.current?.coverUrl,
                         isPlaying = p.isPlaying,
-                        progress = { vm.state.value?.player?.progress ?: 0f },
                         onPlayPause = vm.player::playPause,
-                        onNext = vm.player::next,
                         onClick = sheet::expand,
-                        modifier = Modifier.testTag("miniplayer"),
+                        modifier = Modifier
+                            .padding(
+                                start = EchoSpacing.bottomRowMargin,
+                                end = EchoSpacing.bottomRowMargin + EchoSizes.navigationBarCompactWidth + EchoSpacing.miniPlayerBesideNavBar,
+                            )
+                            .graphicsLayer { alpha = miniPlayerAlpha }
+                            .testTag("miniplayer"),
                         loading = p.isLoading,
                         error = stringResource(R.string.player_failed).takeIf { p.failed },
                     )
@@ -361,9 +376,6 @@ fun EchoAppScaffold(vm: ShellViewModel, start: Route, nav: NavHostController = r
         PlayerMoreSheet(playerState, playerVm, playerNav, onDismiss = { showPlayerMore = false })
     }
 }
-
-/** Room for the mini player above the navigation bar: its height plus the 8 dp gap. */
-private val MiniPlayerReserve = app.echo.designsystem.component.echo.MiniPlayerHeight + 8.dp
 
 /** Tabs keep their own back stacks (saveState / restoreState), anchored on the section's Home (§10.2). */
 fun NavHostController.navigateToTab(section: Section, tab: Tab) {

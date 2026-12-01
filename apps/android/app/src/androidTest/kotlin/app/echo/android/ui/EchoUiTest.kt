@@ -4,6 +4,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
@@ -92,7 +93,7 @@ abstract class EchoUiTest {
 
     /** A navigation bar item (Home · Search · Library), not a title with the same word. */
     protected fun tapNav(label: String) {
-        val item = hasText(label) and hasAnyAncestor(hasTestTag("navbar"))
+        val item = hasContentDescription(label) and hasAnyAncestor(hasTestTag("navbar"))
         waitFor(item)
         compose.onAllNodes(item)[0].performClick()
     }

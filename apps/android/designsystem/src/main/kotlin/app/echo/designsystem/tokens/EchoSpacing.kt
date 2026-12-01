@@ -33,6 +33,8 @@ object EchoSpacing {
     val sectionPadding = xxl
     /** Gap between shelves on big screens. */
     val shelfGapLarge = xxxl
-    /** The mini player sits this far above the navigation bar. */
-    val miniPlayerAboveNavBar = s
+    /** The mini player sits this far beside the navigation bar. */
+    val miniPlayerBesideNavBar = s
+    /** The bottom row (mini player and navigation bar) and the screen's sides. */
+    val bottomRowMargin = xl
 }

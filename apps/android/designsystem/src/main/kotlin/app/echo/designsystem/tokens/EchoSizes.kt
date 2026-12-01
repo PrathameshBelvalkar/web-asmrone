@@ -23,9 +23,12 @@ object EchoSizes {
     val listItemTwoLine = 72.dp
     val listItemThreeLine = 88.dp
 
-    val navigationBarHeight = 64.dp
-    val navIndicatorWidth = 56.dp
-    val navIndicatorHeight = 32.dp
+    /** The floating bottom row: the compact mini player and the navigation bar. */
+    val navigationBarHeight = 56.dp
+    val navItem = 48.dp
+    /** The navigation bar beside the mini player: three icons and its padding. */
+    val navigationBarCompactWidth = 152.dp
+    val miniPlayerCover = 44.dp
 
     val fab = 56.dp
 

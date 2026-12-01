@@ -1,11 +1,14 @@
 package app.echo.designsystem.component.echo
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -13,8 +16,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import app.echo.designsystem.R
 import app.echo.designsystem.component.m3e.EchoIconButton
 import app.echo.designsystem.component.m3e.IconButtonShape
@@ -23,12 +28,13 @@ import app.echo.designsystem.icon.EchoIcons
 import app.echo.designsystem.preview.EchoPreviews
 import app.echo.designsystem.preview.EchoThemesPreview
 import app.echo.designsystem.preview.PreviewData
+import app.echo.designsystem.theme.EchoShapes
 import app.echo.designsystem.tokens.EchoElevation
 import app.echo.designsystem.tokens.EchoSizes
 import app.echo.designsystem.tokens.EchoSpacing
 
 /**
- * The collapsed player (Figma "Echo · Mini player (Bottom sheet, collapsed)", 15 screens): cover, title, artist,
+ * The player above Up next (Figma "Echo · Mini player (Bottom sheet, collapsed)"): cover, title, artist,
  * square filled play/pause, next, and a wavy progress line. extraLarge shape on surfaceContainer, level 3,
  * 12 dp from the screen edges. Tapping it opens 1.8 Full player.
  */
@@ -94,6 +100,76 @@ fun MiniPlayer(
             )
         }
     }
+}
+
+/**
+ * The collapsed player (Figma "Nav bar options" › F): a pill in the bottom row, beside the compact navigation bar.
+ * Cover, title, artist and play/pause; tapping the rest opens 1.8 Full player.
+ */
+@Composable
+fun CompactMiniPlayer(
+    title: String,
+    artist: String,
+    cover: Any?,
+    isPlaying: Boolean,
+    onPlayPause: () -> Unit,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    /** The track is opening or buffering. */
+    loading: Boolean = false,
+    /** Shown instead of [artist] when the track can't be played. */
+    error: String? = null,
+) {
+    val colors = MaterialTheme.colorScheme
+    val playPauseLabel = stringResource(if (isPlaying) R.string.echo_cd_pause else R.string.echo_cd_play)
+    // Two lines of large text don't fit the row.
+    val oneLine = LocalDensity.current.fontScale > ONE_LINE_FONT_SCALE
+    Surface(
+        onClick = onClick,
+        modifier = modifier.fillMaxWidth().height(EchoSizes.navigationBarHeight),
+        shape = EchoShapes.Full,
+        color = colors.surfaceContainer,
+        shadowElevation = EchoElevation.level2,
+        border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.5f)),
+    ) {
+        Row(Modifier.padding(start = 6.dp, end = EchoSpacing.xs), verticalAlignment = Alignment.CenterVertically) {
+            CoverImage(cover, contentDescription = null, modifier = Modifier.size(EchoSizes.miniPlayerCover), shape = EchoShapes.Full)
+            Column(Modifier.weight(1f).padding(start = EchoSpacing.s)) {
+                if (!oneLine || error == null) {
+                    Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                if (!oneLine || error != null) {
+                    Text(
+                        error ?: artist,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (error != null) colors.error else colors.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            EchoIconButton(
+                icon = if (isPlaying) EchoIcons.PauseFilled else EchoIcons.PlayArrowFilled,
+                contentDescription = playPauseLabel,
+                onClick = onPlayPause,
+                loading = loading,
+                iconContent = { PlayPauseIcon(isPlaying, playPauseLabel, it) },
+            )
+        }
+    }
+}
+
+private const val ONE_LINE_FONT_SCALE = 1.3f
+
+@EchoPreviews
+@Composable
+private fun CompactMiniPlayerPreview() = EchoThemesPreview {
+    val width = Modifier.width(212.dp)
+    CompactMiniPlayer(PreviewData.TRACK, PreviewData.ARTIST, cover = null, isPlaying = true, onPlayPause = {}, onClick = {}, modifier = width)
+    CompactMiniPlayer(
+        PreviewData.TRACK, PreviewData.ARTIST, cover = null, isPlaying = false, onPlayPause = {}, onClick = {}, modifier = width,
+        error = "Can't play this track",
+    )
 }
 
 @EchoPreviews

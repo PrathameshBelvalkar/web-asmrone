@@ -458,9 +458,7 @@ private fun PhoneLayoutDiagram() {
                     Caption("Content · margins 16", Modifier.align(Alignment.Center))
                 }
             }
-            DiagramBar("Mini player", EchoSizes.appBarSmall, c.surfaceContainer, shape = MaterialTheme.shapes.extraLarge)
-            Spacer(Modifier.height(EchoSpacing.miniPlayerAboveNavBar - EchoSpacing.xs))
-            DiagramBar("Navigation bar · 64", EchoSizes.navigationBarHeight, c.surfaceContainer)
+            DiagramBar("Mini player · navigation bar · 56", EchoSizes.navigationBarHeight, c.surfaceContainer, shape = EchoShapes.Full)
         }
     }
 }

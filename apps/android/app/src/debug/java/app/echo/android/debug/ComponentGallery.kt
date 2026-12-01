@@ -135,6 +135,7 @@ internal fun ComponentGallery() {
         )
         Label("M3E · Navigation bar (Flexible), floating")
         EchoNavigationBar(sectionDestinations("Home", "Search", "Library"), selected = nav, onSelect = { nav = it })
+        EchoNavigationBar(sectionDestinations("Home", "Search", "Library"), selected = nav, onSelect = { nav = it }, compact = true)
         Label("M3E · Button group (Standard)")
         EchoButtonGroup {
             EchoButton("Play", {}, size = ComponentSize.M, icon = EchoIcons.PlayArrowFilled)

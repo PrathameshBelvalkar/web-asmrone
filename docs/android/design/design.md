@@ -324,7 +324,7 @@ card padding, sheet side padding) · **24** (section and dialog padding) · **32
 **48** (min touch target) · **64** (small app bar height).
 
 Phone layout: 16 dp side margins. App bar heights: 64 (small), 112 (medium flexible), 152 (large flexible). Navigation
-bar 64 dp plus the gesture area. The mini player sits 8 dp above the navigation bar. Everything is edge to edge
+bar 56 dp plus the gesture area. The mini player shares its row, 8 dp beside it. Everything is edge to edge
 (`enableEdgeToEdge()`), with `WindowInsets` padding, never hard-coded status bar heights.
 
 ### 6.4 Component sizes (DS · Components)
@@ -336,7 +336,7 @@ bar 64 dp plus the gesture area. The mini player sits 8 dp above the navigation 
 | Text field | 56 dp, outlined, 4 dp top radius |
 | Search bar | 56 dp, full radius |
 | List item | 56 / 72 / 88 dp (one / two / three lines), 16 dp side padding |
-| Navigation bar (flexible) | 64 dp, active indicator 56 × 32 |
+| Navigation bar (floating) | 56 dp, items 48 dp; 152 dp wide beside the mini player |
 | FAB / Extended FAB | 56 dp, 16 dp radius |
 | Icons | 24 dp, 20 dp inside chips and S buttons |
 | Avatar | 40 dp in app bars, 96 dp on artist pages. Echo profile avatar: 36 dp + 2 dp ring in a 48 dp target. |
@@ -495,8 +495,8 @@ DataStore (settings)  ──Flow<ThemeConfig>──▶  MainActivity
   `@EchoPreviews` + `EchoThemesPreview { }`, which draws Light, Dark and Pure black in one image.
 - **Uncontained carousel = `CoverRow`.** The M3 uncontained carousel masks each item and clips the card text, so
   "Carousel (Uncontained)" rows are a `LazyRow` (`CoverRow`). `CoverCarousel` covers Multi-browse and Hero.
-- **Navigation bar** is drawn from primitives (floating pill, wide active item with icon and label side by side),
-  because `ShortNavigationBar`'s indicator can't take Figma's 56 dp pill. `EchoButtonGroup` is a spaced `Row`.
+- **Navigation bar** is drawn from primitives (a small floating pill, Figma "Nav bar options" › F and F3): centred,
+  with a label on the active item; icons only at the end of the row while the mini player shows beside it. `EchoButtonGroup` is a spaced `Row`.
 - The debug Design system screen has a **Components (Phase 2)** section that shows them live on the emulator.
 
 ### 8.2 M3 Expressive components, in build order
@@ -506,7 +506,7 @@ Build order is by how many screens use them (the count). Build the top half befo
 | # | Figma layer | Compose API | Echo wrapper | Screens |
 |---|---|---|---|---|
 | 1 | Icon button (Standard / Filled / Tonal / Outlined, square / wide, toggle) | `IconButton`, `FilledIconButton`, `FilledTonalIconButton`, `OutlinedIconButton`, `*IconToggleButton`, `shapes = IconButtonDefaults.shapes()`, size from `IconButtonDefaults.*ContainerSize(widthOption)` | `EchoIconButton(icon, size, style, shape, checked?)` | 56 |
-| 2 | Navigation bar (Flexible), floating, expanded active item | `ShortNavigationBar` + `ShortNavigationBarItem` (active item: icon and label side by side) inside a floating `Surface` (extraLarge shape, 16 dp side inset, level 2) | `EchoNavigationBar(destinations, selected, onSelect)` | 39 |
+| 2 | Navigation bar, floating | A pill `Surface` (surfaceContainer, level 2) with a secondaryContainer active item | `EchoNavigationBar(destinations, selected, onSelect, compact)` | 39 |
 | 3 | List (Expressive, segmented / single-select / reorderable), list item | Expressive `ListItem` in a `Column(spacedBy(2.dp))`, tiles on `surfaceContainerLow`, outer corners 20 dp, inner corners 4 dp (`ListItemDefaults.segmentedShapes` where available) | `SegmentedList { item(…) }`, `SegmentedListItem(headline, supporting, leading, trailing, selected, onClick)` | 36 |
 | 4 | Button group (Standard) | `ButtonGroup` with overflow | `EchoButtonGroup` | 27 |
 | 5 | App bar (Medium flexible / Large flexible) | `MediumFlexibleTopAppBar` / `LargeFlexibleTopAppBar` + `exitUntilCollapsedScrollBehavior()` | `EchoFlexibleAppBar(title, subtitle, size, navigation, actions)` | 21 + 3 |
@@ -543,8 +543,9 @@ Build order is by how many screens use them (the count). Build the top half befo
 | `ProfileAvatar` | 23 screens | 36 dp avatar + 2 dp ring in a 48 dp target, initial "P" placeholder. Opens P.1. | `Box` + `CircleShape` + `border` |
 | `SourceSwitcherButton` | 20 | The source pill inside the search app bar ("asmr.one", "3hentai", "javdatabase", "Hentai"). Opens 0.1. | Small tonal pill + `EchoIcons.ExpandMore` |
 | `ShelfHeader` | 19 | Shelf title (titleLarge) + optional subtitle + trailing arrow icon button. The whole row is clickable when it has a target. | `Row` |
-| `MiniPlayer` | 15 | Collapsed player: cover, title, artist, play/pause (Filled, square) and a wavy progress line. extraLarge shape, surfaceContainer, level 3, 8 dp above the nav bar. | `Surface` + `LinearWavyProgressIndicator` |
-| `PlayerSheet` | 1.8–1.11 | Draggable sheet: Collapsed = `MiniPlayer`, Expanded = full player. Up Next and Lyrics are pages inside it. Swipe down collapses, swipe the mini player down stops. | `AnchoredDraggableState` with anchors Hidden / Collapsed / Expanded, `defaultSpatialSpec` |
+| `CompactMiniPlayer` | 15 | Collapsed player: a 56 dp pill beside the nav bar with cover, title, artist and play/pause. surfaceContainer, level 2. | `Surface` |
+| `MiniPlayer` | 1.9 | The player above Up next: cover, title, artist, play/pause (Filled, square), next and a wavy progress line. extraLarge shape, surfaceContainer, level 3. | `Surface` + `LinearWavyProgressIndicator` |
+| `PlayerSheet` | 1.8–1.11 | Draggable sheet: Collapsed = `CompactMiniPlayer`, Expanded = full player. Up Next and Lyrics are pages inside it. Swipe down collapses, swipe the mini player down stops. | `AnchoredDraggableState` with anchors Hidden / Collapsed / Expanded, `defaultSpatialSpec` |
 | `CoverImage` | everywhere | Cover with a shape and an aspect ratio. With no image it shows Figma's grey box (surfaceContainerHighest + image icon). | Coil `AsyncImage` with a placeholder |
 | `CoverCard` / `ContinueCard` / `GalleryCard` / `MovieCard` / `IdolCard` / `HanimeCard` | shelves and grids | Cover + title + meta (+ progress / badges). HanimeCard is a 2:3 cover with a view count. | `CoverImage` + text |
 | `TrackRow` | ASMR lists | `SegmentedListItem` with number, title, "artist · duration", playing state (emphasized + equalizer icon), more button | — |
