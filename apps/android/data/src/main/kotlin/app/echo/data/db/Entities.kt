@@ -147,6 +147,19 @@ data class LikedWorkEntity(
     val likedAt: Long,
 )
 
+/** A Hentai title liked on H.7 (H.9 Liked). */
+@Entity(tableName = "liked_title")
+data class LikedTitleEntity(
+    @PrimaryKey val titleId: String,
+    val sourceId: String,
+    val title: String,
+    val studio: String,
+    val year: Int,
+    val coverUrl: String?,
+    val posterUrl: String?,
+    val likedAt: Long,
+)
+
 /** 2.8 "For this gallery" overrides of the reader defaults. Null = use the default. */
 @Entity(tableName = "reader_prefs")
 data class ReaderPrefsEntity(

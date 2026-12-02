@@ -12,9 +12,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
     entities = [
         ListenHistoryEntity::class, ReadHistoryEntity::class, WatchHistoryEntity::class,
         PlaylistEntity::class, PlaylistTrackEntity::class, LikedTrackEntity::class, LikedWorkEntity::class,
-        QueueItemEntity::class, QueueStateEntity::class, FollowedArtistEntity::class, BookmarkedGalleryEntity::class, ReaderPrefsEntity::class, SearchHistoryEntity::class,
+        QueueItemEntity::class, QueueStateEntity::class, FollowedArtistEntity::class, BookmarkedGalleryEntity::class, LikedTitleEntity::class, ReaderPrefsEntity::class, SearchHistoryEntity::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = true,
 )
 abstract class EchoDatabase : RoomDatabase() {
@@ -79,8 +79,18 @@ abstract class EchoDatabase : RoomDatabase() {
             }
         }
 
+        /** v6: liked Hentai titles (H.7 like, H.9 Liked). */
+        val MIGRATION_5_6: Migration = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `liked_title` (`titleId` TEXT NOT NULL, `sourceId` TEXT NOT NULL, `title` TEXT NOT NULL, " +
+                        "`studio` TEXT NOT NULL, `year` INTEGER NOT NULL, `coverUrl` TEXT, `posterUrl` TEXT, `likedAt` INTEGER NOT NULL, PRIMARY KEY(`titleId`))",
+                )
+            }
+        }
+
         /** Every migration, oldest first. */
-        val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+        val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
 
         /** For tests and previews. */
         fun inMemory(context: Context): EchoDatabase =

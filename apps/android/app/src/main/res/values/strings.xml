@@ -785,6 +785,12 @@
     <string name="hentai_left_meta">%1$s left · %2$s</string>
     <string name="hentai_watched_meta">Watched · %1$s</string>
     <string name="hentai_library_empty">Episodes you watch show up here.</string>
+    <string name="hentai_library_continue">Continue</string>
+    <string name="hentai_library_liked">Liked</string>
+    <string name="hentai_library_watched">Watched</string>
+    <string name="hentai_liked_empty">Tap the heart on a title to keep it here.</string>
+    <string name="hentai_watched_empty">Episodes you finish show up here.</string>
+    <string name="hentai_unlike">Remove from liked</string>
     <string name="hentai_blocked_title">This title isn’t available in Nekohub.</string>
     <string name="hentai_blocked_body">Blocked by the content rules (451). No retry.</string>
     <string name="hentai_busy_title">The source is busy, try again later</string>

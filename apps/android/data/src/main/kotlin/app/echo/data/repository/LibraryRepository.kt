@@ -2,6 +2,7 @@ package app.echo.data.repository
 
 import app.echo.source.threehentai.ThreehentaiMappers
 import app.echo.data.db.BookmarkedGalleryEntity
+import app.echo.data.db.LikedTitleEntity
 import app.echo.data.db.FollowedArtistEntity
 import app.echo.data.db.QueueStateEntity
 import app.echo.data.model.Artist
@@ -62,6 +63,11 @@ interface LibraryRepository {
 
     /** Records where a Hentai episode is (H.11 Theater); H.9, H.7 and 0.2 read it back. */
     suspend fun saveEpisodeProgress(title: HentaiTitle, episode: Int, positionMs: Long, durationMs: Long, finished: Boolean)
+
+    /** Hentai titles liked on H.7, newest first (H.9 Liked). */
+    val likedTitles: Flow<List<HentaiTitle>>
+    fun isTitleLiked(titleId: String): Flow<Boolean>
+    suspend fun setTitleLiked(title: HentaiTitle, liked: Boolean)
 
     /** Galleries bookmarked on 2.5, newest first. */
     val bookmarks: Flow<List<Gallery>>
@@ -188,6 +194,17 @@ class RoomLibraryRepository(private val db: EchoDatabase, private val now: () ->
                 galleryId = gallery.id, sourceId = Sources.threeHentai.id, title = gallery.title, artist = gallery.artist,
                 coverUrl = gallery.coverUrl, page = page, pageCount = gallery.pageCount, updatedAt = now(), finished = finished,
             ),
+        )
+    }
+
+    override val likedTitles: Flow<List<HentaiTitle>> = db.playlists().likedTitles().map { list ->
+        list.map { HentaiTitle(it.titleId, it.title, it.studio, it.year, views = 0, coverUrl = it.coverUrl, posterUrl = it.posterUrl) }
+    }
+    override fun isTitleLiked(titleId: String): Flow<Boolean> = db.playlists().isTitleLiked(titleId)
+    override suspend fun setTitleLiked(title: HentaiTitle, liked: Boolean) {
+        if (!liked) return db.playlists().unlikeTitle(title.id)
+        db.playlists().likeTitle(
+            LikedTitleEntity(title.id, Sources.hanime.id, title.title, title.studio, title.year, title.coverUrl, title.posterUrl, now()),
         )
     }
 

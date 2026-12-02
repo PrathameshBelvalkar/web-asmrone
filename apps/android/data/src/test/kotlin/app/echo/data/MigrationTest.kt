@@ -163,6 +163,22 @@ class MigrationTest {
     }
 
     @Test
+    fun `5 to 6 adds liked Hentai titles`() = runTest {
+        createAt(5) {}
+        var now = 0L
+        val library = RoomLibraryRepository(openCurrent()) { ++now }
+        val first = app.echo.data.model.HentaiTitle("ane-koi-1", "Ane Koi 1", "Studio", 2014, views = 0, coverUrl = "https://x/c.jpg", posterUrl = "https://x/p.jpg")
+        val second = app.echo.data.model.HentaiTitle("ane-koi-2", "Ane Koi 2", "Studio", 2015, views = 0)
+        library.setTitleLiked(first, true)
+        library.setTitleLiked(second, true)
+        assertEquals(listOf(second, first), library.likedTitles.first())
+        assertEquals(true, library.isTitleLiked("ane-koi-1").first())
+        library.setTitleLiked(first, false)
+        assertEquals(listOf(second), library.likedTitles.first())
+        assertEquals(false, library.isTitleLiked("ane-koi-1").first())
+    }
+
+    @Test
     fun `a chapter keeps its offsets in a playlist and in liked tracks`() = runTest {
         val db = openCurrent()
         val playlists = RoomPlaylistRepository(db) { 0 }

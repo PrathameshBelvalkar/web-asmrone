@@ -55,6 +55,12 @@ class FakeLibrary(items: List<ContinueItem> = emptyList()) : LibraryRepository {
     override suspend fun removeHistory(section: Section, id: String) {
         items.value = items.value.filterNot { it.section == section && it.id == id }
     }
+    private val likedTitlesState = MutableStateFlow<List<app.echo.data.model.HentaiTitle>>(emptyList())
+    override val likedTitles: Flow<List<app.echo.data.model.HentaiTitle>> = likedTitlesState
+    override fun isTitleLiked(titleId: String) = likedTitlesState.map { l -> l.any { it.id == titleId } }
+    override suspend fun setTitleLiked(title: app.echo.data.model.HentaiTitle, liked: Boolean) {
+        likedTitlesState.value = likedTitlesState.value.filterNot { it.id == title.id } + listOfNotNull(title.takeIf { liked })
+    }
     private val marked = MutableStateFlow<List<app.echo.data.model.Gallery>>(emptyList())
     override val bookmarks: Flow<List<app.echo.data.model.Gallery>> = marked
     override fun isBookmarked(galleryId: String) = marked.map { l -> l.any { it.id == galleryId } }

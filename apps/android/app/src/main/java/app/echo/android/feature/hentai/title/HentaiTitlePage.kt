@@ -131,9 +131,11 @@ data class HentaiTitleUiState(
     val resumeMs: Long = 0,
     val similar: List<HentaiTitle> = emptyList(),
     val studioCount: Int = 0,
+    /** Saved on the device; liked titles are listed in H.9. */
+    val liked: Boolean = false,
 )
 
-class HentaiTitleViewModel(id: String, hentai: HentaiRepository, library: LibraryRepository) : ViewModel() {
+class HentaiTitleViewModel(private val id: String, hentai: HentaiRepository, private val library: LibraryRepository) : ViewModel() {
     private val reloads = MutableStateFlow(0)
 
     val state: StateFlow<HentaiTitleUiState> = reloads.flatMapLatest {
@@ -152,7 +154,15 @@ class HentaiTitleViewModel(id: String, hentai: HentaiRepository, library: Librar
                 studioCount = t?.let { me -> catalog.count { it.studio == me.studio } } ?: 0,
             )
         }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HentaiTitleUiState())
+    }.combine(library.isTitleLiked(id)) { s, liked -> s.copy(liked = liked) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HentaiTitleUiState())
+
+    /** Likes or unlikes the title (kept in Room; H.9 Liked). */
+    fun toggleLike() {
+        val t = (state.value.title as? Load.Content)?.value ?: return
+        val liked = !state.value.liked
+        viewModelScope.launch { library.setTitleLiked(t, liked) }
+    }
 
     /** The source's own ranking when it gives one; otherwise titles that share at least two tags. */
     private fun similarTo(me: HentaiTitle, catalog: List<HentaiTitle>): List<HentaiTitle> =
@@ -218,6 +228,7 @@ fun HentaiTitleRoute(id: String, shell: ShellActions, contentPadding: PaddingVal
         onWatch = { episode -> shell.open(Route.HentaiTheater(id, episode)) },
         onSimilar = { tag -> shell.open(Route.HentaiTitles(tag = tag)) },
         onTitle = { shell.open(Route.HentaiTitle(it)) },
+        onLike = vm::toggleLike,
     )
 }
 
@@ -236,9 +247,9 @@ fun HentaiTitleScreen(
     onSimilar: (String) -> Unit,
     onTitle: (String) -> Unit,
     onCopyText: (String) -> Unit = {},
+    onLike: () -> Unit = {},
 ) {
     var preview by rememberSaveable { mutableIntStateOf(-1) }
-    var liked by rememberSaveable { mutableStateOf(false) }
     var synopsisOpen by rememberSaveable { mutableStateOf(false) }
     val load = state.title
     Box(Modifier.fillMaxSize().testTag("screen:H.7")) {
@@ -307,7 +318,7 @@ fun HentaiTitleScreen(
                         else stringResource(R.string.hentai_watch),
                         { onWatch(episode) }, Modifier.weight(1f), size = ComponentSize.M, icon = EchoIcons.PlayArrowFilled,
                     )
-                    LikeButton(liked, { liked = !liked })
+                    LikeButton(state.liked, onLike)
                     EchoIconButton(EchoIcons.Share, stringResource(R.string.hentai_share), { onShare(t) }, style = IconButtonStyle.Outlined, size = ComponentSize.M)
                 }
             }
@@ -338,15 +349,21 @@ fun HentaiTitleScreen(
             if (t.frames > 0) item("preview") {
                 Column {
                     ShelfHeader(stringResource(R.string.hentai_preview_frames, t.frames), onClick = { preview = 0 })
-                    CoverCarousel(t.frames, style = CarouselStyle.MultiBrowse, height = 124.dp) { i ->
-                        val frameLabel = stringResource(R.string.a11y_frame, i + 1, clock(frameTime(t, i)))
-                        Box(
-                            Modifier.fillMaxSize().maskClip(MaterialTheme.shapes.largeIncreased)
-                                .semantics(mergeDescendants = true) { contentDescription = frameLabel }
-                                .clickable { preview = i },
-                        ) {
-                            CoverImage(t.storyboard?.let { storyboardTile(it, storyboardTileOf(it, i, t.frames)) }, null, Modifier.fillMaxSize(), shape = null)
-                            TimePill(clock(frameTime(t, i)), Modifier.align(Alignment.BottomStart).padding(EchoSpacing.s))
+                    // The site's frames are 160 × 90 px: shown small, about twice their size, so they stay sharp.
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = EchoSpacing.screenMargin),
+                        horizontalArrangement = Arrangement.spacedBy(EchoSpacing.s),
+                    ) {
+                        items(t.frames) { i ->
+                            val frameLabel = stringResource(R.string.a11y_frame, i + 1, clock(frameTime(t, i)))
+                            Box(
+                                Modifier.size(FRAME_WIDTH, FRAME_HEIGHT).clip(MaterialTheme.shapes.medium)
+                                    .semantics(mergeDescendants = true) { contentDescription = frameLabel }
+                                    .clickable { preview = i },
+                            ) {
+                                CoverImage(t.storyboard?.let { storyboardTile(it, storyboardTileOf(it, i, t.frames)) }, null, Modifier.fillMaxSize(), shape = null)
+                                TimePill(clock(frameTime(t, i)), Modifier.align(Alignment.BottomStart).padding(EchoSpacing.xs))
+                            }
                         }
                     }
                 }
@@ -401,6 +418,13 @@ private val HERO_HEIGHT = 372.dp
 
 /** The episode this page is about. */
 private fun HentaiTitle.ownEpisode() = episodes.firstOrNull { it.number == episode } ?: episodes.firstOrNull()
+
+/** A preview frame on H.7: about twice the site's 160 × 90 px tile. */
+private val FRAME_WIDTH = 128.dp
+private val FRAME_HEIGHT = 72.dp
+
+/** H.8's frame: at most this wide, so the small tile isn't blown up to the screen's width. */
+private val VIEWER_FRAME_WIDTH = 240.dp
 
 /** Where preview frame [i] sits in the title's episode. */
 private fun frameTime(t: HentaiTitle, i: Int): Long {
@@ -470,7 +494,7 @@ private fun PreviewViewer(t: HentaiTitle, start: Int, onDismiss: () -> Unit) {
                 Spacer(Modifier.weight(1f))
                 CoverImage(
                     t.storyboard?.let { storyboardTile(it, storyboardTileOf(it, index, t.frames)) }, null,
-                    Modifier.fillMaxWidth().padding(horizontal = 12.dp).aspectRatio(16f / 9f), shape = MaterialTheme.shapes.extraLarge,
+                    Modifier.align(Alignment.CenterHorizontally).width(VIEWER_FRAME_WIDTH).aspectRatio(16f / 9f), shape = MaterialTheme.shapes.large,
                 )
                 TimePill(clock(frameTime(t, index)), Modifier.align(Alignment.CenterHorizontally).padding(top = EchoSpacing.l))
                 Spacer(Modifier.weight(1f))
