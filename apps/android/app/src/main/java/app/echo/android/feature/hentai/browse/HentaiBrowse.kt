@@ -1,40 +1,38 @@
 package app.echo.android.feature.hentai.browse
 
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.Spacer
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -50,7 +48,6 @@ import app.echo.android.R
 import app.echo.android.feature.hentai.HentaiHeader
 import app.echo.android.feature.hentai.HentaiTab
 import app.echo.android.feature.hentai.TitleCard
-import app.echo.android.feature.hentai.label
 import app.echo.android.feature.hentai.openHentaiTab
 import app.echo.android.feature.hentai.titleCount
 import app.echo.android.feature.hentai.titles.TitleSort
@@ -60,19 +57,15 @@ import app.echo.android.navigation.ShellActions
 import app.echo.android.ui.echoViewModel
 import app.echo.data.fake.FakeCatalog
 import app.echo.data.model.HentaiTag
-import app.echo.data.model.HentaiTagCategory
 import app.echo.data.model.HentaiTitle
 import app.echo.data.model.Shelf
 import app.echo.data.model.Source
-import app.echo.data.model.Tag
 import app.echo.data.repository.HentaiRepository
 import app.echo.data.repository.Load
 import app.echo.designsystem.component.echo.CoverImage
 import app.echo.designsystem.component.echo.ShelfHeader
 import app.echo.designsystem.component.m3e.ChipRow
 import app.echo.designsystem.component.m3e.ChipSpec
-import app.echo.designsystem.component.m3e.ConnectedButtonGroup
-import app.echo.designsystem.component.m3e.ConnectedOption
 import app.echo.designsystem.component.m3e.CoverRow
 import app.echo.designsystem.icon.EchoIcons
 import app.echo.designsystem.preview.EchoPreviewTheme
@@ -90,14 +83,13 @@ import kotlinx.coroutines.flow.stateIn
 data class HentaiBrowseUiState(
     val titles: List<HentaiTitle> = emptyList(),
     val tags: List<HentaiTag> = emptyList(),
-    val studios: List<Tag> = emptyList(),
     val loaded: Load<Unit> = Load.Loading,
 )
 
 class HentaiBrowseViewModel(hentai: HentaiRepository) : ViewModel() {
-    val state: StateFlow<HentaiBrowseUiState> = combine(hentai.catalog(), hentai.tags(), hentai.studios()) { titles, tags, studios ->
+    val state: StateFlow<HentaiBrowseUiState> = combine(hentai.catalog(), hentai.tags()) { titles, tags ->
         HentaiBrowseUiState(
-            (titles as? Load.Content)?.value.orEmpty(), (tags as? Load.Content)?.value.orEmpty(), (studios as? Load.Content)?.value.orEmpty(),
+            (titles as? Load.Content)?.value.orEmpty(), (tags as? Load.Content)?.value.orEmpty(),
             if (titles is Load.Content) Load.Content(Unit) else titles as Load<Unit>,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HentaiBrowseUiState())
@@ -119,12 +111,14 @@ fun HentaiBrowseRoute(shell: ShellActions, source: Source, contentPadding: Paddi
         onRandom = { state.titles.randomOrNull()?.let { shell.open(Route.HentaiTitle(it.id)) } },
         onAll = { shell.openHentaiTab(HentaiTab.BROWSE, HentaiTab.TITLES) },
         onTag = { shell.open(Route.HentaiTitles(tag = it)) },
-        onStudio = { shell.open(Route.HentaiTitles(studio = it)) },
     )
 }
 
-/** Figma H.2 Browse (28:4852): four entry cards, tags by group as tall cards, then studios. */
-@OptIn(ExperimentalLayoutApi::class)
+/**
+ * Figma H.2 Browse (28:4852), as the web app lays it out: four big picture cards (Trending, Seasons, Random, All
+ * titles; hanime's own art), then every tag as a picture card with its name in a 2-column grid (more on wide screens), A–Z. No tag groups and no
+ * studios list (studios are still in H.4 Filters and on each title).
+ */
 @Composable
 fun HentaiBrowseScreen(
     state: HentaiBrowseUiState,
@@ -135,100 +129,108 @@ fun HentaiBrowseScreen(
     onRandom: () -> Unit,
     onAll: () -> Unit,
     onTag: (String) -> Unit,
-    onStudio: (String) -> Unit,
     onRetry: () -> Unit = {},
 ) {
-    // null = All; otherwise the category's index.
-    var category by rememberSaveable { mutableIntStateOf(-1) }
-    var studiosAz by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().testTag("screen:H.2")) {
         header()
         if (state.loaded !is Load.Content) {
             LoadFallback(state.loaded, onRetry = onRetry)
             return@Column
         }
+        val tags = state.tags.sortedBy { it.name.lowercase() }
+        BoxWithConstraints(Modifier.weight(1f)) {
+        // 2 columns on a phone, up to 8 on a big screen (Figma T · H.2: 6, B · H.2: 8).
+        val columns = (maxWidth / TAG_MIN_WIDTH).toInt().coerceIn(TAG_COLUMNS, TAG_MAX_COLUMNS)
         LazyColumn(
-            Modifier.weight(1f),
+            Modifier.fillMaxSize(),
             contentPadding = PaddingValues(top = EchoSpacing.m, bottom = contentPadding.calculateBottomPadding() + EchoSpacing.l),
             verticalArrangement = Arrangement.spacedBy(EchoSpacing.s),
         ) {
             item("entries") {
                 Column(Modifier.padding(horizontal = EchoSpacing.screenMargin), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        EntryCard(EchoIcons.TrendingUp, R.string.hentai_trending, stringResource(R.string.hentai_trending_body), onTrending, Modifier.weight(1f))
-                        EntryCard(EchoIcons.CalendarToday, R.string.hentai_tab_seasons, stringResource(R.string.hentai_seasons_body), onSeasons, Modifier.weight(1f))
+                        EntryCard(ART_TRENDING, EchoIcons.TrendingUp, R.string.hentai_trending, stringResource(R.string.hentai_trending_body), onTrending, Modifier.weight(1f))
+                        EntryCard(ART_SEASONS, EchoIcons.CalendarToday, R.string.hentai_tab_seasons, stringResource(R.string.hentai_seasons_body), onSeasons, Modifier.weight(1f))
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        EntryCard(EchoIcons.Shuffle, R.string.hentai_random, stringResource(R.string.hentai_random_body), onRandom, Modifier.weight(1f))
-                        EntryCard(EchoIcons.GridView, R.string.hentai_tab_titles, titleCount(state.titles.size), onAll, Modifier.weight(1f))
+                        EntryCard(ART_RANDOM, EchoIcons.Shuffle, R.string.hentai_random, stringResource(R.string.hentai_random_body), onRandom, Modifier.weight(1f))
+                        EntryCard(ART_ALL, EchoIcons.GridView, R.string.hentai_tab_titles, titleCount(state.titles.size), onAll, Modifier.weight(1f))
                     }
                 }
             }
             item("tags-head") { ShelfHeader(stringResource(R.string.hentai_categories)) }
-            item("categories") {
-                val chips = listOf(ChipSpec(stringResource(R.string.hentai_all))) +
-                    HentaiTagCategory.entries.map { ChipSpec(stringResource(it.label())) }
-                ChipRow(chips, onClick = { category = it - 1 }, selected = setOf(category + 1))
-            }
-            item("tags") {
-                val tags = state.tags.filter { category < 0 || it.category == HentaiTagCategory.entries[category] }
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = EchoSpacing.screenMargin),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    items(tags, key = { it.name }) { tag -> TagCard(tag) { onTag(tag.name) } }
+            items(tags.chunked(columns), key = { "tags-" + it.first().name }) { row ->
+                Row(Modifier.padding(horizontal = EchoSpacing.screenMargin), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    row.forEach { tag -> TagCard(tag, { onTag(tag.name) }, Modifier.weight(1f)) }
+                    // Keep the last row's cards the same width as the others.
+                    repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
-            item("studios-head") { ShelfHeader(stringResource(R.string.hentai_studios_brands)) }
-            item("studios-sort") {
-                ConnectedButtonGroup(
-                    options = listOf(ConnectedOption(stringResource(R.string.hentai_uploads)), ConnectedOption(stringResource(R.string.hentai_az))),
-                    selected = if (studiosAz) 1 else 0,
-                    onSelect = { studiosAz = it == 1 },
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = EchoSpacing.screenMargin),
-                )
-            }
-            item("studios") {
-                val studios = if (studiosAz) state.studios.sortedBy { it.name } else state.studios.sortedByDescending { it.count }
-                FlowRow(Modifier.padding(horizontal = EchoSpacing.screenMargin), horizontalArrangement = Arrangement.spacedBy(EchoSpacing.s)) {
-                    studios.forEach { s -> AssistChip(onClick = { onStudio(s.name) }, label = { Text("${s.name} · ${s.count}") }) }
-                }
-            }
+        }
         }
     }
 }
 
-/** A big entry card (Figma "Cards (Filled) — big entry cards"): a 40 dp icon tile, title, one line. */
+private const val TAG_COLUMNS = 2
+private const val TAG_MAX_COLUMNS = 8
+private val TAG_MIN_WIDTH = 190.dp
+
+/** hanime.tv's Browse art, as the web app uses it. */
+private const val ART = "https://hanime-cdn.com/images"
+private const val ART_TRENDING = "$ART/bg-trending.min.jpg"
+private const val ART_SEASONS = "$ART/bg-seasons.min.jpg"
+private const val ART_RANDOM = "$ART/bg-random.min.jpg"
+private const val ART_ALL = "$ART/bg-images.min.jpg"
+
+/** A big entry card: the picture behind a dark fade, then the icon, title and one line in white. */
 @Composable
-private fun EntryCard(@DrawableRes icon: Int, title: Int, body: String, onClick: () -> Unit, modifier: Modifier) {
-    Card(
-        onClick = onClick,
-        // Figma's 117 dp is the minimum: larger text grows the card instead of clipping it.
-        modifier = modifier.heightIn(min = 117.dp),
-        shape = MaterialTheme.shapes.extraLarge,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+private fun EntryCard(image: String, @DrawableRes icon: Int, title: Int, body: String, onClick: () -> Unit, modifier: Modifier) {
+    Box(
+        modifier.height(ENTRY_HEIGHT).clip(MaterialTheme.shapes.extraLarge)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.BottomStart,
     ) {
-        Column(Modifier.padding(EchoSpacing.l), verticalArrangement = Arrangement.spacedBy(EchoSpacing.xs)) {
-            Box(
-                Modifier.size(40.dp).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surface),
-                contentAlignment = Alignment.Center,
-            ) { Icon(painterResource(icon), null, Modifier.size(20.dp)) }
-            Text(stringResource(title), style = MaterialTheme.typography.titleMediumEmphasized)
-            Text(body, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+        CoverImage(image, null, Modifier.matchParentSize(), shape = null)
+        Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.3f), Color.Black.copy(alpha = 0.85f)))))
+        Column(Modifier.padding(EchoSpacing.l), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Icon(painterResource(icon), null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
+            Text(stringResource(title), style = MaterialTheme.typography.titleMediumEmphasized, color = Color.White)
+            Text(body, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.75f), maxLines = 1)
         }
     }
 }
 
-/** A tall tag card (Figma "Tag/HD"): 120 × 170 picture, the tag and its title count. */
+/** A tag card (4:5): the site's picture with a soft fade at the bottom and the tag's name. */
 @Composable
-private fun TagCard(tag: HentaiTag, onClick: () -> Unit) {
-    Column(Modifier.width(120.dp).clickable(onClick = onClick), verticalArrangement = Arrangement.spacedBy(EchoSpacing.xs)) {
-        val shape = MaterialTheme.shapes.largeIncreased
-        CoverImage(null, null, Modifier.fillMaxWidth().height(170.dp).border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape), shape = shape)
-        Text(tag.name, style = MaterialTheme.typography.titleSmall)
-        Text(titleCount(tag.count), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun TagCard(tag: HentaiTag, onClick: () -> Unit, modifier: Modifier) {
+    Box(
+        modifier.aspectRatio(4f / 5f).clip(MaterialTheme.shapes.extraLarge)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.BottomStart,
+    ) {
+        CoverImage(tag.imageUrl, null, Modifier.matchParentSize(), shape = null)
+        Box(
+            Modifier.fillMaxWidth().fillMaxHeight(TAG_FADE)
+                .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.8f)))),
+        )
+        Text(
+            tag.name.replaceFirstChar { it.titlecase() },
+            style = MaterialTheme.typography.titleMediumEmphasized,
+            color = Color.White,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = EchoSpacing.m, vertical = EchoSpacing.m),
+        )
     }
 }
+
+/** The fade covers the lower part of the picture, behind the name. */
+private const val TAG_FADE = 0.45f
+
+/** Web: 176 dp on a phone. */
+private val ENTRY_HEIGHT = 176.dp
 
 // H.5 Seasons --------------------------------------------------------------------------------------------------------
 
@@ -297,9 +299,9 @@ fun HentaiSeasonsScreen(
 private fun HentaiBrowseScreenPreview(@PreviewParameter(EchoPreviewThemes::class) theme: EchoPreviewTheme) = EchoTheme(theme.config) {
     Surface {
         HentaiBrowseScreen(
-            state = HentaiBrowseUiState(FakeCatalog.hentaiTitles, FakeCatalog.hentaiTags, FakeCatalog.hentaiStudioTags, Load.Content(Unit)),
+            state = HentaiBrowseUiState(FakeCatalog.hentaiTitles, FakeCatalog.hentaiTags, Load.Content(Unit)),
             header = { HentaiHeader(HentaiTab.BROWSE, "Hentai", EchoIcons.PlayArrow, "P", {}, {}, {}, {}) },
-            contentPadding = PaddingValues(), onTrending = {}, onSeasons = {}, onRandom = {}, onAll = {}, onTag = {}, onStudio = {},
+            contentPadding = PaddingValues(), onTrending = {}, onSeasons = {}, onRandom = {}, onAll = {}, onTag = {},
         )
     }
 }

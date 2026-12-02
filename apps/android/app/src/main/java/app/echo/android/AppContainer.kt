@@ -19,6 +19,16 @@ import app.echo.core.http.ImageHeaders
 import app.echo.core.translation.FileTranslationStore
 import app.echo.services.AsmrService
 import app.echo.services.MangaService
+import app.echo.services.hanime.Hanime
+import app.echo.core.Limits
+import app.echo.data.model.Section
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import java.time.Instant
 import timber.log.Timber
 import app.echo.data.DataModule
 import app.echo.data.fake.FakeAsmrRepository
@@ -105,6 +115,50 @@ class AppContainer(context: Context) {
         AsmrService.create(http, store) { message, e -> Timber.w(e, message) }
     }
 
+    /**
+     * The Hentai section's backend: hanime's catalogue kept in `files/hanime` (the same files as the Node server's
+     * `~/.echo-web/hanime`), hentaibros for videos. A fresh install starts from the copy in the APK
+     * ([HanimeSeed]), so the section has titles before the first download finishes.
+     */
+    val hanime: Hanime by lazy {
+        Hanime.create(
+            http,
+            File(appContext.filesDir, HANIME_DIR),
+            seed = { dir -> HanimeSeed.install(appContext.assets, dir) },
+            onWarning = { message, e -> Timber.w(e, message) },
+        )
+    }
+
+    /**
+     * Keeps the Hentai catalogue in step while the app is in the foreground (docs/HANIME.md §5): a check when the
+     * app opens if the last one is 30 minutes old, then every 30 minutes. Only with the real sites and the Hentai
+     * section turned on. There is no manual refresh and no background job.
+     */
+    fun startHentaiSync(foreground: Lifecycle) {
+        appScope.launch {
+            foreground.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                profile.profile.map { catalogMode == CatalogMode.REAL && Section.HENTAI in it.enabledSections }
+                    .distinctUntilChanged()
+                    .collectLatest { on -> if (on) syncHentai() }
+            }
+        }
+    }
+
+    private suspend fun syncHentai() {
+        while (true) {
+            val last = hanime.sync.status().lastCheckedAt?.let { Instant.parse(it).toEpochMilli() } ?: 0
+            delay((last + Limits.HANIME_SYNC_INTERVAL_MS - System.currentTimeMillis()).coerceIn(0, Limits.HANIME_SYNC_INTERVAL_MS))
+            try {
+                hanime.sync.sync()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Logged by the sync; the last copy stays in use.
+            }
+            hanime.available.warm()
+        }
+    }
+
     /** The real sites. Tests pin the fake catalogue with the `echo.catalog` system property; there is no switch in the app. */
     private val _catalogMode = MutableStateFlow(CatalogMode.forced() ?: CatalogMode.DEFAULT)
     val catalogMode: CatalogMode get() = _catalogMode.value
@@ -132,7 +186,7 @@ class AppContainer(context: Context) {
             RemoteAsmrRepository(settings, asmrService, imageHeaders) { Timber.w(it, "ASMR source") },
             RemoteMangaRepository(MangaService.create(http)) { Timber.w(it, "Manga source") },
             RemoteJavRepository(),
-            RemoteHentaiRepository(),
+            RemoteHentaiRepository(hanime, onUnexpected = { Timber.w(it, "Hentai source") }),
         )
     }
     private val catalog: Catalog get() = if (catalogMode == CatalogMode.REAL) real else fake
@@ -201,6 +255,7 @@ class AppContainer(context: Context) {
 
     private companion object {
         const val HTTP_CACHE_DIR = "http"
+        const val HANIME_DIR = "hanime"
         const val HTTP_CACHE_BYTES = 50L * 1024 * 1024
     }
 }

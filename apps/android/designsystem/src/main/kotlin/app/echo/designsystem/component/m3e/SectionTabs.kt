@@ -1,5 +1,6 @@
 package app.echo.designsystem.component.m3e
 
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Tab
@@ -19,6 +20,8 @@ fun SectionTabs(
     selected: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    /** False when the caller draws the line under a wider row (tabs with an action beside them). */
+    divider: Boolean = true,
 ) {
     PrimaryScrollableTabRow(
         selectedTabIndex = selected,
@@ -27,6 +30,7 @@ fun SectionTabs(
         // Figma tabs hug their label (16 dp each side); M3's default minimum is 90 dp.
         minTabWidth = 0.dp,
         containerColor = MaterialTheme.colorScheme.surface,
+        divider = { if (divider) HorizontalDivider() },
     ) {
         tabs.forEachIndexed { index, title ->
             Tab(

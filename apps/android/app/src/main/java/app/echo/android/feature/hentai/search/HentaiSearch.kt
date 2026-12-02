@@ -58,6 +58,9 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 
@@ -73,10 +76,18 @@ data class HentaiSearchUiState(
     val studios: List<Tag> = emptyList(),
 )
 
+/**
+ * The field shows [query] straight away; the results follow 120 ms after typing stops (as the web app's suggestions),
+ * and the last results stay on screen until the new ones are ready, so nothing flickers or loses keystrokes.
+ */
+@OptIn(kotlinx.coroutines.FlowPreview::class, kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class HentaiSearchViewModel(private val hentai: HentaiRepository) : ViewModel() {
-    private val query = MutableStateFlow("")
+    private val _query = MutableStateFlow("")
 
-    val state: StateFlow<HentaiSearchUiState> = query.flatMapLatest { q ->
+    /** What's in the search field, updated on every keystroke. */
+    val query: StateFlow<String> = _query
+
+    val state: StateFlow<HentaiSearchUiState> = _query.debounce { if (it.isBlank()) 0 else SEARCH_DEBOUNCE_MS }.distinctUntilChanged().flatMapLatest { q ->
         if (q.isBlank()) {
             flowOf(HentaiSearchUiState(q))
         } else {
@@ -88,23 +99,31 @@ class HentaiSearchViewModel(private val hentai: HentaiRepository) : ViewModel() 
                     titles = hits,
                     series = catalog.filter { it.series?.contains(needle, ignoreCase = true) == true }
                         .groupBy { it.series!! }
-                        .map { (name, list) -> SeriesHit(name, list.first().id, list.sumOf { it.episodes.size }) },
+                        // Where each episode is its own title (hanime), every title lists the whole series: count each episode once.
+                        .map { (name, list) -> SeriesHit(name, list.first().id, list.flatMap { t -> t.episodes.map { it.titleId ?: "${t.id}:${it.number}" } }.distinct().size) },
                     tags = (tags as? Load.Content)?.value.orEmpty().filter { it.name.contains(needle, ignoreCase = true) },
                     studios = (studios as? Load.Content)?.value.orEmpty().filter { it.name.contains(needle, ignoreCase = true) },
                 )
             }
+                // Keep showing the last results while these load.
+                .filter { it.titles !is Load.Loading }
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HentaiSearchUiState())
 
-    fun setQuery(value: String) { query.value = value }
+    fun setQuery(value: String) { _query.value = value }
+
+    private companion object {
+        const val SEARCH_DEBOUNCE_MS = 120L
+    }
 }
 
 @Composable
 fun HentaiSearchRoute(shell: ShellActions, contentPadding: PaddingValues) {
     val vm = echoViewModel { HentaiSearchViewModel(it.hentai) }
     val state by vm.state.collectAsStateWithLifecycle()
+    val query by vm.query.collectAsStateWithLifecycle()
     HentaiSearchScreen(
-        state = state,
+        state = state.copy(query = query),
         contentPadding = contentPadding,
         onBack = { shell.returnTo(SectionNav.root(Section.HENTAI, Tab.HOME)) },
         onQuery = vm::setQuery,
@@ -150,7 +169,7 @@ fun HentaiSearchScreen(
                                     item {
                                         SegmentedListItem(
                                             headline = t.title,
-                                            supporting = stringResource(R.string.hentai_result_title, t.episodes.firstOrNull()?.number ?: 1, t.studio, t.year),
+                                            supporting = stringResource(R.string.hentai_result_title, t.episode ?: t.episodes.firstOrNull()?.number ?: 1, t.studio, t.year),
                                             onClick = { onTitle(t.id) },
                                             leading = {
                                                 val shape = RoundedCornerShape(8.dp)

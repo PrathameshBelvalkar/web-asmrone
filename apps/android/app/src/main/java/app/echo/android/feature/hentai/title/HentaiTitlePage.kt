@@ -70,6 +70,8 @@ import app.echo.android.R
 import app.echo.android.feature.hentai.TitleRow
 import app.echo.android.feature.hentai.GRID_COLUMNS
 import app.echo.android.feature.hentai.compactCount
+import app.echo.android.feature.hentai.storyboardTile
+import app.echo.android.feature.hentai.storyboardTileOf
 import app.echo.android.feature.hentai.titleCount
 import app.echo.android.feature.jav.clock
 import app.echo.android.feature.manga.LoadFallback
@@ -77,12 +79,14 @@ import app.echo.android.navigation.Route
 import app.echo.android.navigation.ShellActions
 import app.echo.android.ui.echoViewModel
 import app.echo.data.fake.FakeCatalog
+import app.echo.data.model.HentaiDetails
 import app.echo.data.model.HentaiTitle
 import app.echo.data.model.Section
 import app.echo.data.repository.ErrorKind
 import app.echo.data.repository.HentaiRepository
 import app.echo.data.repository.LibraryRepository
 import app.echo.data.repository.Load
+import app.echo.data.repository.map
 import app.echo.designsystem.component.echo.CoverImage
 import app.echo.designsystem.component.echo.LikeButton
 import app.echo.designsystem.component.echo.ReaderTheme
@@ -133,19 +137,31 @@ class HentaiTitleViewModel(id: String, hentai: HentaiRepository, library: Librar
     private val reloads = MutableStateFlow(0)
 
     val state: StateFlow<HentaiTitleUiState> = reloads.flatMapLatest {
-        combine(hentai.title(id), hentai.catalog(), library.history(Section.HENTAI)) { title, all, history ->
+        // The title's page on the site (badges, length, storyboard) fills in when it arrives; without it the
+        // catalogue's facts still show.
+        combine(hentai.title(id), hentai.details(id), hentai.catalog(), library.history(Section.HENTAI)) { title, page, all, history ->
             val t = (title as? Load.Content)?.value
             val catalog = (all as? Load.Content)?.value.orEmpty()
             val left = history.firstOrNull { it.id == id && !it.finished }
+            val withPage = (page as? Load.Content)?.value?.let { d -> title.map { it.withDetails(d) } } ?: title
             HentaiTitleUiState(
-                title = title,
+                title = withPage,
                 resumeEpisode = left?.episode,
                 resumeMs = left?.positionMs ?: 0,
-                similar = t?.let { me -> catalog.filter { it.id != me.id && it.tags.intersect(me.tags.toSet()).size >= 2 }.take(SIMILAR) }.orEmpty(),
+                similar = t?.let { me -> similarTo(me, catalog) }.orEmpty(),
                 studioCount = t?.let { me -> catalog.count { it.studio == me.studio } } ?: 0,
             )
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HentaiTitleUiState())
+
+    /** The source's own ranking when it gives one; otherwise titles that share at least two tags. */
+    private fun similarTo(me: HentaiTitle, catalog: List<HentaiTitle>): List<HentaiTitle> =
+        if (me.similarIds.isNotEmpty()) {
+            val byId = catalog.associateBy { it.id }
+            me.similarIds.mapNotNull { byId[it] }.take(SIMILAR)
+        } else {
+            catalog.filter { it.id != me.id && it.tags.intersect(me.tags.toSet()).size >= 2 }.take(SIMILAR)
+        }
 
     fun retry() { reloads.value += 1 }
 
@@ -155,6 +171,28 @@ class HentaiTitleViewModel(id: String, hentai: HentaiRepository, library: Librar
 }
 
 private const val SITE = "https://hanime.tv/"
+
+/** Figma H.7 / H.8: 14 preview frames, spread over the storyboard. */
+private const val PREVIEW_FRAMES = 14
+
+/**
+ * The title with what its page on the site adds: the quality, subtitle and dub badges, the length of its own episode,
+ * the synopsis and other names when the page has them, and the storyboard for the preview frames.
+ */
+internal fun HentaiTitle.withDetails(d: HentaiDetails): HentaiTitle {
+    fun lang(prefix: String) = d.badges.firstOrNull { it.startsWith(prefix) }?.removePrefix(prefix)
+    val own = episode ?: episodes.firstOrNull()?.number ?: 1
+    return copy(
+        quality = d.badges.firstOrNull { !it.endsWith(" min") && !it.startsWith("Sub ") && !it.startsWith("Dub ") } ?: quality,
+        subtitles = lang("Sub ") ?: subtitles,
+        dub = lang("Dub ") ?: dub,
+        episodes = d.durationMs?.let { ms -> episodes.map { if (it.number == own) it.copy(durationMs = ms) else it } } ?: episodes,
+        synopsis = d.synopsis.takeIf { it.isNotEmpty() }?.joinToString("\n\n") ?: synopsis,
+        altNames = (altNames + d.altNames).distinct(),
+        storyboard = d.storyboard ?: storyboard,
+        frames = d.storyboard?.let { minOf(it.tiles, PREVIEW_FRAMES) } ?: frames,
+    )
+}
 
 @Composable
 fun HentaiTitleRoute(id: String, shell: ShellActions, contentPadding: PaddingValues) {
@@ -171,9 +209,9 @@ fun HentaiTitleRoute(id: String, shell: ShellActions, contentPadding: PaddingVal
         onRetry = vm::retry,
         onCopy = { t -> scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(t.title, t.title))) } },
         onCopyText = { text -> scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(text, text))) } },
-        onOpenSite = { uri.openUri(SITE) },
+        onOpenSite = { t -> uri.openUri(t.siteUrl ?: SITE) },
         onShare = { t ->
-            val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "${t.title}\n$SITE")
+            val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "${t.title}\n${t.siteUrl ?: SITE}")
             context.startActivity(Intent.createChooser(send, null))
         },
         onStudio = { shell.open(Route.HentaiTitles(studio = it)) },
@@ -191,7 +229,7 @@ fun HentaiTitleScreen(
     onBack: () -> Unit,
     onRetry: () -> Unit,
     onCopy: (HentaiTitle) -> Unit,
-    onOpenSite: () -> Unit,
+    onOpenSite: (HentaiTitle) -> Unit,
     onShare: (HentaiTitle) -> Unit,
     onStudio: (String) -> Unit,
     onWatch: (episode: Int) -> Unit,
@@ -216,8 +254,8 @@ fun HentaiTitleScreen(
             else -> Unit
         }
         val t = load.value
-        val episode = state.resumeEpisode ?: t.episodes.firstOrNull()?.number ?: 1
-        val minutes = (t.episodes.firstOrNull()?.durationMs ?: 0) / 60_000
+        val episode = state.resumeEpisode ?: t.episode ?: t.episodes.firstOrNull()?.number ?: 1
+        val minutes = (t.ownEpisode()?.durationMs ?: 0) / 60_000
         val list = rememberLazyListState()
         LazyColumn(
             Modifier.fillMaxSize(),
@@ -235,7 +273,7 @@ fun HentaiTitleScreen(
                     details = { StudioLink(t.studio, titleCount(state.studioCount), { onStudio(t.studio) }) },
                     actions = {
                         EchoIconButton(EchoIcons.ContentCopy, stringResource(R.string.hentai_copy_title), { onCopy(t) }, style = IconButtonStyle.Tonal)
-                        EchoIconButton(EchoIcons.OpenInNew, stringResource(R.string.hentai_open_site), onOpenSite, style = IconButtonStyle.Tonal)
+                        EchoIconButton(EchoIcons.OpenInNew, stringResource(R.string.hentai_open_site), { onOpenSite(t) }, style = IconButtonStyle.Tonal)
                     },
                 )
             }
@@ -251,8 +289,8 @@ fun HentaiTitleScreen(
                 // Facts about the video, not actions.
                 InfoChips(
                     listOfNotNull(
-                        ChipSpec(t.quality, EchoIcons.MovieFilled),
-                        ChipSpec(stringResource(R.string.hentai_minutes, minutes), EchoIcons.Timer),
+                        t.quality?.let { ChipSpec(it, EchoIcons.MovieFilled) },
+                        if (minutes > 0) ChipSpec(stringResource(R.string.hentai_minutes, minutes), EchoIcons.Timer) else null,
                         t.subtitles?.let { ChipSpec(stringResource(R.string.hentai_sub, it), EchoIcons.Subtitles) },
                         t.dub?.let { ChipSpec(stringResource(R.string.hentai_dub, it), EchoIcons.Language) },
                     ),
@@ -297,7 +335,7 @@ fun HentaiTitleScreen(
                     }
                 }
             }
-            item("preview") {
+            if (t.frames > 0) item("preview") {
                 Column {
                     ShelfHeader(stringResource(R.string.hentai_preview_frames, t.frames), onClick = { preview = 0 })
                     CoverCarousel(t.frames, style = CarouselStyle.MultiBrowse, height = 124.dp) { i ->
@@ -307,7 +345,7 @@ fun HentaiTitleScreen(
                                 .semantics(mergeDescendants = true) { contentDescription = frameLabel }
                                 .clickable { preview = i },
                         ) {
-                            CoverImage(null, null, Modifier.fillMaxSize(), shape = null)
+                            CoverImage(t.storyboard?.let { storyboardTile(it, storyboardTileOf(it, i, t.frames)) }, null, Modifier.fillMaxSize(), shape = null)
                             TimePill(clock(frameTime(t, i)), Modifier.align(Alignment.BottomStart).padding(EchoSpacing.s))
                         }
                     }
@@ -319,7 +357,7 @@ fun HentaiTitleScreen(
                     SegmentedList {
                         t.episodes.forEach { ep ->
                             item {
-                                val current = ep.number == episode
+                                val current = ep.number == (t.episode ?: episode)
                                 SegmentedListItem(
                                     headline = stringResource(R.string.hentai_episode, ep.number),
                                     supporting = if (current) stringResource(R.string.hentai_this_title) else ep.released,
@@ -327,7 +365,7 @@ fun HentaiTitleScreen(
                                     selected = current,
                                     leading = {
                                         val shape = RoundedCornerShape(10.dp)
-                                        CoverImage(null, null, Modifier.size(64.dp, 36.dp).border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape), shape = shape)
+                                        CoverImage(ep.imageUrl, null, Modifier.size(64.dp, 36.dp).border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape), shape = shape)
                                     },
                                     trailing = if (current) null else {
                                         { EchoIconButton(EchoIcons.PlayArrowFilled, stringResource(R.string.hentai_watch), { onWatch(ep.number) }) }
@@ -361,8 +399,15 @@ private const val SYNOPSIS_LINES = 3
 /** Figma "Echo · Title hero": 372 dp. */
 private val HERO_HEIGHT = 372.dp
 
-/** Where storyboard frame [i] sits in the first episode. */
-private fun frameTime(t: HentaiTitle, i: Int): Long = (t.episodes.firstOrNull()?.durationMs ?: 0) * i / t.frames.coerceAtLeast(1)
+/** The episode this page is about. */
+private fun HentaiTitle.ownEpisode() = episodes.firstOrNull { it.number == episode } ?: episodes.firstOrNull()
+
+/** Where preview frame [i] sits in the title's episode. */
+private fun frameTime(t: HentaiTitle, i: Int): Long {
+    val duration = t.ownEpisode()?.durationMs ?: 0
+    val sb = t.storyboard ?: return duration * i / t.frames.coerceAtLeast(1)
+    return duration * storyboardTileOf(sb, i, t.frames) / sb.tiles.coerceAtLeast(1)
+}
 
 /** The four stat tiles (Figma "Cards (Filled) — stats"): views, likes, rating, downloads. */
 @Composable
@@ -423,7 +468,10 @@ private fun PreviewViewer(t: HentaiTitle, start: Int, onDismiss: () -> Unit) {
                     )
                 }
                 Spacer(Modifier.weight(1f))
-                CoverImage(null, null, Modifier.fillMaxWidth().padding(horizontal = 12.dp).aspectRatio(16f / 9f), shape = MaterialTheme.shapes.extraLarge)
+                CoverImage(
+                    t.storyboard?.let { storyboardTile(it, storyboardTileOf(it, index, t.frames)) }, null,
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp).aspectRatio(16f / 9f), shape = MaterialTheme.shapes.extraLarge,
+                )
                 TimePill(clock(frameTime(t, index)), Modifier.align(Alignment.CenterHorizontally).padding(top = EchoSpacing.l))
                 Spacer(Modifier.weight(1f))
                 LazyRow(
@@ -438,7 +486,7 @@ private fun PreviewViewer(t: HentaiTitle, start: Int, onDismiss: () -> Unit) {
                                 .border(if (i == index) 2.dp else 0.dp, if (i == index) Color.White else Color.Transparent, shape)
                                 .semantics { contentDescription = frameLabel(i); selected = i == index }
                                 .clickable { index = i },
-                        ) { CoverImage(null, null, Modifier.fillMaxSize(), shape = null) }
+                        ) { CoverImage(t.storyboard?.let { storyboardTile(it, storyboardTileOf(it, i, t.frames)) }, null, Modifier.fillMaxSize(), shape = null) }
                     }
                 }
                 Row(

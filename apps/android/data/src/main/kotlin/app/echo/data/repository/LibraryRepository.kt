@@ -175,7 +175,8 @@ class RoomLibraryRepository(private val db: EchoDatabase, private val now: () ->
         h.upsertWatch(
             WatchHistoryEntity(
                 kind = WatchKind.HENTAI, id = title.id, code = null, title = title.title, studio = title.studio,
-                coverUrl = title.coverUrl, episode = episode, positionMs = positionMs, durationMs = durationMs,
+                // H.9 rows are 16:9: the landscape poster when the source has one.
+                coverUrl = title.posterUrl ?: title.coverUrl, episode = episode, positionMs = positionMs, durationMs = durationMs,
                 updatedAt = now(), finished = finished,
             ),
         )

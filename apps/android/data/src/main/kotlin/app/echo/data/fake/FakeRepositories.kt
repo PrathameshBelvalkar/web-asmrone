@@ -238,9 +238,9 @@ class FakeHentaiRepository(private val config: FakeConfig) : HentaiRepository {
     private val c = FakeCatalog
     override fun home() = config.serve {
         listOf(
-            Shelf("New uploads", c.hentaiTitles.sortedByDescending { it.added }.take(10)),
-            Shelf("Trending this week", c.hentaiTitles.sortedByDescending { it.trending }.take(10)),
-            Shelf("Most viewed", c.hentaiTitles.sortedByDescending { it.views }.take(10)),
+            Shelf("New uploads", c.hentaiTitles.sortedByDescending { it.added }.take(10), key = "new"),
+            Shelf("Trending this week", c.hentaiTitles.sortedByDescending { it.trending }.take(10), key = "trending"),
+            Shelf("Most viewed", c.hentaiTitles.sortedByDescending { it.views }.take(10), key = "views"),
         )
     }
     override fun titles(page: Int) = config.serve { c.hentaiTitles.drop(page * 12).take(12) }
@@ -284,6 +284,12 @@ class FakeHentaiRepository(private val config: FakeConfig) : HentaiRepository {
         config.serve { VideoStream(videoRequest(url)) }
     }
 
+    /** Design phase: a live update arrives a few seconds in. */
+    override fun newTitles(): Flow<Int> = flow {
+        delay(LIVE_UPDATE_DELAY_MS)
+        emit(LIVE_UPDATE_COUNT)
+    }
+
     /** The H.10 sample ids, which fail the same way on every call. */
     private fun special(id: String): Flow<Load<Nothing>>? = specialState(id)?.let { flowOf(it) }
 
@@ -292,6 +298,8 @@ class FakeHentaiRepository(private val config: FakeConfig) : HentaiRepository {
         const val BUSY = "busy"
         const val NO_VIDEO = "novideo"
         private const val TITLES_PAGE = 24
+        private const val LIVE_UPDATE_DELAY_MS = 4_000L
+        private const val LIVE_UPDATE_COUNT = 3
 
         private fun specialState(id: String): Load.Error? = when (id) {
             BLOCKED -> Load.Error(ErrorKind.BLOCKED)

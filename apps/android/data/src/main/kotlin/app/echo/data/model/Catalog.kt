@@ -240,7 +240,8 @@ data class HentaiTitle(
     val season: String = "",
     /** H.7 "More from <series>". */
     val series: String? = null,
-    val quality: String = "FHD 1080p",
+    /** H.7 badges; null until the source says (hanime: the title's page, [HentaiRepository.details]). */
+    val quality: String? = "FHD 1080p",
     val subtitles: String? = "EN",
     val dub: String? = "JP",
     /** H.7 / H.8 storyboard frames. */
@@ -249,6 +250,17 @@ data class HentaiTitle(
     val trending: Int = 0,
     /** H.8: the sprite the Preview frames are cut from; null until [HentaiRepository.details] reads it. */
     val storyboard: Storyboard? = null,
+    /** This title's own episode, when the source lists each episode as a title of its own (hanime); null: the first. */
+    val episode: Int? = null,
+    /** The title on the source's site (H.7 "Open site"); null: the site's home page. */
+    val siteUrl: String? = null,
+    /** H.7 Similar as the source ranks it (title ids); empty: the screen picks titles that share tags. */
+    val similarIds: List<String> = emptyList(),
+    /** Upload and release time (epoch ms) for sorting; 0 when only the dates are known. */
+    val addedMs: Long = 0,
+    val releasedMs: Long = 0,
+    /** H.3 Rating sort as the source ranks it (titles with few votes below the rest); null: [rating]. */
+    val ratingRank: Double? = null,
 )
 
 /** A sprite of [columns] × [rows] frames, the first [tiles] used (H.8 storyboard). */
@@ -289,18 +301,29 @@ data class Episode(
     val durationMs: Long,
     val videoUrl: String? = null,
     val released: String = "",
+    /** The title this episode is, when each episode is its own title (hanime). */
+    val titleId: String? = null,
+    /** A 16:9 still for the episode list (hanime: the episode's poster). */
+    val imageUrl: String? = null,
 )
 
 /** H.2 / H.4 tag groups. */
-enum class HentaiTagCategory { FORMAT, STORY, CHARACTERS, PAIRING, OTHER }
+enum class HentaiTagCategory { FORMAT, STORY, CHARACTERS, PAIRING, ACTS, FETISH, OTHER }
 
 /** A Hentai tag with its group and how many titles carry it (H.2 "HD · 2,014 titles"). */
-data class HentaiTag(val name: String, val category: HentaiTagCategory, val count: Int)
+data class HentaiTag(
+    val name: String,
+    val category: HentaiTagCategory,
+    val count: Int,
+    /** The source's one-line description and tall picture (H.2 tag cards). */
+    val description: String? = null,
+    val imageUrl: String? = null,
+)
 
 // Shared --------------------------------------------------------------------------------------------------------
 
 /** A titled row of items on a home screen ("Continue listening", "Trending this week"…). */
-data class Shelf<T>(val title: String, val items: List<T>)
+data class Shelf<T>(val title: String, val items: List<T>, val key: String? = null)
 
 /** One page of a longer list. [page] starts at 1; [lastPage] and [total] when the source says. */
 data class Paged<T>(val items: List<T>, val page: Int, val hasMore: Boolean, val lastPage: Int? = null, val total: Int? = null)

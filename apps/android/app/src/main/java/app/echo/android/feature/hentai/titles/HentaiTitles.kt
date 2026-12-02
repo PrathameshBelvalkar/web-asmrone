@@ -1,5 +1,7 @@
 package app.echo.android.feature.hentai.titles
 
+import app.echo.designsystem.component.m3e.IconButtonStyle
+import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -93,53 +95,70 @@ enum class TitleSort { NEWEST, VIEWS, RATING, TRENDING, RELEASED }
 
 enum class TitleCensorship { ALL, CENSORED, UNCENSORED }
 
+/** The year slider covers at least these years, and every year the catalogue has. */
 const val FIRST_YEAR = 2018
 const val LAST_YEAR = 2026
 
-/** The H.4 filters, plus what the route pre-set (season, query). */
+/** Everything H.4 sets (sort, order, censorship, tags, studios, years), plus what the route pre-set (season, query). */
 data class TitleFilters(
+    val sort: TitleSort = TitleSort.NEWEST,
+    val descending: Boolean = true,
+    val censorship: TitleCensorship = TitleCensorship.ALL,
     val tags: Map<String, TriState> = emptyMap(),
     /** Tags must match: all included (AND) or any of them (OR). */
     val matchAll: Boolean = true,
     val studios: Set<String> = emptySet(),
-    val fromYear: Int = FIRST_YEAR,
-    val toYear: Int = LAST_YEAR,
+    /** Release years, both ends included; null: no limit on that side. */
+    val fromYear: Int? = null,
+    val toYear: Int? = null,
     val season: String? = null,
     val query: String? = null,
 ) {
     private val included get() = tags.filterValues { it == TriState.INCLUDE }.keys
     private val excluded get() = tags.filterValues { it == TriState.EXCLUDE }.keys
-    val yearsSet: Boolean get() = fromYear != FIRST_YEAR || toYear != LAST_YEAR
+    val yearsSet: Boolean get() = fromYear != null || toYear != null
 
-    /** The badge on Filters: tags, studios and the year range (season and query show as chips but aren't H.4's). */
-    val count: Int get() = included.size + excluded.size + studios.size + (if (yearsSet) 1 else 0)
+    /** Not the default Newest upload, high to low. */
+    val sortSet: Boolean get() = sort != TitleSort.NEWEST || !descending
+
+    /** The badge on the Filters button: every choice that isn't the default (season and query show as chips but aren't H.4's). */
+    val count: Int get() = included.size + excluded.size + studios.size + (if (yearsSet) 1 else 0) +
+        (if (sortSet) 1 else 0) + (if (censorship != TitleCensorship.ALL) 1 else 0)
 
     fun matches(t: HentaiTitle): Boolean {
         val inc = included
         val tagsOk = inc.isEmpty() || if (matchAll) inc.all { it in t.tags } else inc.any { it in t.tags }
-        return tagsOk && excluded.none { it in t.tags } &&
+        val censorshipOk = when (censorship) {
+            TitleCensorship.ALL -> true
+            TitleCensorship.CENSORED -> !t.uncensored
+            TitleCensorship.UNCENSORED -> t.uncensored
+        }
+        return censorshipOk && tagsOk && excluded.none { it in t.tags } &&
             (studios.isEmpty() || t.studio in studios) &&
-            t.year in fromYear..toYear &&
+            (fromYear == null || t.year >= fromYear) && (toYear == null || t.year <= toYear) &&
             (season == null || t.season == season) &&
             (query.isNullOrBlank() || (listOf(t.title, t.studio, t.series.orEmpty()) + t.tags).any { it.contains(query, ignoreCase = true) })
     }
 }
 
+/** The sort, in either order; ties go to the most viewed (as the source sorts). */
 fun List<HentaiTitle>.sortedBy(sort: TitleSort, descending: Boolean): List<HentaiTitle> {
-    val sorted = when (sort) {
-        TitleSort.NEWEST -> sortedBy { it.added }
-        TitleSort.VIEWS -> sortedBy { it.views }
-        TitleSort.RATING -> sortedBy { it.rating }
-        TitleSort.TRENDING -> sortedBy { it.trending }
-        TitleSort.RELEASED -> sortedBy { it.released }
+    val primary: Comparator<HentaiTitle> = when (sort) {
+        TitleSort.NEWEST -> compareBy<HentaiTitle>({ it.added }, { it.addedMs })
+        TitleSort.VIEWS -> compareBy { it.views }
+        // The source ranks titles with few votes below the rest.
+        TitleSort.RATING -> compareBy { it.ratingRank ?: (it.rating / 100.0) }
+        TitleSort.TRENDING -> compareBy { it.trending }
+        TitleSort.RELEASED -> compareBy<HentaiTitle>({ it.released }, { it.releasedMs })
     }
-    return if (descending) sorted.reversed() else sorted
+    return sortedWith((if (descending) primary.reversed() else primary).thenByDescending { it.views })
 }
 
+/** The year slider's range: [FIRST_YEAR]–[LAST_YEAR] and every year in [titles]. */
+fun yearBounds(titles: List<HentaiTitle>): IntRange =
+    minOf(FIRST_YEAR, titles.minOfOrNull { it.year } ?: FIRST_YEAR)..maxOf(LAST_YEAR, titles.maxOfOrNull { it.year } ?: LAST_YEAR)
+
 data class HentaiTitlesUiState(
-    val sort: TitleSort = TitleSort.NEWEST,
-    val descending: Boolean = true,
-    val censorship: TitleCensorship = TitleCensorship.ALL,
     val filters: TitleFilters = TitleFilters(),
     val all: List<HentaiTitle> = emptyList(),
     val tags: List<HentaiTag> = emptyList(),
@@ -148,40 +167,25 @@ data class HentaiTitlesUiState(
 )
 
 class HentaiTitlesViewModel(route: Route.HentaiTitles, hentai: HentaiRepository) : ViewModel() {
-    private val sort = MutableStateFlow(route.sort?.let { s -> TitleSort.entries.firstOrNull { it.name == s } } ?: TitleSort.NEWEST)
-    private val descending = MutableStateFlow(true)
-    private val censorship = MutableStateFlow(TitleCensorship.ALL)
     private val filters = MutableStateFlow(
         TitleFilters(
+            sort = route.sort?.let { s -> TitleSort.entries.firstOrNull { it.name == s } } ?: TitleSort.NEWEST,
             tags = route.tag?.let { mapOf(it to TriState.INCLUDE) }.orEmpty(),
             studios = setOfNotNull(route.studio),
             season = route.season,
             query = route.query,
         ),
     )
-    private val options = combine(sort, descending, censorship, filters) { s, d, c, f -> Options(s, d, c, f) }
-
-    val state: StateFlow<HentaiTitlesUiState> = combine(hentai.catalog(), hentai.tags(), hentai.studios(), options) { load, tags, studios, o ->
+    val state: StateFlow<HentaiTitlesUiState> = combine(hentai.catalog(), hentai.tags(), hentai.studios(), filters) { load, tags, studios, f ->
         val all = (load as? Load.Content)?.value.orEmpty()
         HentaiTitlesUiState(
-            o.sort, o.descending, o.censorship, o.filters, all,
+            f, all,
             (tags as? Load.Content)?.value.orEmpty(), (studios as? Load.Content)?.value.orEmpty(),
-            load.map { list -> list.filter { it.passes(o.censorship) && o.filters.matches(it) }.sortedBy(o.sort, o.descending) },
+            load.map { list -> list.filter { f.matches(it) }.sortedBy(f.sort, f.descending) },
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HentaiTitlesUiState())
 
-    private data class Options(val sort: TitleSort, val descending: Boolean, val censorship: TitleCensorship, val filters: TitleFilters)
-
-    fun setSort(value: TitleSort) { sort.value = value }
-    fun toggleOrder() { descending.value = !descending.value }
-    fun setCensorship(value: TitleCensorship) { censorship.value = value }
     fun setFilters(value: TitleFilters) { filters.value = value }
-}
-
-private fun HentaiTitle.passes(c: TitleCensorship) = when (c) {
-    TitleCensorship.ALL -> true
-    TitleCensorship.CENSORED -> !uncensored
-    TitleCensorship.UNCENSORED -> uncensored
 }
 
 @Composable
@@ -193,11 +197,8 @@ fun HentaiTitlesRoute(route: Route.HentaiTitles, shell: ShellActions, source: So
     HentaiTitlesScreen(
         onRetry = { attempt++ },
         state = state,
-        header = { HentaiHeader(HentaiTab.TITLES, shell, source) },
+        header = { action -> HentaiHeader(HentaiTab.TITLES, shell, source, action) },
         contentPadding = contentPadding,
-        onSort = vm::setSort,
-        onOrder = vm::toggleOrder,
-        onCensorship = vm::setCensorship,
         onFilters = vm::setFilters,
         onTitle = { shell.open(Route.HentaiTitle(it)) },
     )
@@ -214,45 +215,24 @@ private fun TitleSort.label(): String = stringResource(
     },
 )
 
-/** Figma H.3 All titles (28:4991): sorts and order, censorship, Filters (→ H.4) and active filters, then 3 columns. */
+/**
+ * Figma H.3 All titles (28:4991): the Filters button (icon, with a count) at the end of the tab row; under the tabs,
+ * only the filters that are on, as chips (× turns one off); then the count and 3 columns. Sort, order, censorship,
+ * tags, studios and years are all set in the H.4 sheet.
+ */
 @Composable
 fun HentaiTitlesScreen(
     state: HentaiTitlesUiState,
-    header: @Composable () -> Unit,
+    header: @Composable (action: @Composable () -> Unit) -> Unit,
     contentPadding: PaddingValues,
-    onSort: (TitleSort) -> Unit,
-    onOrder: () -> Unit,
-    onCensorship: (TitleCensorship) -> Unit,
     onFilters: (TitleFilters) -> Unit,
     onTitle: (String) -> Unit,
     onRetry: () -> Unit = {},
 ) {
     var sheet by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().testTag("screen:H.3")) {
-        header()
-        Row(Modifier.fillMaxWidth().padding(end = EchoSpacing.s), verticalAlignment = Alignment.CenterVertically) {
-            ChipRow(
-                chips = TitleSort.entries.map { ChipSpec(it.label()) },
-                onClick = { onSort(TitleSort.entries[it]) },
-                selected = setOf(state.sort.ordinal),
-                modifier = Modifier.weight(1f).padding(vertical = EchoSpacing.xs),
-            )
-            EchoIconButton(
-                EchoIcons.Sort, stringResource(R.string.hentai_order), onOrder,
-                modifier = Modifier.rotate(if (state.descending) 0f else 180f),
-            )
-        }
-        ConnectedButtonGroup(
-            options = listOf(
-                ConnectedOption(stringResource(R.string.hentai_all)),
-                ConnectedOption(stringResource(R.string.hentai_censored)),
-                ConnectedOption(stringResource(R.string.hentai_uncensored)),
-            ),
-            selected = state.censorship.ordinal,
-            onSelect = { onCensorship(TitleCensorship.entries[it]) },
-            modifier = Modifier.fillMaxWidth().padding(horizontal = EchoSpacing.screenMargin, vertical = EchoSpacing.xs),
-        )
-        ActiveFilters(state.filters, onFilters, onOpen = { sheet = true })
+        header { FiltersButton(state.filters.count, onOpen = { sheet = true }) }
+        ActiveFilters(state.filters, yearBounds(state.all), onFilters)
         val titles = state.titles
         if (titles !is Load.Content) {
             LoadFallback(titles, onRetry = onRetry)
@@ -276,10 +256,26 @@ fun HentaiTitlesScreen(
     }
 }
 
-/** "⚙ Filters ③" (Tonal, S) and the active filters as input chips; × removes one. */
+/** The tab row's Filters button: an icon, with how many filters are on. */
 @Composable
-private fun ActiveFilters(filters: TitleFilters, onFilters: (TitleFilters) -> Unit, onOpen: () -> Unit) {
+private fun FiltersButton(count: Int, onOpen: () -> Unit) {
+    BadgedBox(badge = { if (count > 0) Badge(Modifier.offset(x = (-6).dp, y = 6.dp)) { Text(count.toString()) } }) {
+        EchoIconButton(EchoIcons.Tune, stringResource(R.string.hentai_filters), onOpen, style = if (count > 0) IconButtonStyle.Tonal else IconButtonStyle.Standard)
+    }
+}
+
+/** The filters that are on, as input chips; × turns one off. Nothing shows when every filter is at its default. */
+@Composable
+private fun ActiveFilters(filters: TitleFilters, years: IntRange, onFilters: (TitleFilters) -> Unit) {
     val chips = buildList {
+        if (filters.sortSet) {
+            add("${filters.sort.label()} ${if (filters.descending) "↓" else "↑"}" to filters.copy(sort = TitleSort.NEWEST, descending = true))
+        }
+        when (filters.censorship) {
+            TitleCensorship.CENSORED -> add(stringResource(R.string.hentai_censored) to filters.copy(censorship = TitleCensorship.ALL))
+            TitleCensorship.UNCENSORED -> add(stringResource(R.string.hentai_uncensored) to filters.copy(censorship = TitleCensorship.ALL))
+            TitleCensorship.ALL -> Unit
+        }
         filters.tags.forEach { (tag, s) ->
             if (s != TriState.OFF) {
                 val label = if (s == TriState.EXCLUDE) stringResource(R.string.hentai_not_tag, tag) else tag
@@ -288,21 +284,20 @@ private fun ActiveFilters(filters: TitleFilters, onFilters: (TitleFilters) -> Un
         }
         filters.studios.forEach { add(it to filters.copy(studios = filters.studios - it)) }
         if (filters.yearsSet) {
-            add(stringResource(R.string.hentai_year_range, filters.fromYear, filters.toYear) to filters.copy(fromYear = FIRST_YEAR, toYear = LAST_YEAR))
+            add(
+                stringResource(R.string.hentai_year_range, filters.fromYear ?: years.first, filters.toYear ?: years.last) to
+                    filters.copy(fromYear = null, toYear = null),
+            )
         }
         filters.season?.let { add(it to filters.copy(season = null)) }
         filters.query?.takeIf { it.isNotBlank() }?.let { add("“$it”" to filters.copy(query = null)) }
     }
+    if (chips.isEmpty()) return
     LazyRow(
-        contentPadding = PaddingValues(horizontal = EchoSpacing.screenMargin),
+        contentPadding = PaddingValues(horizontal = EchoSpacing.screenMargin, vertical = EchoSpacing.xs),
         horizontalArrangement = Arrangement.spacedBy(EchoSpacing.s),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        item("filters") {
-            BadgedBox(badge = { if (filters.count > 0) Badge { Text(filters.count.toString()) } }) {
-                EchoButton(stringResource(R.string.hentai_filters), onOpen, style = ButtonStyle.Tonal, icon = EchoIcons.Tune)
-            }
-        }
         items(chips, key = { it.first }) { (label, without) ->
             InputChip(
                 selected = false,
@@ -314,7 +309,7 @@ private fun ActiveFilters(filters: TitleFilters, onFilters: (TitleFilters) -> Un
     }
 }
 
-/** Figma H.4 Filters sheet (28:5186): AND / OR, tri-state tag chips by group, studios, release years. */
+/** Figma H.4 Filters sheet (28:5186): sort and order, censorship, AND / OR, tri-state tag chips by group, studios, release years. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun FiltersSheet(state: HentaiTitlesUiState, onApply: (TitleFilters) -> Unit, onDismiss: () -> Unit) {
@@ -330,7 +325,41 @@ private fun FiltersSheet(state: HentaiTitlesUiState, onApply: (TitleFilters) -> 
             Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
             verticalArrangement = Arrangement.spacedBy(EchoSpacing.xs),
         ) {
-            Row(Modifier.fillMaxWidth().padding(top = EchoSpacing.m), verticalAlignment = Alignment.CenterVertically) {
+            GroupLabel(stringResource(R.string.hentai_sort_by))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(EchoSpacing.s)) {
+                TitleSort.entries.forEach { sort ->
+                    val on = draft.sort == sort
+                    FilterChip(
+                        selected = on,
+                        onClick = { draft = draft.copy(sort = sort) },
+                        label = { Text(sort.label()) },
+                        leadingIcon = if (on) {
+                            { Icon(painterResource(EchoIcons.Check), null, Modifier.size(FilterChipDefaults.IconSize)) }
+                        } else {
+                            null
+                        },
+                    )
+                }
+            }
+            ConnectedButtonGroup(
+                options = listOf(ConnectedOption(stringResource(R.string.hentai_order_desc)), ConnectedOption(stringResource(R.string.hentai_order_asc))),
+                selected = if (draft.descending) 0 else 1,
+                onSelect = { draft = draft.copy(descending = it == 0) },
+                modifier = Modifier.fillMaxWidth().padding(top = EchoSpacing.xs),
+            )
+            GroupLabel(stringResource(R.string.hentai_censorship))
+            ConnectedButtonGroup(
+                options = listOf(
+                    ConnectedOption(stringResource(R.string.hentai_all)),
+                    ConnectedOption(stringResource(R.string.hentai_censored)),
+                    ConnectedOption(stringResource(R.string.hentai_uncensored)),
+                ),
+                selected = draft.censorship.ordinal,
+                onSelect = { draft = draft.copy(censorship = TitleCensorship.entries[it]) },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            GroupLabel(stringResource(R.string.hentai_tags))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.hentai_tags_match), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
                 ConnectedButtonGroup(
                     options = listOf(ConnectedOption(stringResource(R.string.hentai_match_all)), ConnectedOption(stringResource(R.string.hentai_match_any))),
@@ -371,12 +400,20 @@ private fun FiltersSheet(state: HentaiTitlesUiState, onApply: (TitleFilters) -> 
                     )
                 }
             }
-            GroupLabel(stringResource(R.string.hentai_release_year, draft.fromYear, draft.toYear))
+            val years = yearBounds(state.all)
+            val from = draft.fromYear ?: years.first
+            val to = draft.toYear ?: years.last
+            GroupLabel(stringResource(R.string.hentai_release_year, from, to))
             EchoRangeSlider(
-                value = draft.fromYear.toFloat()..draft.toYear.toFloat(),
-                onValueChange = { r -> draft = draft.copy(fromYear = r.start.toInt(), toYear = r.endInclusive.toInt()) },
-                valueRange = FIRST_YEAR.toFloat()..LAST_YEAR.toFloat(),
-                steps = LAST_YEAR - FIRST_YEAR - 1,
+                value = from.toFloat()..to.toFloat(),
+                onValueChange = { r ->
+                    // The slider's ends mean "no limit", so new titles in later years still show.
+                    val a = r.start.toInt()
+                    val b = r.endInclusive.toInt()
+                    draft = draft.copy(fromYear = a.takeIf { it != years.first }, toYear = b.takeIf { it != years.last })
+                },
+                valueRange = years.first.toFloat()..years.last.toFloat(),
+                steps = years.last - years.first - 1,
             )
         }
         EchoButtonGroup(Modifier.padding(vertical = EchoSpacing.l)) {
@@ -401,11 +438,11 @@ private fun HentaiTitlesScreenPreview(@PreviewParameter(EchoPreviewThemes::class
         val all = FakeCatalog.hentaiTitles
         HentaiTitlesScreen(
             state = HentaiTitlesUiState(
-                filters = TitleFilters(tags = mapOf("Romance" to TriState.INCLUDE, "Maid" to TriState.EXCLUDE)),
+                filters = TitleFilters(sort = TitleSort.VIEWS, tags = mapOf("Romance" to TriState.INCLUDE, "Maid" to TriState.EXCLUDE)),
                 all = all, titles = Load.Content(all.take(9)),
             ),
-            header = { HentaiHeader(HentaiTab.TITLES, "Hentai", EchoIcons.PlayArrow, "P", {}, {}, {}, {}) },
-            contentPadding = PaddingValues(), onSort = {}, onOrder = {}, onCensorship = {}, onFilters = {}, onTitle = {},
+            header = { action -> HentaiHeader(HentaiTab.TITLES, "Hentai", EchoIcons.PlayArrow, "P", {}, {}, {}, {}, action) },
+            contentPadding = PaddingValues(), onFilters = {}, onTitle = {},
         )
     }
 }

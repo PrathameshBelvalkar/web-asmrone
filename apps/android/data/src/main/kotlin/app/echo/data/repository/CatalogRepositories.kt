@@ -123,4 +123,6 @@ interface HentaiRepository {
     fun filtered(filter: HentaiFilter, page: Int): Flow<Load<Paged<HentaiTitle>>>
     /** H.11 Theater: an episode's video. [episode] starts at 1. */
     fun stream(id: String, episode: Int): Flow<Load<VideoStream>>
+    /** H.1 "3 new titles": how many titles each catalogue update added, as updates arrive. */
+    fun newTitles(): Flow<Int>
 }

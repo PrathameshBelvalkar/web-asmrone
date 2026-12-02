@@ -687,10 +687,6 @@
     <string name="hentai_tab_browse">Browse</string>
     <string name="hentai_tab_titles">All titles</string>
     <string name="hentai_tab_seasons">Seasons</string>
-    <string name="hentai_status">Updated %1$s · %2$s</string>
-    <string name="hentai_updated_now">just now</string>
-    <string name="hentai_updated_min">%1$d min ago</string>
-    <string name="hentai_refresh">Refresh</string>
     <string name="hentai_new">New</string>
     <string name="hentai_poster_caption">%1$s · Episode %2$d</string>
     <string name="hentai_new_titles">%1$d new titles</string>
@@ -710,6 +706,8 @@
     <string name="hentai_cat_story">Story</string>
     <string name="hentai_cat_characters">Characters</string>
     <string name="hentai_cat_pairing">Pairing</string>
+    <string name="hentai_cat_acts">Acts</string>
+    <string name="hentai_cat_fetish">Fetish</string>
     <string name="hentai_cat_other">Other</string>
     <string name="hentai_studios_brands">Studios &amp; brands</string>
     <string name="hentai_uploads">Uploads</string>
@@ -720,6 +718,11 @@
     <string name="hentai_sort_trending">Trending</string>
     <string name="hentai_sort_released">Released</string>
     <string name="hentai_order">Order</string>
+    <string name="hentai_tags">Tags</string>
+    <string name="hentai_sort_by">Sort by</string>
+    <string name="hentai_order_desc">High to low</string>
+    <string name="hentai_order_asc">Low to high</string>
+    <string name="hentai_censorship">Censorship</string>
     <string name="hentai_censored">Censored</string>
     <string name="hentai_uncensored">Uncensored</string>
     <string name="hentai_filters">Filters</string>
@@ -791,6 +794,7 @@
     <string name="hentai_try_again">Try again</string>
     <string name="hentai_back">Back</string>
     <string name="hentai_theater_overline">Episode %1$d · Sub %2$s</string>
+    <string name="hentai_theater_overline_episode">Episode %1$d</string>
 
     <!-- O.9 First-run tip -->
     <string name="tip_source_title">Switch sources here</string>

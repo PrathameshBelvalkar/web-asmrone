@@ -15,3 +15,12 @@ dependencies {
     testImplementation(testFixtures(project(":core")))
     testImplementation(libs.okhttp.mockwebserver)
 }
+
+// The Hentai catalogue the app ships with (app/src/main/assets/hanime). Run by hand; it reads the live sites.
+tasks.register<JavaExec>("hanimeSeed") {
+    group = "echo"
+    description = "Downloads hanime's catalogue and hentaibros' post list into the app's bundled seed."
+    classpath = sourceSets["test"].runtimeClasspath
+    mainClass.set("app.echo.services.hanime.HanimeSeedToolKt")
+    args(rootProject.file("app/src/main/assets/hanime").absolutePath)
+}

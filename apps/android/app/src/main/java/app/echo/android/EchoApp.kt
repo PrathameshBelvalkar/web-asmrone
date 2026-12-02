@@ -2,6 +2,7 @@ package app.echo.android
 
 import android.app.Application
 import android.content.Context
+import androidx.lifecycle.ProcessLifecycleOwner
 import app.echo.core.text.Collation
 import coil3.ImageLoader
 import coil3.PlatformContext
@@ -22,6 +23,7 @@ class EchoApp : Application(), SingletonImageLoader.Factory {
         Collation.use { a, b -> collator.compare(a, b) }
         container = AppContainer(this)
         if (BuildConfig.DEBUG) container.seedFakeData()
+        container.startHentaiSync(ProcessLifecycleOwner.get().lifecycle)
     }
 
     /** Coil loads covers and pages through the shared OkHttp pool, with each image host's headers. */

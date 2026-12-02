@@ -1,10 +1,6 @@
 package app.echo.data.remote
 
 import app.echo.data.model.GenreGroup
-import app.echo.data.model.HentaiDetails
-import app.echo.data.model.HentaiFilter
-import app.echo.data.model.HentaiTag
-import app.echo.data.model.HentaiTitle
 import app.echo.data.model.Idol
 import app.echo.data.model.IdolFilter
 import app.echo.data.model.Movie
@@ -12,10 +8,8 @@ import app.echo.data.model.MovieList
 import app.echo.data.model.NewsCategory
 import app.echo.data.model.NewsPost
 import app.echo.data.model.Paged
-import app.echo.data.model.Shelf
 import app.echo.data.model.Tag
 import app.echo.data.model.VideoStream
-import app.echo.data.repository.HentaiRepository
 import app.echo.data.repository.JavRepository
 import app.echo.data.repository.Load
 import kotlinx.coroutines.flow.Flow
@@ -23,7 +17,7 @@ import kotlinx.coroutines.flow.Flow
 /*
  * The real catalogue (CatalogMode.REAL): adapters from the :services scrapers to the UI models, so ViewModels and
  * screens keep their shape. Each section is filled in its phase of docs/android/coding.md (ASMR 3, Manga 4, JAV 5,
- * Hentai 6; ASMR is RemoteAsmrRepository); until then a call reports UNSUPPORTED, which screens show as "not available from this source".
+ * Hentai 6; ASMR, Manga and Hentai have their own files); until then a call reports UNSUPPORTED, which screens show as "not available from this source".
  */
 
 /** JAV: javdatabase for the catalogue, jav.guru for streams. */
@@ -41,19 +35,4 @@ class RemoteJavRepository : JavRepository {
     override fun search(query: String): Flow<Load<List<Movie>>> = unsupported("jav search")
     override fun idols(filter: IdolFilter, page: Int): Flow<Load<Paged<Idol>>> = unsupported("jav idols filtered")
     override fun stream(movieId: String): Flow<Load<VideoStream>> = unsupported("jav stream")
-}
-
-/** Hentai: hanime's catalogue, hentaibros' videos. */
-class RemoteHentaiRepository : HentaiRepository {
-    override fun home(): Flow<Load<List<Shelf<HentaiTitle>>>> = unsupported("hentai home")
-    override fun titles(page: Int): Flow<Load<List<HentaiTitle>>> = unsupported("hentai titles")
-    override fun title(id: String): Flow<Load<HentaiTitle>> = unsupported("hentai title")
-    override fun search(query: String): Flow<Load<List<HentaiTitle>>> = unsupported("hentai search")
-    override fun seasons(): Flow<Load<List<Shelf<HentaiTitle>>>> = unsupported("hentai seasons")
-    override fun catalog(): Flow<Load<List<HentaiTitle>>> = unsupported("hentai catalog")
-    override fun tags(): Flow<Load<List<HentaiTag>>> = unsupported("hentai tags")
-    override fun studios(): Flow<Load<List<Tag>>> = unsupported("hentai studios")
-    override fun details(id: String): Flow<Load<HentaiDetails>> = unsupported("hentai details")
-    override fun filtered(filter: HentaiFilter, page: Int): Flow<Load<Paged<HentaiTitle>>> = unsupported("hentai filtered")
-    override fun stream(id: String, episode: Int): Flow<Load<VideoStream>> = unsupported("hentai stream")
 }
