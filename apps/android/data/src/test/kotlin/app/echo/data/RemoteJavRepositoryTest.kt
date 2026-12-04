@@ -11,6 +11,7 @@ import app.echo.data.repository.ErrorKind
 import app.echo.data.repository.Load
 import app.echo.services.JavService
 import app.echo.services.JavStreamService
+import app.echo.source.javdatabase.JavdatabaseConstants
 import app.echo.source.javdatabase.JavdatabaseSource
 import app.echo.source.javdatabase.JavdatabaseTimes
 import app.echo.source.javguru.JavguruClient
@@ -26,6 +27,7 @@ import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.net.UnknownHostException
 import java.time.Instant
 
 /**
@@ -36,16 +38,25 @@ class RemoteJavRepositoryTest {
     private val asked = mutableListOf<String>()
     private val pages = mutableMapOf<String, String>()
 
+    /** Status codes for some pages (host + path), and the headers that come with them. */
+    private val codes = mutableMapOf<String, Pair<Int, Map<String, String>>>()
+
+    /** No network at all: every call fails as a dropped connection does. */
+    private var offline = false
+
     /** Answers the pages a test set up (by host + path); anything else is a 599 the repository must not need. */
     private val http = OkHttpClient.Builder().addInterceptor(
         Interceptor { chain ->
             val url = chain.request().url
             val key = url.host + url.encodedPath
             synchronized(asked) { asked += key + (url.encodedQuery?.let { "?$it" } ?: "") }
+            if (offline) throw UnknownHostException(url.host)
             val body = pages[key]
+            val (code, headers) = codes[key] ?: ((if (body != null) 200 else 599) to emptyMap())
             Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
-                .code(if (body != null) 200 else 599).message("")
+                .code(code).message("")
                 .header("Content-Type", if (key.contains("wp-json")) "application/json" else "text/html")
+                .apply { headers.forEach { (k, v) -> header(k, v) } }
                 .body((body ?: "").toResponseBody()).build()
         },
     ).build()
@@ -57,7 +68,7 @@ class RemoteJavRepositoryTest {
     private suspend fun <T> Flow<Load<T>>.result(): Load<T> = last()
     private fun <T> Load<T>.value(): T = (this as? Load.Content)?.value ?: error("expected content, got $this")
 
-    private fun moviePage(slug: String, date: String = "2026-10-01") {
+    private fun moviePage(slug: String, date: String = "2026-10-01", genre: String = "drama") {
         pages["$SITE/movies/$slug/"] = """<html><body><main><h1>${slug.uppercase()} - A movie</h1>
             <div id="poster-container"><img src="https://www.javdatabase.com/covers/full/xx/${slug}pl.webp"></div>
             <p class="mb-1"><b>Title: </b>A movie</p>
@@ -66,7 +77,7 @@ class RemoteJavRepositoryTest {
             <p class="mb-1"><b>Runtime: </b>120 min.</p>
             <p class="mb-1"><b>Studio: </b><a href="https://www.javdatabase.com/studios/s1/">S1 No.1 Style</a></p>
             <p class="mb-1"><b>Director: </b><a href="https://www.javdatabase.com/directors/jo-nishihara/">Jo Nishihara</a></p>
-            <p class="mb-1"><b>Genre(s): </b><a href="https://www.javdatabase.com/genres/drama/">Drama</a>, <a href="https://www.javdatabase.com/genres/4k/">4K</a></p>
+            <p class="mb-1"><b>Genre(s): </b><a href="https://www.javdatabase.com/genres/$genre/">${genre.replaceFirstChar { it.uppercase() }}</a>, <a href="https://www.javdatabase.com/genres/4k/">4K</a></p>
             </main></body></html>"""
     }
 
@@ -130,6 +141,46 @@ class RemoteJavRepositoryTest {
         moviePage("abc-124")
         pages["jav.guru/wp-json/wp/v2/posts"] = "[]"
         assertEquals(Load.Error(ErrorKind.NO_VIDEO), repo.stream("censored:abc-124").result())
+    }
+
+    @Test
+    fun `no network is offline (0_4)`() = runTest {
+        offline = true
+        assertEquals(Load.Error(ErrorKind.OFFLINE), repo.movies(MovieKind.CENSORED, MovieOrder.NEWEST, 1).result())
+        assertEquals(Load.Error(ErrorKind.OFFLINE), repo.movie("censored:abc-125").result())
+    }
+
+    @Test
+    fun `a busy or failing source is busy (H_10), not an empty list`() = runTest {
+        for (code in listOf(503, 429, 500, 502)) {
+            codes["$SITE/movies/"] = code to emptyMap()
+            val jav = JavService(JavdatabaseSource(http, JavdatabaseTimes(0, 60_000, 60_000, 60_000), clock), clock = clock)
+            val fresh = RemoteJavRepository(jav, JavStreamService(jav, JavguruClient(http, JavguruTimes(0, 0), clock), clock = clock))
+            assertEquals("HTTP $code", Load.Error(ErrorKind.BUSY), fresh.movies(MovieKind.CENSORED, MovieOrder.NEWEST, 1).result())
+        }
+    }
+
+    @Test
+    fun `a Cloudflare challenge is busy, and is never answered`() = runTest {
+        codes["$SITE/movies/"] = 403 to mapOf("cf-mitigated" to "challenge")
+        pages["$SITE/movies/"] = "<html><title>Just a moment...</title></html>"
+        assertEquals(Load.Error(ErrorKind.BUSY), repo.movies(MovieKind.CENSORED, MovieOrder.NEWEST, 1).result())
+        assertTrue(asked.toString(), asked.all { it.startsWith("$SITE/movies/") })
+    }
+
+    @Test
+    fun `a page the source doesn't have is not found`() = runTest {
+        codes["$SITE/movies/abc-126/"] = 404 to emptyMap()
+        assertEquals(Load.Error(ErrorKind.NOT_FOUND), repo.movie("censored:abc-126").result())
+    }
+
+    @Test
+    fun `a blocked genre is blocked (451), as a list and on a movie`() = runTest {
+        val blocked = JavdatabaseConstants.BLOCKED_GENRES.first()
+        assertEquals(Load.Error(ErrorKind.BLOCKED), repo.movieList("genre:$blocked", 1).result())
+        assertTrue(asked.isEmpty())
+        moviePage("abc-127", genre = blocked)
+        assertEquals(Load.Error(ErrorKind.BLOCKED), repo.movie("censored:abc-127").result())
     }
 
     private companion object {
