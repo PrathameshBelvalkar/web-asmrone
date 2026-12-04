@@ -646,6 +646,9 @@
     <string name="jav_speed">Speed</string>
     <string name="jav_pip">Picture-in-picture</string>
     <string name="jav_fullscreen">Fullscreen</string>
+    <string name="theater_exit_fullscreen">Exit full screen</string>
+    <string name="theater_play_again">Play again</string>
+    <string name="theater_seek">Seek</string>
     <string name="jav_quality_auto">Auto</string>
     <string name="jav_sort_by">Sort by</string>
     <string name="jav_sort_newest_debut">Newest debut</string>

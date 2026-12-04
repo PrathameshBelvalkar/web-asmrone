@@ -1,0 +1,7 @@
+<!-- Figma "Mobile / Small buttons · Exit full screen". -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:pathData="M9,4V7C9,8.10457 8.10457,9 7,9H4" android:strokeWidth="1.5" android:strokeColor="#FFFFFFFF" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    <path android:pathData="M15,20L15,17C15,15.8954 15.8954,15 17,15L20,15" android:strokeWidth="1.5" android:strokeColor="#FFFFFFFF" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    <path android:pathData="M20,9L17,9C15.8954,9 15,8.10457 15,7L15,4" android:strokeWidth="1.5" android:strokeColor="#FFFFFFFF" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    <path android:pathData="M4,15L7,15C8.10457,15 9,15.8954 9,17L9,20" android:strokeWidth="1.5" android:strokeColor="#FFFFFFFF" android:strokeLineCap="round" android:strokeLineJoin="round" />
+</vector>

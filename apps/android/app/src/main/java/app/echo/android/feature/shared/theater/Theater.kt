@@ -21,16 +21,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -71,21 +67,53 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.compose.ContentFrame
 import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.mandatorySystemGestures
+import androidx.compose.foundation.layout.union
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.IntOffset
 import androidx.media3.ui.compose.SURFACE_TYPE_TEXTURE_VIEW
 import kotlin.math.roundToInt
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.sp
 import app.echo.android.R
 import app.echo.android.feature.jav.clock
-import app.echo.designsystem.component.echo.PlayPauseIcon
 import app.echo.designsystem.component.echo.ReaderTheme
-import app.echo.designsystem.component.m3e.EchoSlider
 import app.echo.designsystem.icon.EchoIcons
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -127,6 +155,8 @@ data class TheaterState(
     /** Play was asked for (it may still be buffering). */
     val playing: Boolean = false,
     val buffering: Boolean = false,
+    /** Played to the end: the big button plays it again. */
+    val ended: Boolean = false,
     val speed: Float = 1f,
     val quality: String = QUALITY_AUTO,
     /** Auto, then the stream's video heights, highest first ("1080p", "720p", …). */
@@ -247,6 +277,7 @@ class TheaterViewModel(
                 durationMs = player.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: s.durationMs,
                 playing = player.playWhenReady && player.playbackState != Player.STATE_ENDED,
                 buffering = !failed && player.playbackState == Player.STATE_BUFFERING,
+                ended = player.playbackState == Player.STATE_ENDED,
                 status = when {
                     failed -> TheaterStatus.ERROR
                     player.playbackState == Player.STATE_IDLE -> s.status
@@ -465,12 +496,19 @@ private fun Context.findActivity(): Activity? = when (this) {
     else -> null
 }
 
+
 /**
- * Figma 3.7 / H.11 Theater: the video on black, landscape or portrait. Tap to show or hide the controls; they hide
- * after 3 s of playing (not while the seek bar is held). Top: back (or close), the overline and title, rotate, speed,
- * picture-in-picture, quality. Centre: back 10 · play/pause · forward 10. Bottom: position, seek bar (with a frame
- * preview while dragging), duration, fullscreen. A spinner while it buffers; a message when there's no video or it
- * can't play. [player] and [previewPlayer] are null in previews and until there's a stream.
+ * Figma "Video Player · Mobile Player" (the community kit), with our controls: the video on black under a 30 % shade.
+ * Tap to show or hide the controls; they hide after 3 s of playing (not while a menu is open or the bar is held).
+ *
+ * - Top: back (or close) on the left; on the right, glass buttons for speed, quality, rotate, picture-in-picture and
+ *   exit full screen (leaves the theater).
+ * - Centre: back 10 · play/pause (a spinner while it buffers, replay once it ended) · forward 10, as glass circles.
+ * - Bottom, over a dark gradient: title with the overline under it, "position / duration", and a thin progress bar.
+ *   Dragging it shows the frame there and its time above the thumb; the video seeks once, on release.
+ *
+ * A message when there's no video or it can't play. [player] and [previewPlayer] are null in previews and until
+ * there's a stream.
  */
 @Composable
 @OptIn(UnstableApi::class)
@@ -503,6 +541,7 @@ fun TheaterScreen(
             controls = false
         }
     }
+    val edge = if (landscape) 32.dp else 16.dp
     Box(
         Modifier.fillMaxSize().background(Color.Black).testTag("screen:$code")
             .clickable(
@@ -527,34 +566,34 @@ fun TheaterScreen(
             else -> if (waiting && !controls) Spinner(Modifier.align(Alignment.Center))
         }
         AnimatedVisibility(controls, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.fillMaxSize()) {
-            Box(
-                Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)).safeDrawingPadding()
-                    .padding(horizontal = if (landscape) 24.dp else 8.dp, vertical = 12.dp),
-            ) {
-                Row(Modifier.fillMaxWidth().align(Alignment.TopCenter), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    WhiteIcon(
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.3f))) {
+                Row(
+                    Modifier.fillMaxWidth().align(Alignment.TopCenter)
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                        .padding(horizontal = edge, vertical = if (landscape) 24.dp else 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    GlassButton(
                         if (closeIcon) EchoIcons.Close else EchoIcons.ArrowBack,
                         stringResource(app.echo.designsystem.R.string.echo_cd_back), onBack,
                     )
-                    Column(Modifier.weight(1f).padding(start = 4.dp)) {
-                        Text(state.media?.overline.orEmpty(), style = MaterialTheme.typography.labelMediumEmphasized, color = Color.White.copy(alpha = 0.7f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(state.media?.title.orEmpty(), style = MaterialTheme.typography.titleMedium, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    if (state.speed != 1f) Text("${state.speed}×", style = MaterialTheme.typography.labelLarge, color = Color.White)
-                    WhiteIcon(
+                    Spacer(Modifier.weight(1f))
+                    SpeedButton(state.speed, onSpeed)
+                    QualityMenu(state.quality, state.qualities, onQuality, menu) { menu = it }
+                    GlassButton(
                         EchoIcons.RotateLeft,
                         stringResource(if (landscape) R.string.theater_portrait else R.string.theater_landscape),
                         onRotate,
                     )
-                    WhiteIcon(EchoIcons.Speed, stringResource(R.string.jav_speed), onSpeed)
-                    WhiteIcon(EchoIcons.PictureInPicture, stringResource(R.string.jav_pip), onPip)
-                    QualityMenu(state.quality, state.qualities, onQuality, menu) { menu = it }
+                    GlassButton(EchoIcons.PictureInPicture, stringResource(R.string.jav_pip), onPip)
+                    GlassButton(R.drawable.theater_exit_fullscreen, stringResource(R.string.theater_exit_fullscreen), onBack, tint = false)
                 }
                 if (state.status == TheaterStatus.READY || state.status == TheaterStatus.LOADING) {
-                    CentreControls(state.playing, waiting, onTogglePlay, onSkip, Modifier.align(Alignment.Center))
+                    CentreControls(state.playing, state.ended, waiting, onTogglePlay, onSkip, Modifier.align(Alignment.Center))
                 }
-                SeekRow(
-                    state, previewPlayer, onSeek, onPreview, { scrubbing = it }, onBack,
+                InfoAndProgress(
+                    state, previewPlayer, onSeek, onPreview, { scrubbing = it }, edge,
                     Modifier.align(Alignment.BottomCenter),
                 )
             }
@@ -572,138 +611,258 @@ private fun Message(title: String, body: String, modifier: Modifier, onRetry: ((
         Text(title, style = MaterialTheme.typography.titleLarge, color = Color.White, textAlign = TextAlign.Center)
         Text(body, style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.7f), textAlign = TextAlign.Center)
         if (onRetry != null) {
-            OutlinedButton(onClick = onRetry, modifier = Modifier.padding(top = 8.dp)) {
-                Text(stringResource(R.string.state_try_again), color = Color.White)
+            Box(Modifier.padding(top = 8.dp)) {
+                Box(
+                    Modifier.glass(RoundedCornerShape(50)).clickable(onClick = onRetry).padding(horizontal = 24.dp, vertical = 12.dp),
+                ) { Text(stringResource(R.string.state_try_again), color = Color.White, fontSize = 14.sp) }
             }
         }
     }
 }
 
+/**
+ * The kit's glass: black at 25 % with a 1 dp rim that fades from white (top right) to nothing (bottom), and a faint
+ * light edge inside on the top left.
+ */
+private fun Modifier.glass(shape: Shape = CircleShape): Modifier = this
+    .clip(shape)
+    .background(Color.Black.copy(alpha = 0.25f), shape)
+    .drawWithCache {
+        val rim = Brush.linearGradient(
+            listOf(Color.White.copy(alpha = 0.2f), Color.Transparent),
+            start = Offset(size.width * 0.88f, size.height * 0.07f),
+            end = Offset(size.width * 0.5f, size.height),
+        )
+        val outline = shape.createOutline(size, layoutDirection, this)
+        onDrawWithContent {
+            drawContent()
+            drawOutline(outline, rim, style = Stroke(1.dp.toPx() * 2))
+        }
+    }
+
+/** A 48 dp glass circle with a 24 dp white icon ([tint] off for the kit's own icons, drawn white already). */
+@Composable
+private fun GlassButton(icon: Int, description: String, onClick: () -> Unit, tint: Boolean = true) {
+    Box(Modifier.size(48.dp).glass().clickable(onClick = onClick, role = Role.Button), contentAlignment = Alignment.Center) {
+        Icon(painterResource(icon), description, Modifier.size(24.dp), tint = if (tint) Color.White else Color.Unspecified)
+    }
+}
+
+/** Speed: the icon at 1×, the speed itself ("1.5×") once it's changed; each tap moves to the next speed. */
+@Composable
+private fun SpeedButton(speed: Float, onSpeed: () -> Unit) {
+    val label = stringResource(R.string.jav_speed)
+    Box(
+        Modifier.size(48.dp).glass().clickable(onClick = onSpeed, role = Role.Button)
+            .semantics { contentDescription = "$label ${speed}×" },
+        contentAlignment = Alignment.Center,
+    ) {
+        if (speed == 1f) {
+            Icon(painterResource(EchoIcons.Speed), null, Modifier.size(24.dp), tint = Color.White)
+        } else {
+            Text(speedLabel(speed), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+        }
+    }
+}
+
+private fun speedLabel(speed: Float): String = (if (speed % 1f == 0f) speed.toInt().toString() else speed.toString()) + "×"
+
+/** Quality: a glass button with a dark menu of Auto and the stream's heights, the current one ticked. */
 @Composable
 private fun QualityMenu(quality: String, qualities: List<String>, onQuality: (String) -> Unit, open: Boolean, onOpen: (Boolean) -> Unit) {
     Box {
-        FilledTonalIconButton(onClick = { onOpen(true) }) {
-            Icon(painterResource(EchoIcons.Settings), stringResource(R.string.jav_quality))
-        }
-        DropdownMenu(expanded = open, onDismissRequest = { onOpen(false) }) {
+        GlassButton(EchoIcons.Settings, stringResource(R.string.jav_quality), { onOpen(true) })
+        DropdownMenu(
+            expanded = open,
+            onDismissRequest = { onOpen(false) },
+            shape = RoundedCornerShape(16.dp),
+            containerColor = Color(0xF0161616),
+            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)),
+        ) {
             qualities.forEach { q ->
                 DropdownMenuItem(
-                    text = { Text(if (q == QUALITY_AUTO) stringResource(R.string.jav_quality_auto) else q) },
+                    text = { Text(if (q == QUALITY_AUTO) stringResource(R.string.jav_quality_auto) else q, color = Color.White, fontSize = 14.sp) },
                     onClick = { onQuality(q); onOpen(false) },
-                    leadingIcon = { if (q == quality) Icon(painterResource(EchoIcons.Check), null) },
+                    leadingIcon = { if (q == quality) Icon(painterResource(EchoIcons.Check), null, tint = Color.White) },
                 )
             }
         }
     }
 }
 
-/** Back 10 · play/pause (tonal, wide, square: 112 × 80; a spinner while buffering) · forward 10. */
+/** Back 10 (64) · play/pause (96) · forward 10 (64), 16 apart, as the kit's "Main Controller". */
 @Composable
-private fun CentreControls(playing: Boolean, waiting: Boolean, onTogglePlay: () -> Unit, onSkip: (Long) -> Unit, modifier: Modifier) {
-    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-        WhiteIcon(EchoIcons.FastRewindFilled, stringResource(R.string.jav_replay_10), { onSkip(-SKIP_MS) }, size = 56)
-        FilledTonalIconButton(onClick = onTogglePlay, shape = MaterialTheme.shapes.extraLarge, modifier = Modifier.size(112.dp, 80.dp)) {
-            if (waiting) {
-                CircularProgressIndicator(Modifier.size(32.dp))
-            } else {
-                PlayPauseIcon(
-                    playing,
+private fun CentreControls(playing: Boolean, ended: Boolean, waiting: Boolean, onTogglePlay: () -> Unit, onSkip: (Long) -> Unit, modifier: Modifier) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        SkipButton(R.drawable.theater_back_10, stringResource(R.string.jav_replay_10)) { onSkip(-SKIP_MS) }
+        Box(Modifier.size(96.dp).glass().clickable(onClick = onTogglePlay, role = Role.Button), contentAlignment = Alignment.Center) {
+            when {
+                waiting -> CircularProgressIndicator(Modifier.size(40.dp), color = Color.White, strokeWidth = 3.dp)
+                ended -> Icon(painterResource(R.drawable.theater_replay), stringResource(R.string.theater_play_again), Modifier.size(58.dp), tint = Color.Unspecified)
+                else -> Icon(
+                    painterResource(if (playing) R.drawable.theater_pause else R.drawable.theater_play),
                     stringResource(if (playing) R.string.jav_pause else R.string.jav_play),
-                    Modifier.size(32.dp),
+                    Modifier.size(58.dp),
+                    tint = Color.Unspecified,
                 )
             }
         }
-        WhiteIcon(EchoIcons.FastForwardFilled, stringResource(R.string.jav_forward_10), { onSkip(SKIP_MS) }, size = 56)
+        SkipButton(R.drawable.theater_forward_10, stringResource(R.string.jav_forward_10)) { onSkip(SKIP_MS) }
     }
 }
 
-/** The seek preview: a 16:9 frame and its time. */
-private val PreviewWidth = 176.dp
-private val PreviewHeight = 99.dp
+@Composable
+private fun SkipButton(icon: Int, description: String, onClick: () -> Unit) {
+    Box(Modifier.size(64.dp).glass().clickable(onClick = onClick, role = Role.Button), contentAlignment = Alignment.Center) {
+        Icon(painterResource(icon), description, Modifier.size(32.dp, 34.dp), tint = Color.Unspecified)
+    }
+}
+
+/** The seek preview: a 16:9 frame, and its time in a pill under it. */
+private val PreviewWidth = 160.dp
+private val PreviewHeight = 90.dp
+
+/** The kit's light type: Helvetica Neue there, the system sans here; figures line up as they tick. */
+private val TimeStyle = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Light, color = Color.White, fontFeatureSettings = "tnum")
 
 /**
- * "42:07 ━━━━━━━━━━ 2:00:00 ⛶". Dragging moves the thumb and the time and shows the frame there in a preview above
- * the thumb ([onPreview] seeks the preview player); the video itself seeks once, on release. Fullscreen leaves the
- * theater (the page is the non-fullscreen view).
+ * The kit's "Progress bar & Info": over a gradient to near-black, the title and the overline under it on the left,
+ * "position / duration" on the right, then the 2 dp bar.
  */
 @Composable
 @OptIn(UnstableApi::class)
-private fun SeekRow(
+private fun InfoAndProgress(
     state: TheaterState,
     previewPlayer: Player?,
     onSeek: (Long) -> Unit,
     onPreview: (Long) -> Unit,
     onScrubbing: (Boolean) -> Unit,
-    onExit: () -> Unit,
+    edge: Dp,
     modifier: Modifier,
 ) {
     var scrub by remember { mutableStateOf<Float?>(null) }
-    // Where the slider sits in the row, to put the preview over the thumb.
-    var sliderLeft by remember { mutableIntStateOf(0) }
-    var sliderWidth by remember { mutableIntStateOf(0) }
-    var rowWidth by remember { mutableIntStateOf(0) }
     val shown = scrub?.toLong() ?: state.positionMs
     val duration = state.durationMs.coerceAtLeast(1)
-    Box(modifier.fillMaxWidth().onSizeChanged { rowWidth = it.width }) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(clock(shown), style = MaterialTheme.typography.labelMedium, color = Color.White)
-            EchoSlider(
+    Column(
+        modifier.fillMaxWidth()
+            .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xFF0D0D0D).copy(alpha = 0.9f))))
+            // Above the system's bottom swipe strip too: a drag along the bar there would switch apps.
+            .windowInsetsPadding(
+                WindowInsets.safeDrawing.union(WindowInsets.mandatorySystemGestures).only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal),
+            )
+            .padding(start = edge, end = edge, top = 48.dp, bottom = 12.dp),
+    ) {
+        Row(verticalAlignment = Alignment.Bottom) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(state.media?.title.orEmpty(), color = Color.White, fontSize = 20.sp, lineHeight = 24.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val overline = state.media?.overline.orEmpty()
+                if (overline.isNotBlank()) {
+                    Text(overline, color = Color(0xFFBABABA), fontSize = 14.sp, fontWeight = FontWeight.Light, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            Text("${clock(shown)} / ${clock(state.durationMs)}", style = TimeStyle, modifier = Modifier.padding(start = 24.dp))
+        }
+        Box(Modifier.fillMaxWidth().padding(top = 4.dp).height(BarTouch)) {
+            SeekBar(
                 value = shown.toFloat(),
-                onValueChange = {
+                max = duration.toFloat(),
+                enabled = state.status == TheaterStatus.READY,
+                scrubbing = scrub != null,
+                onChange = {
                     if (scrub == null) onScrubbing(true)
                     scrub = it
                     onPreview(it.toLong())
                 },
-                valueRange = 0f..duration.toFloat(),
-                modifier = Modifier.weight(1f).onGloballyPositioned {
-                    sliderLeft = it.positionInParent().x.roundToInt()
-                    sliderWidth = it.size.width
-                },
-                enabled = state.status == TheaterStatus.READY,
-                onValueChangeFinished = {
+                onDone = {
                     scrub?.let { onSeek(it.toLong()) }
                     scrub = null
                     onScrubbing(false)
                 },
             )
-            Text(clock(state.durationMs), style = MaterialTheme.typography.labelMedium, color = Color.White)
-            WhiteIcon(EchoIcons.Fullscreen, stringResource(R.string.jav_fullscreen), onExit)
-        }
-        val at = scrub
-        if (at != null) {
-            val density = LocalDensity.current
-            val width = with(density) { PreviewWidth.roundToPx() }
-            val gap = with(density) { 8.dp.roundToPx() }
-            val thumbX = sliderLeft + (at / duration * sliderWidth).roundToInt()
-            val x = (thumbX - width / 2).coerceIn(0, (rowWidth - width).coerceAtLeast(0))
-            Column(
-                Modifier.align(Alignment.TopStart)
-                    .offset { IntOffset(x, -(with(density) { PreviewHeight.roundToPx() } + gap * 4)) },
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Box(
-                    Modifier.size(PreviewWidth, PreviewHeight).clip(MaterialTheme.shapes.medium)
-                        .background(Color.Black).border(1.dp, Color.White.copy(alpha = 0.6f), MaterialTheme.shapes.medium),
-                ) {
-                    // A TextureView: it layers inside Compose over the main video's SurfaceView.
-                    if (previewPlayer != null) {
-                        ContentFrame(previewPlayer, Modifier.fillMaxSize(), surfaceType = SURFACE_TYPE_TEXTURE_VIEW)
-                    }
-                }
-                Text(
-                    clock(at.toLong()),
-                    style = MaterialTheme.typography.labelLargeEmphasized,
-                    color = Color.White,
-                    modifier = Modifier.padding(top = 4.dp),
-                )
-            }
+            val at = scrub
+            if (at != null) SeekPreview(at, duration, previewPlayer)
         }
     }
 }
 
+/** The bar's touch height; the line itself is 2 dp, centred. */
+private val BarTouch = 24.dp
+
+/** Above the thumb: the frame there (white 1 dp edge, rounded 8) and its time in the kit's light pill. */
 @Composable
-private fun WhiteIcon(icon: Int, description: String, onClick: () -> Unit, size: Int = 48) {
-    IconButton(onClick = onClick, modifier = Modifier.size(size.dp)) {
-        Icon(painterResource(icon), description, tint = Color.White)
+@OptIn(UnstableApi::class)
+private fun BoxScope.SeekPreview(at: Float, duration: Long, previewPlayer: Player?) {
+    val density = LocalDensity.current
+    var barWidth by remember { mutableIntStateOf(0) }
+    Box(Modifier.matchParentSize().onSizeChanged { barWidth = it.width })
+    val width = with(density) { PreviewWidth.roundToPx() }
+    val thumbX = (at / duration * barWidth).roundToInt()
+    val x = (thumbX - width / 2).coerceIn(0, (barWidth - width).coerceAtLeast(0))
+    val lift = with(density) { (PreviewHeight + 30.dp + 6.dp + 8.dp).roundToPx() }
+    Column(
+        // Floats over the video: takes no room, so the bar under it doesn't move.
+        Modifier.align(Alignment.TopStart).layout { measurable, constraints ->
+            val placeable = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0, maxHeight = Constraints.Infinity))
+            layout(0, 0) { placeable.place(x, -lift) }
+        },
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        val shape = RoundedCornerShape(8.dp)
+        Box(
+            Modifier.size(PreviewWidth, PreviewHeight).shadow(16.dp, shape).clip(shape)
+                .background(Color.Black).border(1.dp, Color.White, shape),
+        ) {
+            // A TextureView: it layers inside Compose over the main video's SurfaceView.
+            if (previewPlayer != null) {
+                ContentFrame(previewPlayer, Modifier.fillMaxSize(), surfaceType = SURFACE_TYPE_TEXTURE_VIEW)
+            }
+        }
+        Box(
+            Modifier.height(30.dp).background(Color(0xFFD9D9D9), shape).border(1.dp, Color.White, shape).padding(horizontal = 12.dp),
+            contentAlignment = Alignment.Center,
+        ) { Text(clock(at.toLong()), style = TimeStyle.copy(color = Color(0xFF151010), fontWeight = FontWeight.Normal)) }
+    }
+}
+
+/**
+ * The kit's thin bar: a 2 dp line, white over white at 40 %, with a 12 dp point while it's held. Tap or drag anywhere
+ * on it; [onChange] follows the finger and [onDone] comes on release.
+ */
+@Composable
+private fun SeekBar(value: Float, max: Float, enabled: Boolean, scrubbing: Boolean, onChange: (Float) -> Unit, onDone: () -> Unit) {
+    val change by rememberUpdatedState(onChange)
+    val done by rememberUpdatedState(onDone)
+    val maxNow by rememberUpdatedState(max)
+    val label = stringResource(R.string.theater_seek)
+    Canvas(
+        Modifier.fillMaxWidth().height(BarTouch)
+            .semantics {
+                contentDescription = label
+                progressBarRangeInfo = ProgressBarRangeInfo(value.coerceIn(0f, max), 0f..max)
+                if (enabled) setProgress { change(it); done(); true }
+            }
+            .then(
+                if (!enabled) Modifier else Modifier
+                    .pointerInput(Unit) {
+                        fun at(px: Float) = (px / size.width).coerceIn(0f, 1f) * maxNow
+                        detectTapGestures(onTap = { change(at(it.x)); done() })
+                    }
+                    .pointerInput(Unit) {
+                        fun at(px: Float) = (px / size.width).coerceIn(0f, 1f) * maxNow
+                        detectHorizontalDragGestures(
+                            onDragStart = { change(at(it.x)) },
+                            onDragEnd = { done() },
+                            onDragCancel = { done() },
+                        ) { pointer, _ -> change(at(pointer.position.x)) }
+                    },
+            ),
+    ) {
+        val y = size.height / 2
+        val line = 2.dp.toPx()
+        val x = (value / max).coerceIn(0f, 1f) * size.width
+        drawLine(Color(0xFFD9D9D9).copy(alpha = 0.4f), Offset(0f, y), Offset(size.width, y), line, StrokeCap.Round)
+        drawLine(Color.White, Offset(0f, y), Offset(x, y), line, StrokeCap.Round)
+        if (scrubbing) drawCircle(Color.White, 6.dp.toPx(), Offset(x, y))
     }
 }
