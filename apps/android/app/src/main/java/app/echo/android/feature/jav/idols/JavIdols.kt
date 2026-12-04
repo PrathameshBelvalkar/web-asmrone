@@ -50,6 +50,9 @@ import app.echo.android.feature.jav.JavHeader
 import app.echo.android.feature.jav.JavTab
 import app.echo.android.feature.jav.PagedMovieGrid
 import app.echo.android.feature.jav.loaded
+import app.echo.android.feature.jav.hideUpcoming
+import app.echo.android.feature.jav.withoutUpcoming
+import app.echo.data.repository.SettingsRepository
 import app.echo.android.feature.jav.bleed
 import app.echo.android.ui.LoadMoreAtEnd
 import app.echo.android.ui.MoreIndicator
@@ -179,7 +182,10 @@ private fun IdolFacet.label(): String = stringResource(
 @Composable
 private fun IdolFacet.valueLabel(value: String): String =
     if (this == IdolFacet.CUP_SIZE) stringResource(R.string.jav_cup_value, value.uppercase())
-    else value.replace('-', ' ').replaceFirstChar { it.uppercase() }
+    else FACET_NAMES[value] ?: value.replace('-', ' ').replaceFirstChar { it.uppercase() }
+
+/** Values that aren't just capitalised. */
+private val FACET_NAMES = mapOf("milf" to "MILF")
 
 /**
  * 3.8 Idols (like H.3): the Filters button (icon, with a count) at the end of the tab row; under the tabs, only the
@@ -337,7 +343,7 @@ private fun Choice(label: String, selected: Boolean, onClick: () -> Unit) = Filt
 /** 3.9: the profile (from the first page) and her movies; [solo]: only those where she is the one actress. */
 data class JavIdolUiState(val profile: Load<IdolProfile> = Load.Loading, val solo: Boolean = false, val movies: PagedItems<Movie> = PagedItems())
 
-class JavIdolViewModel(id: String, jav: JavRepository) : ViewModel() {
+class JavIdolViewModel(id: String, jav: JavRepository, settings: SettingsRepository) : ViewModel() {
     private val solo = MutableStateFlow(false)
     private val profile = MutableStateFlow<Load<IdolProfile>>(Load.Loading)
     private val loader = PagedLoader(viewModelScope, Movie::id) { page ->
@@ -360,7 +366,9 @@ class JavIdolViewModel(id: String, jav: JavRepository) : ViewModel() {
         }
     }
 
-    val state: StateFlow<JavIdolUiState> = combine(profile, solo, loader.state) { p, s, movies -> JavIdolUiState(p, s, movies) }
+    val state: StateFlow<JavIdolUiState> = combine(profile, solo, settings.hideUpcoming(), loader.state) { p, s, hide, movies ->
+        JavIdolUiState(p, s, movies.withoutUpcoming(hide))
+    }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), JavIdolUiState())
 
     init { loader.restart() }
@@ -384,7 +392,7 @@ private const val IDOLS_URL = "https://www.javdatabase.com/idols/"
 
 @Composable
 fun JavIdolRoute(id: String, shell: ShellActions, contentPadding: PaddingValues) {
-    val vm = echoViewModel(key = "idol-$id") { JavIdolViewModel(id, it.jav) }
+    val vm = echoViewModel(key = "idol-$id") { JavIdolViewModel(id, it.jav, it.settings) }
     val state by vm.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val uri = LocalUriHandler.current

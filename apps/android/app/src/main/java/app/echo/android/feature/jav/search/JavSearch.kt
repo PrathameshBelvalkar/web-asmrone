@@ -4,6 +4,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import app.echo.android.feature.jav.loaded
+import app.echo.android.feature.jav.hideUpcoming
+import app.echo.android.feature.jav.withoutUpcoming
+import app.echo.data.repository.SettingsRepository
 import app.echo.android.ui.LoadMoreAtEnd
 import app.echo.android.ui.MoreIndicator
 import app.echo.android.ui.PagedItems
@@ -96,7 +99,7 @@ data class JavSearchUiState(
 )
 
 @OptIn(FlowPreview::class)
-class JavSearchViewModel(private val jav: JavRepository) : ViewModel() {
+class JavSearchViewModel(private val jav: JavRepository, settings: SettingsRepository) : ViewModel() {
     private val query = MutableStateFlow("")
     private val mode = MutableStateFlow(JavSearchMode.MOVIES)
     private val censorship = MutableStateFlow(Censorship.CENSORED)
@@ -106,10 +109,12 @@ class JavSearchViewModel(private val jav: JavRepository) : ViewModel() {
     private val movies = PagedLoader(viewModelScope, Movie::id) { page -> jav.search(asked.first, asked.third, page) }
     private val idols = PagedLoader(viewModelScope, Idol::id) { page -> jav.searchIdols(asked.first, page) }
 
+    private val hide = settings.hideUpcoming().stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
     val state: StateFlow<JavSearchUiState> = combine(query, mode, censorship, movies.state, idols.state) { q, m, c, ms, ids ->
         when {
             q.isBlank() -> JavSearchUiState(q, m, c)
-            m == JavSearchMode.MOVIES -> JavSearchUiState(q, m, c, movies = ms)
+            m == JavSearchMode.MOVIES -> JavSearchUiState(q, m, c, movies = ms.withoutUpcoming(hide.value))
             else -> JavSearchUiState(q, m, c, idols = ids)
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), JavSearchUiState())
@@ -141,7 +146,7 @@ class JavSearchViewModel(private val jav: JavRepository) : ViewModel() {
 
 @Composable
 fun JavSearchRoute(shell: ShellActions, contentPadding: PaddingValues) {
-    val vm = echoViewModel(key = "javsearch") { JavSearchViewModel(it.jav) }
+    val vm = echoViewModel(key = "javsearch") { JavSearchViewModel(it.jav, it.settings) }
     val state by vm.state.collectAsStateWithLifecycle()
     JavSearchScreen(
         onRetry = vm::retry,
@@ -253,7 +258,7 @@ fun MovieRow(movie: Movie, position: SegmentPosition? = null, onClick: () -> Uni
     position = position,
     leading = {
         val shape = RoundedCornerShape(10.dp)
-        CoverImage(movie.coverUrl, null, Modifier.size(96.dp, 64.dp).border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape), shape = shape)
+        CoverImage(movie.coverUrl, null, Modifier.size(96.dp, 64.dp).border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape), shape = shape, fit = true)
     },
 )
 

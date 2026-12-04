@@ -50,6 +50,7 @@ import androidx.lifecycle.viewModelScope
 import app.echo.android.R
 import app.echo.android.feature.jav.cardMeta
 import app.echo.android.feature.jav.cardCode
+import app.echo.android.feature.jav.cardRatio
 import app.echo.android.feature.jav.clock
 import app.echo.android.feature.manga.LoadFallback
 import app.echo.android.navigation.Route
@@ -221,7 +222,7 @@ fun JavMovieScreen(
                 item {
                     CoverCarousel(movie.sampleImages.size, height = 150.dp) { i ->
                         Box(Modifier.fillMaxSize().maskClip(MaterialTheme.shapes.extraLarge)) {
-                            CoverImage(movie.sampleImages[i], null, Modifier.fillMaxSize(), shape = null)
+                            CoverImage(movie.sampleImages[i], null, Modifier.fillMaxSize(), shape = null, fit = true)
                         }
                     }
                 }
@@ -231,7 +232,7 @@ fun JavMovieScreen(
                 item {
                     CoverRow(movie.similar.size) { i ->
                         val m = movie.similar[i]
-                        MovieCard(m.cardCode, m.title, m.cardMeta(), m.coverUrl, { onMovie(m.id) }, width = 160.dp, sharedKey = CoverKeys.movie(m.id))
+                        MovieCard(m.cardCode, m.title, m.cardMeta(), m.coverUrl, { onMovie(m.id) }, width = 140.dp, sharedKey = CoverKeys.movie(m.id), imageRatio = m.cardRatio)
                     }
                 }
             }
@@ -249,7 +250,7 @@ private fun Head(movie: Movie, onPlay: (() -> Unit)?) {
             .aspectRatio(COVER_RATIO).clip(shape).border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape),
         contentAlignment = Alignment.Center,
     ) {
-        CoverImage(movie.coverFullUrl ?: movie.coverUrl, movie.title, Modifier.fillMaxSize(), shape = null, onClick = onPlay)
+        CoverImage(movie.coverFullUrl ?: movie.coverUrl, movie.title, Modifier.fillMaxSize(), shape = null, onClick = onPlay, fit = true)
         if (onPlay != null) {
             EchoIconButton(
                 EchoIcons.PlayArrowFilled, stringResource(R.string.jav_play), onPlay,

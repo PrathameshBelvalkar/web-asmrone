@@ -675,7 +675,13 @@
     <string name="jav_follow">Follow</string>
     <string name="jav_following">Following</string>
     <string name="jav_only_her">Only her</string>
-    <string name="jav_genre_count">%1$d genres</string>
+    <plurals name="jav_genre_count">
+        <item quantity="one">%1$d genre</item>
+        <item quantity="other">%1$d genres</item>
+    </plurals>
+    <string name="jav_genres_filter">Filter genres</string>
+    <string name="jav_genres_none">No genre matches “%1$s”</string>
+    <string name="jav_genres_none_body">Try a shorter word, or clear the filter.</string>
     <string name="jav_search_hint">Search codes, titles, idols</string>
     <string name="jav_search_movies">Movies</string>
     <string name="jav_search_idols">Idols</string>

@@ -36,6 +36,7 @@ data class CoverSource(val urls: List<String>)
  *
  * @param image anything Coil can load (URL, Uri, File …), or null for the placeholder.
  * @param shape the clip shape; null when the parent already clips (carousel mask).
+ * @param fit show the whole image (letterboxed on the placeholder colour) instead of filling the box.
  */
 @Composable
 fun CoverImage(
@@ -44,19 +45,22 @@ fun CoverImage(
     modifier: Modifier = Modifier,
     shape: Shape? = MaterialTheme.shapes.large,
     onClick: (() -> Unit)? = null,
+    fit: Boolean = false,
 ) {
     var m = modifier
+    val scale = if (fit) ContentScale.Fit else ContentScale.Crop
     // The placeholder has no image to describe: the description goes on the cover itself.
     if (contentDescription != null) m = m.semantics { this.contentDescription = contentDescription }
     if (shape != null) m = m.clip(shape)
     if (onClick != null) m = m.clickable(onClick = onClick)
+    if (fit && image != null) m = m.background(MaterialTheme.colorScheme.surfaceContainerHigh)
     if (image is CoverSource) {
         var at by remember(image) { mutableIntStateOf(0) }
         SubcomposeAsyncImage(
             model = image.urls.getOrNull(at),
             contentDescription = contentDescription,
             modifier = m,
-            contentScale = ContentScale.Crop,
+            contentScale = scale,
             onError = { if (at < image.urls.lastIndex) at++ },
             loading = { CoverPlaceholder(Modifier.fillMaxSize()) },
             error = { CoverPlaceholder(Modifier.fillMaxSize()) },
@@ -68,7 +72,7 @@ fun CoverImage(
             model = image,
             contentDescription = contentDescription,
             modifier = m,
-            contentScale = ContentScale.Crop,
+            contentScale = scale,
             loading = { CoverPlaceholder(Modifier.fillMaxSize()) },
             error = { CoverPlaceholder(Modifier.fillMaxSize()) },
         )

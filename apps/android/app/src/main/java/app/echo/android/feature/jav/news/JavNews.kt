@@ -395,7 +395,7 @@ private fun RankedRow(entry: RankedEntry, onMovie: (String) -> Unit, onIdol: (St
                 )
                 val shape = RoundedCornerShape(10.dp)
                 val size = if (entry is RankedEntry.MovieEntry) Modifier.size(84.dp, 56.dp) else Modifier.size(48.dp, 64.dp)
-                CoverImage(image, null, size.border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape), shape = shape)
+                CoverImage(image, null, size.border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape), shape = shape, fit = entry is RankedEntry.MovieEntry)
             }
         },
     )

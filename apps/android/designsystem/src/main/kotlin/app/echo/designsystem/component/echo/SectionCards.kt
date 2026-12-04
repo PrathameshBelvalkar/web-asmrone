@@ -130,6 +130,8 @@ fun MovieCard(
     modifier: Modifier = Modifier,
     width: Dp? = null,
     sharedKey: String? = null,
+    /** The cover box's width / height; the whole image always shows in it, never cut. */
+    imageRatio: Float = MOVIE_COVER_RATIO,
 ) {
     val colors = MaterialTheme.colorScheme
     Column(
@@ -138,9 +140,10 @@ fun MovieCard(
     ) {
         CoverImage(
             image, contentDescription = null,
-            modifier = sharedCover(sharedKey).fillMaxWidth().aspectRatio(MOVIE_COVER_RATIO)
+            modifier = sharedCover(sharedKey).fillMaxWidth().aspectRatio(imageRatio)
                 .border(1.dp, colors.outlineVariant, MaterialTheme.shapes.large),
             shape = MaterialTheme.shapes.large,
+            fit = true,
         )
         Text(code, style = MaterialTheme.typography.labelLargeEmphasized, maxLines = 1)
         if (title != null) {

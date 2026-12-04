@@ -17,6 +17,10 @@ import app.echo.android.ui.LoadMoreAtEnd
 import app.echo.android.ui.MoreIndicator
 import app.echo.android.ui.PagedItems
 import app.echo.data.repository.Load
+import app.echo.data.repository.SettingsRepository
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import app.echo.designsystem.component.m3e.CoverGrid
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -142,13 +146,22 @@ fun Movie.cardMeta(): String = when {
     else -> studio
 }
 
+/**
+ * The shape of a movie's card cover, so it shows whole: censored movies have the front cover (147 × 200, portrait),
+ * uncensored ones the studio's wide poster (mostly 16:9).
+ */
+val Movie.cardRatio: Float get() = if (censored) 147f / 200f else 16f / 9f
+
 /** A card's code line: the DVD ID, or the studio for uncensored movies, which have none. */
 val Movie.cardCode: String get() = code.ifBlank { studio }
 
 /** Movies as grid items (2 columns, Figma 3.3–3.5, 3.9). */
 fun LazyGridScope.movieItems(movies: List<Movie>, onMovie: (String) -> Unit) {
     items(movies, key = { it.id }) { movie ->
-        MovieCard(movie.cardCode, movie.title, movie.cardMeta(), movie.coverUrl, onClick = { onMovie(movie.id) }, sharedKey = CoverKeys.movie(movie.id))
+        MovieCard(
+            movie.cardCode, movie.title, movie.cardMeta(), movie.coverUrl, onClick = { onMovie(movie.id) },
+            sharedKey = CoverKeys.movie(movie.id), imageRatio = movie.cardRatio,
+        )
     }
 }
 
@@ -208,3 +221,13 @@ fun Modifier.bleed(): Modifier = layout { measurable, constraints ->
     val placeable = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
     layout(constraints.maxWidth, placeable.height) { placeable.place(-margin, 0) }
 }
+
+/** S.5 "Hide upcoming movies": the movies that are out. */
+fun PagedItems<Movie>.withoutUpcoming(hide: Boolean): PagedItems<Movie> {
+    val items = items
+    if (!hide || items !is Load.Content) return this
+    return copy(items = Load.Content(items.value.filter { !it.upcoming }))
+}
+
+/** S.5 "Hide upcoming movies", as it changes. */
+fun SettingsRepository.hideUpcoming(): Flow<Boolean> = settings.map { it.jav.hideUpcoming }.distinctUntilChanged()

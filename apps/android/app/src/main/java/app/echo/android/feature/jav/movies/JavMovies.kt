@@ -29,6 +29,8 @@ import app.echo.android.feature.jav.JavHeader
 import app.echo.android.feature.jav.JavTab
 import app.echo.android.feature.jav.PagedMovieGrid
 import app.echo.android.feature.jav.loaded
+import app.echo.android.feature.jav.hideUpcoming
+import app.echo.android.feature.jav.withoutUpcoming
 import app.echo.android.ui.PagedItems
 import app.echo.android.ui.PagedLoader
 import app.echo.data.model.MovieKind
@@ -159,14 +161,14 @@ fun JavLatestScreen(
     Column(Modifier.fillMaxSize().testTag("screen:3.3")) {
         header()
         CensorshipGroup(state.censorship, onCensorship)
-        val chips = buildList {
-            add(ChipSpec(stringResource(R.string.jav_released)))
-            if (!state.hideUpcoming) add(ChipSpec(stringResource(R.string.jav_upcoming)))
+        // Released · Upcoming; with S.5 "Hide upcoming movies" there is nothing to choose, so the row goes.
+        if (!state.hideUpcoming) {
+            ChipRow(
+                chips = listOf(ChipSpec(stringResource(R.string.jav_released)), ChipSpec(stringResource(R.string.jav_upcoming))),
+                onClick = { onUpcoming(it == 1) }, selected = setOf(if (state.upcoming) 1 else 0),
+                modifier = Modifier.padding(vertical = EchoSpacing.xs + EchoSpacing.xxs),
+            )
         }
-        ChipRow(
-            chips = chips, onClick = { onUpcoming(it == 1) }, selected = setOf(if (state.upcoming) 1 else 0),
-            modifier = Modifier.padding(vertical = EchoSpacing.xs + EchoSpacing.xxs),
-        )
         PagedMovieGrid(state.movies, contentPadding, onMovie, onMore, onRetryMore, onRetry)
     }
 }
@@ -188,15 +190,21 @@ data class JavMoviesUiState(
     val movies: PagedItems<Movie> = PagedItems(),
 )
 
-class JavMoviesViewModel(jav: JavRepository) : ViewModel() {
+class JavMoviesViewModel(jav: JavRepository, settings: SettingsRepository) : ViewModel() {
     private val order = MutableStateFlow(MovieOrder.NEWEST)
     private val censorship = MutableStateFlow(Censorship.CENSORED)
-    private val loader = PagedLoader(viewModelScope, Movie::id) { page -> jav.movies(censorship.value, order.value, page) }
+    private val hide = settings.hideUpcoming().stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    private val loader = PagedLoader(viewModelScope, Movie::id) { page ->
+        // Newest starts with announced movies; with S.5 on, it starts where Latest does, at the released ones.
+        if (order.value == MovieOrder.NEWEST && hide.value) jav.latest(censorship.value, false, page)
+        else jav.movies(censorship.value, order.value, page)
+    }
 
-    val state: StateFlow<JavMoviesUiState> = combine(order, censorship, loader.state) { o, c, movies -> JavMoviesUiState(o, c, movies) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), JavMoviesUiState())
+    val state: StateFlow<JavMoviesUiState> = combine(order, censorship, hide, loader.state) { o, c, h, movies ->
+        JavMoviesUiState(o, c, movies.withoutUpcoming(h))
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), JavMoviesUiState())
 
-    init { loader.restart() }
+    init { viewModelScope.launch { hide.collect { loader.restart() } } }
 
     fun setOrder(value: MovieOrder) {
         if (value == order.value) return
@@ -217,7 +225,7 @@ class JavMoviesViewModel(jav: JavRepository) : ViewModel() {
 
 @Composable
 fun JavMoviesRoute(shell: ShellActions, source: Source, contentPadding: PaddingValues) {
-    val vm = echoViewModel(key = "movies") { JavMoviesViewModel(it.jav) }
+    val vm = echoViewModel(key = "movies") { JavMoviesViewModel(it.jav, it.settings) }
     val state by vm.state.collectAsStateWithLifecycle()
     JavMoviesScreen(
         state = state,
@@ -263,7 +271,7 @@ fun JavMoviesScreen(
 /** 3.5: the list's name and kind (from its first page) and its movies. */
 data class JavMovieListUiState(val title: String? = null, val kind: MovieListKind? = null, val movies: PagedItems<Movie> = PagedItems())
 
-class JavMovieListViewModel(filter: String, jav: JavRepository) : ViewModel() {
+class JavMovieListViewModel(filter: String, jav: JavRepository, settings: SettingsRepository) : ViewModel() {
     private val heading = MutableStateFlow<Pair<String, MovieListKind>?>(null)
     private val loader = PagedLoader(viewModelScope, Movie::id) { page ->
         jav.movieList(filter, page).map { load ->
@@ -271,7 +279,9 @@ class JavMovieListViewModel(filter: String, jav: JavRepository) : ViewModel() {
             load.map { it.movies }
         }
     }
-    val state: StateFlow<JavMovieListUiState> = combine(heading, loader.state) { h, movies -> JavMovieListUiState(h?.first, h?.second, movies) }
+    val state: StateFlow<JavMovieListUiState> = combine(heading, settings.hideUpcoming(), loader.state) { h, hide, movies ->
+        JavMovieListUiState(h?.first, h?.second, movies.withoutUpcoming(hide))
+    }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), JavMovieListUiState())
 
     init { loader.restart() }
@@ -294,7 +304,7 @@ fun movieListUrl(filter: String): String {
 
 @Composable
 fun JavMovieListRoute(filter: String, shell: ShellActions, contentPadding: PaddingValues) {
-    val vm = echoViewModel(key = "list-$filter") { JavMovieListViewModel(filter, it.jav) }
+    val vm = echoViewModel(key = "list-$filter") { JavMovieListViewModel(filter, it.jav, it.settings) }
     val state by vm.state.collectAsStateWithLifecycle()
     val uri = LocalUriHandler.current
     JavMovieListScreen(

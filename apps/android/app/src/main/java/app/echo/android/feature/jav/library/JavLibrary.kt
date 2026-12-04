@@ -204,7 +204,7 @@ private fun LibraryRow(
         leading = {
             val shape = RoundedCornerShape(10.dp)
             Box(Modifier.size(104.dp, 70.dp).clip(shape).border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)) {
-                CoverImage(entry.coverUrl, null, Modifier.fillMaxSize(), shape = null)
+                CoverImage(entry.coverUrl, null, Modifier.fillMaxSize(), shape = null, fit = true)
                 val progress = if (entry.durationMs > 0) entry.positionMs.toFloat() / entry.durationMs else 0f
                 Box(
                     Modifier.align(Alignment.BottomStart).fillMaxWidth(if (watched) 1f else progress).height(3.dp)
