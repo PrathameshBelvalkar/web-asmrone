@@ -649,6 +649,10 @@
     <string name="theater_exit_fullscreen">Exit full screen</string>
     <string name="theater_play_again">Play again</string>
     <string name="theater_seek">Seek</string>
+    <plurals name="theater_seconds">
+        <item quantity="one">%1$d second</item>
+        <item quantity="other">%1$d seconds</item>
+    </plurals>
     <string name="jav_quality_auto">Auto</string>
     <string name="jav_sort_by">Sort by</string>
     <string name="jav_sort_newest_debut">Newest debut</string>

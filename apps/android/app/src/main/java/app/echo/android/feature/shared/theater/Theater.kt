@@ -75,6 +75,10 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.media3.ui.compose.SURFACE_TYPE_TEXTURE_VIEW
 import kotlin.math.roundToInt
+import android.media.AudioManager
+import android.provider.Settings
+import android.view.WindowManager
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.foundation.BorderStroke
@@ -451,6 +455,13 @@ fun TheaterRoute(
             }
         }
     }
+    val audio = remember(activity) { activity?.getSystemService(AudioManager::class.java) }
+    // The brightness a swipe set lasts while the theater is open.
+    DisposableEffect(activity) {
+        onDispose {
+            if (activity?.isChangingConfigurations != true) activity?.setBrightness(WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE)
+        }
+    }
     TheaterScreen(
         state = state,
         player = player,
@@ -469,7 +480,25 @@ fun TheaterRoute(
         closeIcon = closeIcon,
         inPip = inPip,
         onPip = { activity?.let { runCatching { it.enterPictureInPictureMode(pipParams(autoEnter = state.playing)) } } },
+        brightness = activity?.let { a -> { a.brightness() } },
+        onBrightness = { activity?.setBrightness(it.coerceAtLeast(MIN_BRIGHTNESS)) },
+        volume = audio?.let { a -> { a.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / a.getStreamMaxVolume(AudioManager.STREAM_MUSIC) } },
+        onVolume = { v -> audio?.let { it.setStreamVolume(AudioManager.STREAM_MUSIC, (v * it.getStreamMaxVolume(AudioManager.STREAM_MUSIC)).roundToInt(), 0) } },
     )
+}
+
+/** Not quite black: a screen at 0 can't be seen to swipe back up. */
+private const val MIN_BRIGHTNESS = 0.01f
+
+/** This window's brightness, 0–1: its own once a swipe set it, the system's until then. */
+private fun Activity.brightness(): Float {
+    val own = window.attributes.screenBrightness
+    if (own >= 0f) return own
+    return Settings.System.getInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, 128) / 255f
+}
+
+private fun Activity.setBrightness(value: Float) {
+    window.attributes = window.attributes.apply { screenBrightness = value }
 }
 
 private fun pipParams(autoEnter: Boolean): PictureInPictureParams = PictureInPictureParams.Builder()
@@ -530,8 +559,14 @@ fun TheaterScreen(
     onRotate: () -> Unit = {},
     closeIcon: Boolean = false,
     inPip: Boolean = false,
+    brightness: (() -> Float)? = null,
+    onBrightness: (Float) -> Unit = {},
+    volume: (() -> Float)? = null,
+    onVolume: (Float) -> Unit = {},
 ) = ReaderTheme {
     var controls by rememberSaveable { mutableStateOf(true) }
+    var feedback by remember { mutableStateOf<GestureFeedback?>(null) }
+    var skip by remember { mutableStateOf<SkipBadge?>(null) }
     var menu by remember { mutableStateOf(false) }
     var scrubbing by remember { mutableStateOf(false) }
     val waiting = state.status == TheaterStatus.LOADING || state.buffering
@@ -542,12 +577,44 @@ fun TheaterScreen(
         }
     }
     val edge = if (landscape) 32.dp else 16.dp
+    val hideLabel = stringResource(R.string.a11y_hide_controls)
+    val showLabel = stringResource(R.string.a11y_show_controls)
     Box(
         Modifier.fillMaxSize().background(Color.Black).testTag("screen:$code")
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() }, indication = null,
-                onClickLabel = stringResource(if (controls) R.string.a11y_hide_controls else R.string.a11y_show_controls),
-            ) { controls = !controls },
+            .semantics {
+                onClick(label = if (controls) hideLabel else showLabel) { controls = !controls; true }
+            }
+            .theaterGestures(
+                seekable = state.status == TheaterStatus.READY,
+                positionMs = { state.positionMs },
+                durationMs = { state.durationMs },
+                brightness = brightness,
+                volume = volume,
+                onTap = { controls = !controls },
+                onDoubleTap = { forward ->
+                    onSkip(if (forward) SKIP_MS else -SKIP_MS)
+                    val last = skip
+                    val step = (SKIP_MS / 1000).toInt()
+                    // Taps in a row on the same side add up while the badge is still up.
+                    skip = if (last != null && last.forward == forward && feedbackFresh(last)) {
+                        last.copy(seconds = last.seconds + step, tick = last.tick + 1, at = now())
+                    } else {
+                        SkipBadge(forward, step, 0, now())
+                    }
+                },
+                onSeeking = {
+                    if (feedback == null) controls = false
+                    feedback = it
+                    onPreview(it.targetMs)
+                },
+                onSeekDone = onSeek,
+                onLevel = {
+                    if (feedback == null) controls = false
+                    feedback = it
+                    if (it.brightness) onBrightness(it.value) else onVolume(it.value)
+                },
+                onEnd = { feedback = null },
+            ),
     ) {
         if (player != null && state.status != TheaterStatus.NO_VIDEO) {
             // Keeps the video's ratio, letterboxed in black; holds the last frame while seeking or switching quality.
@@ -565,6 +632,7 @@ fun TheaterScreen(
             )
             else -> if (waiting && !controls) Spinner(Modifier.align(Alignment.Center))
         }
+        GestureOverlays(feedback, skip, state.durationMs, previewPlayer)
         AnimatedVisibility(controls, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.3f))) {
                 Row(
@@ -624,7 +692,7 @@ private fun Message(title: String, body: String, modifier: Modifier, onRetry: ((
  * The kit's glass: black at 25 % with a 1 dp rim that fades from white (top right) to nothing (bottom), and a faint
  * light edge inside on the top left.
  */
-private fun Modifier.glass(shape: Shape = CircleShape): Modifier = this
+internal fun Modifier.glass(shape: Shape = CircleShape): Modifier = this
     .clip(shape)
     .background(Color.Black.copy(alpha = 0.25f), shape)
     .drawWithCache {
@@ -723,7 +791,7 @@ private val PreviewWidth = 160.dp
 private val PreviewHeight = 90.dp
 
 /** The kit's light type: Helvetica Neue there, the system sans here; figures line up as they tick. */
-private val TimeStyle = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Light, color = Color.White, fontFeatureSettings = "tnum")
+internal val TimeStyle = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Light, color = Color.White, fontFeatureSettings = "tnum")
 
 /**
  * The kit's "Progress bar & Info": over a gradient to near-black, the title and the overline under it on the left,
