@@ -14,6 +14,9 @@ import app.echo.data.model.MangaRange
 import app.echo.data.model.TagGalleries
 import app.echo.data.model.HentaiTitle
 import app.echo.data.model.Idol
+import app.echo.data.model.IdolProfile
+import app.echo.data.model.MovieKind
+import app.echo.data.model.MovieOrder
 import app.echo.data.model.Movie
 import app.echo.data.model.NewsCategory
 import app.echo.data.model.NewsPost
@@ -83,24 +86,44 @@ interface MangaRepository {
     fun searchTags(kind: TagKind, query: String): Flow<Load<List<Tag>>>
 }
 
+/**
+ * JAV (javdatabase for the catalogue, jav.guru for streams). Lists come a page at a time ([page] starts at 1), already
+ * filtered and sorted by the source, with the content rules applied.
+ */
 interface JavRepository {
-    fun news(category: NewsCategory?): Flow<Load<List<NewsPost>>>
+    /** 3.1: the blog, or one category of it. */
+    fun news(category: NewsCategory?, page: Int): Flow<Load<Paged<NewsPost>>>
+
+    /** 3.2: a whole post, with the weekly ranking. */
     fun newsPost(id: String): Flow<Load<NewsPost>>
-    fun latest(): Flow<Load<List<Movie>>>
-    fun movies(page: Int): Flow<Load<List<Movie>>>
+
+    /** 3.3: released movies newest first, or ([upcoming]) announced ones soonest first. */
+    fun latest(kind: MovieKind, upcoming: Boolean, page: Int): Flow<Load<Paged<Movie>>>
+
+    /** 3.4: every movie of one kind, in the source's order. */
+    fun movies(kind: MovieKind, order: MovieOrder, page: Int): Flow<Load<Paged<Movie>>>
+
+    /** 3.5: the movies of a list. [filter] is `genre:<slug>`, `studio:<slug>` or `director:<slug>`. */
+    fun movieList(filter: String, page: Int): Flow<Load<MovieList>>
+
+    /** 3.6: the whole movie. */
     fun movie(id: String): Flow<Load<Movie>>
-    fun idols(): Flow<Load<List<Idol>>>
-    fun idol(id: String): Flow<Load<Pair<Idol, List<Movie>>>>
-    fun genres(): Flow<Load<List<Tag>>>
+
+    /** 3.8 with the filter sheet. */
+    fun idols(filter: IdolFilter, page: Int): Flow<Load<Paged<Idol>>>
+
+    /** 3.9: the profile and a page of her movies; [solo] only those where she is the one actress. */
+    fun idol(id: String, solo: Boolean, page: Int): Flow<Load<IdolProfile>>
+
     /** 3.10: genres in their groups. */
     fun genreGroups(): Flow<Load<List<GenreGroup>>>
-    /**
-     * 3.5: the movies of a list. [filter] is "all", a genre id ("genre-3"), "studio:<name>" or "director:<name>".
-     */
-    fun movieList(filter: String): Flow<Load<MovieList>>
-    fun search(query: String): Flow<Load<List<Movie>>>
-    /** 3.8 with the filter sheet: one page of idols. [page] starts at 1. */
-    fun idols(filter: IdolFilter, page: Int): Flow<Load<Paged<Idol>>>
+
+    /** 3.11 Movies. */
+    fun search(query: String, kind: MovieKind, page: Int): Flow<Load<Paged<Movie>>>
+
+    /** 3.11 Idols. */
+    fun searchIdols(query: String, page: Int): Flow<Load<Paged<Idol>>>
+
     /** 3.7 Theater: the full-movie stream. Resolved only when Watch is pressed. */
     fun stream(movieId: String): Flow<Load<VideoStream>>
 }

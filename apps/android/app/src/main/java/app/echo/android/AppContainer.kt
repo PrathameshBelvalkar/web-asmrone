@@ -39,6 +39,8 @@ import app.echo.data.model.CatalogMode
 import app.echo.data.remote.RemoteAsmrRepository
 import app.echo.data.remote.RemoteHentaiRepository
 import app.echo.data.remote.RemoteJavRepository
+import app.echo.services.JavService
+import app.echo.services.JavStreamService
 import app.echo.data.remote.RemoteMangaRepository
 import app.echo.data.fake.FakeConfig
 import app.echo.data.fake.FakeHentaiRepository
@@ -185,7 +187,9 @@ class AppContainer(context: Context) {
         Catalog(
             RemoteAsmrRepository(settings, asmrService, imageHeaders) { Timber.w(it, "ASMR source") },
             RemoteMangaRepository(MangaService.create(http)) { Timber.w(it, "Manga source") },
-            RemoteJavRepository(),
+            JavService.create(http).let { jav ->
+                RemoteJavRepository(jav, JavStreamService.create(jav, http)) { Timber.w(it, "JAV source") }
+            },
             RemoteHentaiRepository(hanime, onUnexpected = { Timber.w(it, "Hentai source") }),
         )
     }

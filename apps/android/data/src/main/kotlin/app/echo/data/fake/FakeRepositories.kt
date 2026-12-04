@@ -2,6 +2,9 @@ package app.echo.data.fake
 
 import app.echo.data.model.MovieListKind
 import app.echo.data.model.MovieList
+import app.echo.data.model.MovieOrder
+import app.echo.data.model.MovieKind
+import app.echo.data.model.IdolProfile
 import app.echo.data.model.ArtistPage
 import app.echo.data.model.AsmrFeedKind
 import app.echo.data.model.AsmrHome
@@ -179,45 +182,75 @@ private fun <T> List<T>.page(page: Int, size: Int): Paged<T> {
 
 class FakeJavRepository(private val config: FakeConfig) : JavRepository {
     private val c = FakeCatalog
-    private val released get() = c.movies.filter { !it.upcoming }
-    override fun news(category: NewsCategory?) = config.serve { c.news.filter { category == null || it.category == category } }
+    private fun released(kind: MovieKind) = c.movies.filter { !it.upcoming && it.kind == kind }
+
+    override fun news(category: NewsCategory?, page: Int) = config.serve {
+        c.news.filter { category == null || it.category == category }.page(page, PAGE)
+    }
     override fun newsPost(id: String) = config.serve { c.news.firstOrNull { it.id == id } }
-    /** Released and upcoming, newest first; 3.3 filters them. */
-    override fun latest() = config.serve { c.movies }
-    override fun movies(page: Int) = config.serve { released.drop(page * PAGE).take(PAGE) }
-    override fun movie(id: String) = config.serve { c.movies.firstOrNull { it.id == id } }
-    override fun idols() = config.serve { c.idols }
-    override fun idol(id: String) = config.serve { c.idols.firstOrNull { it.id == id }?.let { i -> i to c.movies.filter { i.name in it.idols } } }
-    override fun genres() = config.serve { c.genres }
-    override fun genreGroups() = config.serve { c.genreGroups }
-    override fun movieList(filter: String) = config.serve {
+
+    override fun latest(kind: MovieKind, upcoming: Boolean, page: Int) = config.serve {
+        (if (upcoming) c.movies.filter { it.upcoming && it.kind == kind }.sortedBy { it.releaseDate } else released(kind)).page(page, PAGE)
+    }
+
+    override fun movies(kind: MovieKind, order: MovieOrder, page: Int) = config.serve {
+        released(kind).let {
+            when (order) {
+                MovieOrder.NEWEST -> it
+                MovieOrder.MOST_FAVORITED -> it.sortedByDescending { m -> m.views }
+                MovieOrder.TOP_RATED -> it.sortedByDescending { m -> m.rating }
+            }
+        }.page(page, PAGE)
+    }
+
+    override fun movieList(filter: String, page: Int) = config.serve {
+        val all = c.movies.filter { !it.upcoming }
         val genre = c.genres.firstOrNull { it.id == filter }
         when {
-            genre != null -> released.filter { genre.name in it.genres }.let { MovieList(genre.name, MovieListKind.GENRE, it.size, it) }
-            filter.startsWith(STUDIO) -> filter.removePrefix(STUDIO).let { name ->
-                released.filter { it.studio == name }.let { MovieList(name, MovieListKind.STUDIO, it.size, it) }
-            }
-            filter.startsWith(DIRECTOR) -> filter.removePrefix(DIRECTOR).let { name ->
-                released.filter { it.director == name }.let { MovieList(name, MovieListKind.DIRECTOR, it.size, it) }
-            }
-            else -> MovieList("All movies", MovieListKind.ALL, released.size, released)
+            genre != null -> MovieList(genre.name, MovieListKind.GENRE, all.filter { m -> m.genreTags.any { it.id == filter } }.page(page, PAGE))
+            filter.startsWith(STUDIO) -> all.filter { it.studioId == filter }
+                .let { MovieList(it.firstOrNull()?.studio ?: filter.removePrefix(STUDIO), MovieListKind.STUDIO, it.page(page, PAGE)) }
+            filter.startsWith(DIRECTOR) -> all.filter { it.directorId == filter }
+                .let { MovieList(it.firstOrNull()?.director ?: filter.removePrefix(DIRECTOR), MovieListKind.DIRECTOR, it.page(page, PAGE)) }
+            else -> null
         }
     }
-    override fun search(query: String) = config.serve { c.movies.filter { it.code.matches(query) || it.title.matches(query) } }
+
+    override fun movie(id: String) = config.serve { c.movies.firstOrNull { it.id == id } }
 
     /** Debut years and cup sizes filter; the fake idols have no data for the other facets, so those don't. */
     override fun idols(filter: IdolFilter, page: Int) = config.serve {
         val cups = filter.facets[IdolFacet.CUP_SIZE].orEmpty()
-        c.idols.filter { (filter.debutYears == null || it.debutYear in filter.debutYears) && (cups.isEmpty() || it.cup in cups) }
+        c.idols.filter { (filter.debutYears == null || (it.debutYear != null && it.debutYear in filter.debutYears)) && (cups.isEmpty() || it.cup in cups) }
             .let {
                 when (filter.order) {
-                    IdolOrder.POPULAR, IdolOrder.TOP_RATED -> it.sortedByDescending { i -> i.movieCount }
-                    IdolOrder.NEWEST, IdolOrder.DEBUT -> it.sortedByDescending { i -> i.debutYear }
-                    IdolOrder.AZ -> it.sortedBy { i -> i.name }
+                    IdolOrder.TOP_RATED, IdolOrder.MOST_FAVORITED -> it.sortedByDescending { i -> i.movieCount }
+                    IdolOrder.NEWEST_DEBUT, IdolOrder.RECENTLY_ADDED -> it.sortedByDescending { i -> i.debutYear }
+                    IdolOrder.NAME -> it.sortedBy { i -> i.name }
                 }
             }
             .page(page, IDOL_PAGE)
     }
+
+    override fun idol(id: String, solo: Boolean, page: Int) = config.serve {
+        val idol = c.idols.firstOrNull { it.id == id } ?: return@serve null
+        val movies = c.movies.filter { m -> idol.name in m.idols && (!solo || m.idols.size == 1) }
+        IdolProfile(
+            idol, nameJapanese = "水野あおい", born = "2000-04-12", debut = "${idol.debutYear}-05", heightCm = 158,
+            measurements = "B88 W58 H86", cup = idol.cup?.uppercase(), blood = "A", birthplace = "Tokyo", hair = listOf("Long", "Black"),
+            tags = listOf("Slender", "Fair skin"), bio = "Bio placeholder: a few lines about her, as the source writes it.",
+            censoredCount = movies.count { it.censored }, uncensoredCount = movies.count { !it.censored },
+            related = c.idols.filter { it.id != id }.take(6), movies = movies.page(page, PAGE),
+        )
+    }
+
+    override fun genreGroups() = config.serve { c.genreGroups }
+
+    override fun search(query: String, kind: MovieKind, page: Int) = config.serve {
+        c.movies.filter { it.kind == kind && (it.code.matches(query) || it.title.matches(query)) }.page(page, PAGE)
+    }
+
+    override fun searchIdols(query: String, page: Int) = config.serve { c.idols.filter { it.name.matches(query) }.page(page, IDOL_PAGE) }
 
     /** The movie's stand-in stream; an upcoming movie has none yet. */
     override fun stream(movieId: String): Flow<Load<VideoStream>> {

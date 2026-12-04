@@ -69,8 +69,8 @@ class FakeCatalogAdditionsTest {
         val g = repo.idols(IdolFilter(facets = mapOf(IdolFacet.CUP_SIZE to setOf("g"))), 1).result().value()
         assertEquals(setOf("Aoi Mizuno", "Sora Amane"), g.items.map { it.name }.toSet())
         val years = 2018..2020
-        val recent = repo.idols(IdolFilter(order = IdolOrder.AZ, debutYears = years), 1).result().value()
-        assertTrue(recent.items.all { it.debutYear in years })
+        val recent = repo.idols(IdolFilter(order = IdolOrder.NAME, debutYears = years), 1).result().value()
+        assertTrue(recent.items.all { it.debutYear!! in years })
         assertEquals(recent.items.sortedBy { it.name }, recent.items)
         assertFalse(recent.hasMore)
     }

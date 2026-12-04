@@ -121,9 +121,9 @@ internal fun NavGraphBuilder.realScreens(
     screen<Route.Movie> { entry -> JavMovieRoute(entry.toRoute<Route.Movie>().id, shell, contentPadding) }
     screen<Route.JavTheater> { entry ->
         val theater = entry.toRoute<Route.JavTheater>()
-        JavTheaterRoute(theater.movieId, theater.fromStart, shell)
+        JavTheaterRoute(theater.movieId, theater.fromStart, theater.trailer, shell)
     }
-    screen<Route.Idols> { entry -> JavIdolsRoute(entry.toRoute<Route.Idols>().agency, shell, source.value, contentPadding) }
+    screen<Route.Idols> { JavIdolsRoute(shell, source.value, contentPadding) }
     screen<Route.Idol> { entry -> JavIdolRoute(entry.toRoute<Route.Idol>().id, shell, contentPadding) }
     screen<Route.Genres> { JavGenresRoute(shell, source.value, contentPadding) }
     screen<Route.JavSearch> { JavSearchRoute(shell, contentPadding) }

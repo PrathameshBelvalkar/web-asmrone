@@ -2,6 +2,22 @@ package app.echo.android.feature.jav
 
 import app.echo.designsystem.component.echo.CoverKeys
 import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
+import app.echo.android.feature.manga.LoadFallback
+import app.echo.android.ui.LoadMoreAtEnd
+import app.echo.android.ui.MoreIndicator
+import app.echo.android.ui.PagedItems
+import app.echo.data.repository.Load
+import app.echo.designsystem.component.m3e.CoverGrid
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -25,7 +41,7 @@ enum class JavTab(@StringRes val label: Int, val route: Route) {
     NEWS(R.string.jav_tab_news, Route.News),
     LATEST(R.string.jav_tab_latest, Route.Latest),
     MOVIES(R.string.jav_tab_movies, Route.Movies),
-    IDOLS(R.string.jav_tab_idols, Route.Idols()),
+    IDOLS(R.string.jav_tab_idols, Route.Idols),
     GENRES(R.string.jav_tab_genres, Route.Genres),
 }
 
@@ -44,7 +60,7 @@ fun ShellActions.openJavTab(from: JavTab, to: JavTab) {
 
 /** The top of every JAV tab: the search app bar (source pill, Search → 3.11, avatar) and the section tabs. */
 @Composable
-fun JavHeader(tab: JavTab, shell: ShellActions, source: Source) = JavHeader(
+fun JavHeader(tab: JavTab, shell: ShellActions, source: Source, action: (@Composable () -> Unit)? = null) = JavHeader(
     tab = tab,
     sourceName = source.name,
     sectionIcon = shell.sectionIcon(source.section),
@@ -53,6 +69,7 @@ fun JavHeader(tab: JavTab, shell: ShellActions, source: Source) = JavHeader(
     onSwitchSource = shell::openSourceSwitcher,
     onProfile = shell::openProfile,
     onTab = { shell.openJavTab(tab, it) },
+    action = action,
 )
 
 @Composable
@@ -65,24 +82,41 @@ fun JavHeader(
     onSwitchSource: () -> Unit,
     onProfile: () -> Unit,
     onTab: (JavTab) -> Unit,
+    /** At the end of the tab row (3.8: the Filters button). */
+    action: (@Composable () -> Unit)? = null,
 ) = Column {
     EchoSearchAppBar(
         source = sourceName, sectionIcon = sectionIcon, profileInitial = profileInitial,
         onSearch = onSearch, onSwitchSource = onSwitchSource, onProfile = onProfile,
     )
-    SectionTabs(
-        tabs = JavTab.entries.map { stringResource(it.label) },
-        selected = tab.ordinal,
-        onSelect = { onTab(JavTab.entries[it]) },
-    )
+    val tabs = @Composable { modifier: Modifier, divider: Boolean ->
+        SectionTabs(
+            tabs = JavTab.entries.map { stringResource(it.label) },
+            selected = tab.ordinal,
+            onSelect = { onTab(JavTab.entries[it]) },
+            modifier = modifier,
+            divider = divider,
+        )
+    }
+    if (action == null) {
+        tabs(Modifier, true)
+    } else {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            tabs(Modifier.weight(1f), false)
+            Box(Modifier.padding(end = EchoSpacing.xs)) { action() }
+        }
+        // One line under the tabs and the action together.
+        HorizontalDivider()
+    }
 }
 
 @StringRes
 fun NewsCategory.label(): Int = when (this) {
-    NewsCategory.RELEASES -> R.string.jav_news_releases
-    NewsCategory.INDUSTRY -> R.string.jav_news_industry
-    NewsCategory.INTERVIEWS -> R.string.jav_news_interviews
-    NewsCategory.RANKINGS -> R.string.jav_news_rankings
+    NewsCategory.TOP_MOVIES -> R.string.jav_news_top_movies
+    NewsCategory.NEW_DEBUTS -> R.string.jav_news_new_debuts
+    NewsCategory.TOP_IDOLS -> R.string.jav_news_top_idols
+    NewsCategory.IDOL_UPDATES -> R.string.jav_news_idol_updates
+    NewsCategory.SITE_UPDATES -> R.string.jav_news_site_updates
 }
 
 /** "2026-12-03" → "Dec 3". */
@@ -100,14 +134,21 @@ fun clock(ms: Long): String {
     return if (h > 0) "%d:%02d:%02d".format(h, m, s) else "%d:%02d".format(m, s)
 }
 
-/** A movie card's meta line: the date, or "Releases Dec 3" for an upcoming one. */
+/** A movie card's meta line: the date, or "Releases Dec 3" for an upcoming one; the studio when there's no date. */
 @Composable
-fun Movie.cardMeta(): String = if (upcoming) stringResource(R.string.jav_releases_on, shortDate(releaseDate)) else releaseDate
+fun Movie.cardMeta(): String = when {
+    upcoming && releaseDate.isNotBlank() -> stringResource(R.string.jav_releases_on, shortDate(releaseDate))
+    releaseDate.isNotBlank() -> releaseDate
+    else -> studio
+}
+
+/** A card's code line: the DVD ID, or the studio for uncensored movies, which have none. */
+val Movie.cardCode: String get() = code.ifBlank { studio }
 
 /** Movies as grid items (2 columns, Figma 3.3–3.5, 3.9). */
 fun LazyGridScope.movieItems(movies: List<Movie>, onMovie: (String) -> Unit) {
     items(movies, key = { it.id }) { movie ->
-        MovieCard(movie.code, movie.title, movie.cardMeta(), movie.coverUrl, onClick = { onMovie(movie.id) }, sharedKey = CoverKeys.movie(movie.id))
+        MovieCard(movie.cardCode, movie.title, movie.cardMeta(), movie.coverUrl, onClick = { onMovie(movie.id) }, sharedKey = CoverKeys.movie(movie.id))
     }
 }
 
@@ -127,3 +168,43 @@ fun gridPadding(contentPadding: PaddingValues) = PaddingValues(
 @Composable
 fun movieCount(count: Int): String =
     androidx.compose.ui.res.pluralStringResource(R.plurals.jav_movies, count, app.echo.android.feature.manga.formatCount(count))
+
+/**
+ * Two columns of movies loaded a page at a time (3.3–3.5, 3.9), or the load state. [top] goes above the movies;
+ * the end of the grid asks for the next page.
+ */
+@Composable
+fun PagedMovieGrid(
+    movies: PagedItems<Movie>,
+    contentPadding: PaddingValues,
+    onMovie: (String) -> Unit,
+    onMore: () -> Unit,
+    onRetryMore: () -> Unit,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+    state: LazyGridState = rememberLazyGridState(),
+    top: (LazyGridScope.() -> Unit)? = null,
+) {
+    LoadMoreAtEnd(state, movies.list.size, movies.hasMore, onMore)
+    CoverGrid(columns = 2, modifier = modifier.fillMaxSize(), state = state, contentPadding = gridPadding(contentPadding)) {
+        top?.invoke(this)
+        when (val items = movies.items) {
+            is Load.Content -> {
+                movieItems(items.value, onMovie)
+                if (movies.hasMore) fullWidth("more") { MoreIndicator(movies.moreFailed, onRetryMore) }
+            }
+            else -> fullWidth("state") { LoadFallback(items, onRetry = onRetry) }
+        }
+    }
+}
+
+/** [items] as a loaded list (previews). */
+fun <T> loaded(items: List<T>, hasMore: Boolean = false): PagedItems<T> = PagedItems(Load.Content(items), hasMore)
+
+/** Lets a full-width grid item that keeps its own screen margins (shelf headers, rows, chips) reach the screen edges. */
+fun Modifier.bleed(): Modifier = layout { measurable, constraints ->
+    val margin = EchoSpacing.screenMargin.roundToPx()
+    val width = constraints.maxWidth + margin * 2
+    val placeable = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
+    layout(constraints.maxWidth, placeable.height) { placeable.place(-margin, 0) }
+}

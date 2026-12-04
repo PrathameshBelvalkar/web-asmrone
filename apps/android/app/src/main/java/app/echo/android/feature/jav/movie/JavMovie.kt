@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -47,16 +49,15 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import app.echo.android.R
 import app.echo.android.feature.jav.cardMeta
+import app.echo.android.feature.jav.cardCode
 import app.echo.android.feature.jav.clock
 import app.echo.android.feature.manga.LoadFallback
 import app.echo.android.navigation.Route
 import app.echo.android.navigation.ShellActions
 import app.echo.android.ui.echoViewModel
 import app.echo.data.fake.FakeCatalog
-import app.echo.data.model.Idol
 import app.echo.data.model.Movie
 import app.echo.data.model.Section
-import app.echo.data.model.Tag
 import app.echo.data.repository.JavRepository
 import app.echo.data.repository.LibraryRepository
 import app.echo.data.repository.Load
@@ -65,7 +66,6 @@ import app.echo.designsystem.component.echo.IdolCard
 import app.echo.designsystem.component.echo.MovieCard
 import app.echo.designsystem.component.echo.ShelfHeader
 import app.echo.designsystem.component.m3e.ButtonStyle
-import app.echo.designsystem.component.m3e.CarouselStyle
 import app.echo.designsystem.component.m3e.ChipRow
 import app.echo.designsystem.component.m3e.ChipSpec
 import app.echo.designsystem.component.m3e.ChipStyle
@@ -90,36 +90,23 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-/** 3.6: the movie, its cast and genres resolved to ids, where it was left, and more like it. */
+/** 3.6: the movie (with its cast, genres and similar movies) and where it was left. */
 data class JavMovieUiState(
     val movie: Load<Movie> = Load.Loading,
-    val cast: List<Idol> = emptyList(),
-    val genres: List<Tag> = emptyList(),
     /** Null: not started (or finished), so the button says Watch. */
     val resumeMs: Long? = null,
-    val more: List<Movie> = emptyList(),
 )
 
 class JavMovieViewModel(id: String, jav: JavRepository, library: LibraryRepository) : ViewModel() {
-    val state: StateFlow<JavMovieUiState> = combine(
-        jav.movie(id), jav.idols(), jav.genres(), library.history(Section.JAV), jav.latest(),
-    ) { movie, idols, genres, history, latest ->
-        val m = (movie as? Load.Content)?.value
-        JavMovieUiState(
-            movie = movie,
-            cast = m?.let { mv -> (idols as? Load.Content)?.value.orEmpty().filter { it.name in mv.idols } }.orEmpty(),
-            genres = m?.let { mv -> (genres as? Load.Content)?.value.orEmpty().filter { it.name in mv.genres } }.orEmpty(),
-            resumeMs = history.firstOrNull { it.id == id && !it.finished }?.positionMs,
-            more = (latest as? Load.Content)?.value.orEmpty().filter { it.id != id && !it.upcoming }.take(MORE_COUNT),
-        )
+    val state: StateFlow<JavMovieUiState> = combine(jav.movie(id), library.history(Section.JAV)) { movie, history ->
+        JavMovieUiState(movie, history.firstOrNull { it.id == id && !it.finished }?.positionMs)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), JavMovieUiState())
-
-    private companion object {
-        const val MORE_COUNT = 8
-    }
 }
 
-private const val SITE = "https://www.javdatabase.com/movies/"
+private const val SITE = "https://www.javdatabase.com"
+
+/** The movie on the source: …/movies/savr-1268/ or …/uncensored/<slug>/. */
+fun Movie.siteUrl(): String = "$SITE/${if (censored) "movies" else "uncensored"}/$slug/"
 
 @Composable
 fun JavMovieRoute(id: String, shell: ShellActions, contentPadding: PaddingValues) {
@@ -137,17 +124,16 @@ fun JavMovieRoute(id: String, shell: ShellActions, contentPadding: PaddingValues
         contentPadding = contentPadding,
         onBack = shell::back,
         onShare = { m ->
-            val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "${m.code} · ${m.title}\n$SITE${m.code.lowercase()}/")
+            val name = listOf(m.code, m.title).filter { it.isNotBlank() }.joinToString(" · ")
+            val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "$name\n${m.siteUrl()}")
             context.startActivity(Intent.createChooser(send, null))
         },
         onWatch = { fromStart -> shell.open(Route.JavTheater(id, fromStart)) },
+        onTrailer = { shell.open(Route.JavTheater(id, trailer = true)) },
         onCopyCode = { code -> scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(code, code))) } },
-        onStudio = { shell.open(Route.MovieList("studio:$it")) },
-        onDirector = { shell.open(Route.MovieList("director:$it")) },
-        onOpenSite = { m -> uri.openUri("$SITE${m.code.lowercase()}/") },
+        onList = { shell.open(Route.MovieList(it)) },
+        onOpenSite = { m -> uri.openUri(m.siteUrl()) },
         onIdol = { shell.open(Route.Idol(it)) },
-        onCast = { shell.open(Route.Idols()) },
-        onGenre = { shell.open(Route.MovieList(it)) },
         onMovie = { shell.open(Route.Movie(it)) },
     )
 }
@@ -160,13 +146,12 @@ fun JavMovieScreen(
     onBack: () -> Unit,
     onShare: (Movie) -> Unit,
     onWatch: (fromStart: Boolean) -> Unit,
+    onTrailer: () -> Unit,
     onCopyCode: (String) -> Unit,
-    onStudio: (String) -> Unit,
-    onDirector: (String) -> Unit,
+    /** A 3.5 list: `studio:<slug>`, `director:<slug>` or `genre:<slug>`. */
+    onList: (String) -> Unit,
     onOpenSite: (Movie) -> Unit,
     onIdol: (String) -> Unit,
-    onCast: () -> Unit,
-    onGenre: (String) -> Unit,
     onMovie: (String) -> Unit,
     onRetry: () -> Unit = {},
 ) {
@@ -198,7 +183,7 @@ fun JavMovieScreen(
             contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding() + EchoSpacing.l),
             verticalArrangement = Arrangement.spacedBy(EchoSpacing.m),
         ) {
-            item { Covers(movie) { onWatch(false) } }
+            item { Head(movie, if (movie.upcoming) null else ({ onWatch(false) })) }
             item {
                 Text(
                     movie.title, style = MaterialTheme.typography.titleLargeEmphasized,
@@ -206,27 +191,29 @@ fun JavMovieScreen(
                 )
             }
             item {
-                ChipRow(
-                    chips = listOf(ChipSpec(movie.code, EchoIcons.ContentCopy), ChipSpec(movie.studio, EchoIcons.OpenInNew)),
-                    onClick = { if (it == 0) onCopyCode(movie.code) else onStudio(movie.studio) },
-                    style = ChipStyle.Assist,
-                )
+                // The DVD ID (copies) and the studio (opens its list), when the source has them.
+                val chips = buildList {
+                    if (movie.code.isNotBlank()) add(ChipSpec(movie.code, EchoIcons.ContentCopy) to { onCopyCode(movie.code) })
+                    val studio = movie.studioId
+                    if (movie.studio.isNotBlank() && studio != null) add(ChipSpec(movie.studio, EchoIcons.OpenInNew) to { onList(studio) })
+                }
+                if (chips.isNotEmpty()) ChipRow(chips.map { it.first }, onClick = { chips[it].second() }, style = ChipStyle.Assist)
             }
-            item { Actions(state.resumeMs, onWatch) }
-            item { Details(movie, onStudio, onDirector) { onOpenSite(movie) } }
-            if (state.cast.isNotEmpty()) {
-                item { ShelfHeader(stringResource(R.string.jav_cast), onClick = onCast) }
+            item { Actions(state.resumeMs, canWatch = !movie.upcoming, trailer = movie.trailerUrl != null, onWatch, onTrailer) }
+            item { Details(movie, onList) { onOpenSite(movie) } }
+            if (movie.cast.isNotEmpty()) {
+                item { ShelfHeader(stringResource(R.string.jav_cast)) }
                 item {
-                    CoverRow(state.cast.size) { i ->
-                        val idol = state.cast[i]
+                    CoverRow(movie.cast.size) { i ->
+                        val idol = movie.cast[i]
                         IdolCard(idol.name, null, idol.imageUrl, { onIdol(idol.id) }, width = 80.dp)
                     }
                 }
             }
-            if (state.genres.isNotEmpty()) {
+            if (movie.genreTags.isNotEmpty()) {
                 item { ShelfHeader(stringResource(R.string.jav_genres)) }
                 item {
-                    ChipRow(state.genres.map { ChipSpec(it.name) }, onClick = { onGenre(state.genres[it].id) }, style = ChipStyle.Assist)
+                    ChipRow(movie.genreTags.map { ChipSpec(it.name) }, onClick = { onList(movie.genreTags[it].id) }, style = ChipStyle.Assist)
                 }
             }
             if (movie.sampleImages.isNotEmpty()) {
@@ -239,12 +226,12 @@ fun JavMovieScreen(
                     }
                 }
             }
-            if (state.more.isNotEmpty()) {
+            if (movie.similar.isNotEmpty()) {
                 item { ShelfHeader(stringResource(R.string.jav_more_like)) }
                 item {
-                    CoverRow(state.more.size) { i ->
-                        val m = state.more[i]
-                        MovieCard(m.code, m.title, m.cardMeta(), m.coverUrl, { onMovie(m.id) }, width = 160.dp, sharedKey = CoverKeys.movie(m.id))
+                    CoverRow(movie.similar.size) { i ->
+                        val m = movie.similar[i]
+                        MovieCard(m.cardCode, m.title, m.cardMeta(), m.coverUrl, { onMovie(m.id) }, width = 160.dp, sharedKey = CoverKeys.movie(m.id))
                     }
                 }
             }
@@ -252,33 +239,34 @@ fun JavMovieScreen(
     }
 }
 
-/** The hero carousel: the cover (with a play button) first, then the sample images. */
+/** The head: the movie's full cover, as the video it opens (a play button over it when there's something to play). */
 @Composable
-private fun Covers(movie: Movie, onPlay: () -> Unit) {
-    val count = 1 + movie.sampleImages.size
-    CoverCarousel(count, style = CarouselStyle.Hero, height = 214.dp) { i ->
-        Box(
-            // The cover is the one a movie card opened this page from.
-            (if (i == 0) sharedCover(CoverKeys.movie(movie.id)) else Modifier).fillMaxSize().maskClip(MaterialTheme.shapes.extraLarge)
-                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.shapes.extraLarge),
-            contentAlignment = Alignment.Center,
-        ) {
-            val image = if (i == 0) movie.coverUrl else movie.sampleImages[i - 1]
-            CoverImage(image, if (i == 0) movie.title else null, Modifier.fillMaxSize(), shape = null, onClick = if (i == 0) onPlay else null)
-            if (i == 0) {
-                EchoIconButton(
-                    EchoIcons.PlayArrowFilled, stringResource(R.string.jav_play), onPlay,
-                    style = IconButtonStyle.Filled, size = ComponentSize.M,
-                )
-            }
+private fun Head(movie: Movie, onPlay: (() -> Unit)?) {
+    val shape = MaterialTheme.shapes.extraLarge
+    Box(
+        // The cover is the one a movie card opened this page from.
+        Modifier.fillMaxWidth().padding(horizontal = EchoSpacing.screenMargin).then(sharedCover(CoverKeys.movie(movie.id)))
+            .aspectRatio(COVER_RATIO).clip(shape).border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape),
+        contentAlignment = Alignment.Center,
+    ) {
+        CoverImage(movie.coverFullUrl ?: movie.coverUrl, movie.title, Modifier.fillMaxSize(), shape = null, onClick = onPlay)
+        if (onPlay != null) {
+            EchoIconButton(
+                EchoIcons.PlayArrowFilled, stringResource(R.string.jav_play), onPlay,
+                style = IconButtonStyle.Filled, size = ComponentSize.M,
+            )
         }
     }
 }
 
-/** "▶ Resume 42:07 ▾" (or Watch) with Start over and Quality in its menu, then Trailer. */
+/** javdatabase's full covers (front and back, 800 × 538). */
+private const val COVER_RATIO = 800f / 538f
+
+/** "▶ Resume 42:07 ▾" (or Watch) with Start over in its menu, then Trailer when the studio has one. */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-private fun Actions(resumeMs: Long?, onWatch: (Boolean) -> Unit) {
+private fun Actions(resumeMs: Long?, canWatch: Boolean, trailer: Boolean, onWatch: (Boolean) -> Unit, onTrailer: () -> Unit) {
+    if (!canWatch && !trailer) return
     // Wraps at large font sizes instead of squeezing Trailer (accessibility pass).
     FlowRow(
         Modifier.fillMaxWidth().padding(horizontal = EchoSpacing.screenMargin),
@@ -286,35 +274,37 @@ private fun Actions(resumeMs: Long?, onWatch: (Boolean) -> Unit) {
         verticalArrangement = Arrangement.spacedBy(EchoSpacing.s),
         itemVerticalAlignment = Alignment.CenterVertically,
     ) {
-        EchoSplitButton(
-            text = if (resumeMs != null) stringResource(R.string.jav_resume, clock(resumeMs)) else stringResource(R.string.jav_watch),
-            onClick = { onWatch(false) },
-            menu = listOf(
-                SplitMenuItem(stringResource(R.string.jav_start_over)) { onWatch(true) },
-                SplitMenuItem(stringResource(R.string.jav_quality)) { onWatch(false) },
-            ),
-            icon = EchoIcons.PlayArrowFilled,
-        )
-        EchoButton(
-            stringResource(R.string.jav_trailer), { onWatch(true) },
-            style = ButtonStyle.Tonal, size = ComponentSize.M, icon = EchoIcons.MovieFilled,
-        )
+        if (canWatch) {
+            EchoSplitButton(
+                text = if (resumeMs != null) stringResource(R.string.jav_resume, clock(resumeMs)) else stringResource(R.string.jav_watch),
+                onClick = { onWatch(false) },
+                menu = listOf(SplitMenuItem(stringResource(R.string.jav_start_over)) { onWatch(true) }),
+                icon = EchoIcons.PlayArrowFilled,
+            )
+        }
+        if (trailer) {
+            EchoButton(
+                stringResource(R.string.jav_trailer), onTrailer,
+                style = ButtonStyle.Tonal, size = ComponentSize.M, icon = EchoIcons.MovieFilled,
+            )
+        }
     }
 }
 
-/** The details card: Released, Runtime, Studio, Director, then Open on javdatabase. */
+/** The details card: Released, Runtime, Studio, Director, Series (what the source has), then Open on javdatabase. */
 @Composable
-private fun Details(movie: Movie, onStudio: (String) -> Unit, onDirector: (String) -> Unit, onOpenSite: () -> Unit) {
+private fun Details(movie: Movie, onList: (String) -> Unit, onOpenSite: () -> Unit) {
     Card(
         Modifier.fillMaxWidth().padding(horizontal = EchoSpacing.screenMargin),
         shape = MaterialTheme.shapes.extraLarge,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
     ) {
         Column(Modifier.padding(EchoSpacing.l), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            DetailRow(stringResource(R.string.jav_released_label), movie.releaseDate)
-            DetailRow(stringResource(R.string.jav_runtime), stringResource(R.string.jav_runtime_value, movie.durationMin))
-            DetailRow(stringResource(R.string.jav_studio), movie.studio) { onStudio(movie.studio) }
-            DetailRow(stringResource(R.string.jav_director), movie.director) { onDirector(movie.director) }
+            if (movie.releaseDate.isNotBlank()) DetailRow(stringResource(R.string.jav_released_label), movie.releaseDate)
+            movie.durationMin?.let { DetailRow(stringResource(R.string.jav_runtime), stringResource(R.string.jav_runtime_value, it)) }
+            if (movie.studio.isNotBlank()) DetailRow(stringResource(R.string.jav_studio), movie.studio, movie.studioId?.let { id -> { onList(id) } })
+            movie.director?.let { DetailRow(stringResource(R.string.jav_director), it, movie.directorId?.let { id -> { onList(id) } }) }
+            movie.series?.let { DetailRow(stringResource(R.string.jav_series), it) }
             EchoButton(stringResource(R.string.jav_open_site), onOpenSite, style = ButtonStyle.Text, icon = EchoIcons.OpenInNew)
         }
     }
@@ -337,14 +327,11 @@ private fun DetailRow(label: String, value: String, onClick: (() -> Unit)? = nul
 @Composable
 private fun JavMovieScreenPreview(@PreviewParameter(EchoPreviewThemes::class) theme: EchoPreviewTheme) = EchoTheme(theme.config) {
     Surface {
-        val movie = FakeCatalog.movies.first()
+        val movie = FakeCatalog.movies.first().copy(trailerUrl = "https://example.com/trailer.mp4")
         JavMovieScreen(
-            state = JavMovieUiState(
-                movie = Load.Content(movie), cast = FakeCatalog.idols.take(4),
-                genres = FakeCatalog.genres.take(3), resumeMs = 42 * 60_000L + 7_000L, more = FakeCatalog.movies.drop(1).take(4),
-            ),
-            contentPadding = PaddingValues(), onBack = {}, onShare = {}, onWatch = {}, onCopyCode = {}, onStudio = {},
-            onDirector = {}, onOpenSite = {}, onIdol = {}, onCast = {}, onGenre = {}, onMovie = {},
+            state = JavMovieUiState(movie = Load.Content(movie), resumeMs = 42 * 60_000L + 7_000L),
+            contentPadding = PaddingValues(), onBack = {}, onShare = {}, onWatch = {}, onTrailer = {}, onCopyCode = {},
+            onList = {}, onOpenSite = {}, onIdol = {}, onMovie = {},
         )
     }
 }

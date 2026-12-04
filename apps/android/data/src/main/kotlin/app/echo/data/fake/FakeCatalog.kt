@@ -13,6 +13,7 @@ import app.echo.data.model.Idol
 import app.echo.data.model.Movie
 import app.echo.data.model.NewsCategory
 import app.echo.data.model.NewsPost
+import app.echo.data.model.RankedEntry
 import app.echo.data.model.Tag
 import app.echo.data.model.Track
 import app.echo.data.model.Work
@@ -108,57 +109,68 @@ object FakeCatalog {
     val idols: List<Idol> = listOf("Aoi Mizuno", "Hana Seto", "Rin Kagami", "Mei Aizawa", "Yui Hoshino", "Sora Amane")
         .mapIndexed { i, name ->
             Idol(
-                "i${i + 1}", name, movieCount = 40 + i * 7, debutYear = 2016 + i * 2 % 9, active = i != 4,
-                agency = listOf("Agency A", "Agency B", "Agency C")[i % 3],
+                "i${i + 1}", name, movieCount = 40 + i * 7, debutYear = 2016 + i * 2 % 9, age = 22 + i * 3,
                 cup = listOf("g", "e", "f", "h", "d", "g")[i],
             )
         }
 
-    /** 3.10 groups (Figma): Format, Story, Setting, then two more. Ids run genre-0 … in this order. */
+    /** 3.10 groups: Theme, Scenario, Setting, then two more. Ids are 3.5 list filters (`genre:<slug>`). */
     val genreGroups: List<GenreGroup> = run {
         val names = listOf(
-            "Format" to listOf("VR", "4K", "Debut", "Compilation", "Best-of"),
-            "Story" to listOf("Drama", "Comedy", "Romance", "Documentary"),
+            "Theme" to listOf("VR", "4K", "Debut", "Compilation", "Best-of"),
+            "Scenario" to listOf("Drama", "Comedy", "Romance", "Documentary"),
             "Setting" to listOf("Office", "Travel", "Hotel", "Outdoor"),
-            "Style" to listOf("Cosplay", "Uniform", "Retro", "Solo", "Couple"),
-            "Mood" to listOf("Sweet", "Slow", "Playful"),
+            "Female Character/Costume" to listOf("Cosplay", "Uniform", "Retro", "Solo", "Couple"),
+            "Movie Features" to listOf("Sweet", "Slow", "Playful"),
         )
         var n = 0
-        names.map { (group, genres) -> GenreGroup(group, genres.map { Tag("genre-${n++}", it, 5000 - n * 150) }) }
+        names.map { (group, genres) -> GenreGroup(group, genres.map { Tag("genre:${it.lowercase()}", it, 5000 - n++ * 150) }) }
     }
 
     val genres: List<Tag> = genreGroups.flatMap { it.genres }
 
     /** Released movies, newest first (ABC-101 …), then four upcoming ones (ABC-301 …). */
-    val movies: List<Movie> = (1..20).map { i ->
-        Movie(
-            id = "m$i", code = "ABC-%03d".format(100 + i), title = "Movie title placeholder", studio = "Example Studio",
-            releaseDate = "2026-11-%02d".format(21 - i), durationMin = 120,
-            idols = idols.map { it.name }.drop(i % 3).take(4),
-            genres = (0 until 4).map { k -> genres[(i + k * 5) % genres.size].name }.distinct(),
-            sampleImages = List(6) { null }, censored = i % 4 != 0, views = (i * 7919) % 5000, rating = 3f + (i * 13 % 20) / 10f,
-            videoUrl = SAMPLE_VIDEO_URL,
-        )
-    } + (1..4).map { i ->
-        Movie(
-            id = "u$i", code = "ABC-%03d".format(300 + i), title = "Upcoming title placeholder", studio = "Example Studio",
-            releaseDate = "2026-12-%02d".format(3 + (i - 1) * 7), durationMin = 120, idols = listOf(idols[0].name),
-            genres = listOf("Drama"), upcoming = true,
-        )
+    val movies: List<Movie> = run {
+        val released = (1..20).map { i ->
+            val cast = idols.drop(i % 3).take(4)
+            val tags = (0 until 4).map { k -> genres[(i + k * 5) % genres.size] }.distinct()
+            Movie(
+                id = "m$i", code = "ABC-%03d".format(100 + i), title = "Movie title placeholder", studio = "Example Studio",
+                releaseDate = "2026-11-%02d".format(21 - i), durationMin = 120,
+                idols = cast.map { it.name }, cast = cast, genres = tags.map { it.name }, genreTags = tags,
+                sampleImages = List(6) { null }, censored = i % 4 != 0, views = (i * 7919) % 5000, rating = 3f + (i * 13 % 20) / 10f,
+                videoUrl = SAMPLE_VIDEO_URL, director = "Director Name", studioId = "studio:example-studio", directorId = "director:director-name",
+            )
+        }
+        val upcoming = (1..4).map { i ->
+            Movie(
+                id = "u$i", code = "ABC-%03d".format(300 + i), title = "Upcoming title placeholder", studio = "Example Studio",
+                releaseDate = "2026-12-%02d".format(3 + (i - 1) * 7), durationMin = 120, idols = listOf(idols[0].name), cast = listOf(idols[0]),
+                genres = listOf("Drama"), genreTags = genres.filter { it.name == "Drama" }, upcoming = true, studioId = "studio:example-studio",
+            )
+        }
+        val all = released + upcoming
+        // "More like this": the next few released movies.
+        all.mapIndexed { i, m -> m.copy(similar = released.filter { it.id != m.id }.drop(i % 8).take(6)) }
     }
 
-    val news: List<NewsPost> = listOf(
-        NewsPost("n1", "News headline placeholder that can wrap onto two lines", NewsCategory.RELEASES, "Nov 19", 3),
-        NewsPost("n2", "Headline placeholder for a release story", NewsCategory.RELEASES, "2 h ago", 2),
-        NewsPost("n3", "Headline placeholder for an industry story", NewsCategory.INDUSTRY, "5 h ago", 4),
-        NewsPost("n4", "Weekly ranking headline placeholder", NewsCategory.RANKINGS, "8 h ago", 1),
-        NewsPost("n5", "Headline placeholder that wraps", NewsCategory.INTERVIEWS, "Yesterday", 6),
-    ).map {
-        it.copy(
-            body = List(4) { "Paragraph placeholder. The article text goes here, a few sentences long, so the layout can be checked." },
-            pullQuote = "A short pull quote from the story sits here.", caption = "Image caption placeholder",
-            movieId = "m1", movieCode = "ABC-101", idolId = "i1", idolName = idols[0].name, studio = "Example Studio",
-        )
+    val news: List<NewsPost> = run {
+        val ranking = movies.filter { !it.upcoming }.take(5).mapIndexed { i, m -> RankedEntry.MovieEntry(i + 1, m.copy(similar = emptyList())) }
+        listOf(
+            NewsPost("n1", "Top movies of the week headline placeholder that can wrap", NewsCategory.TOP_MOVIES, "2026-11-19", ranked = ranking),
+            NewsPost("n2", "New debuts of the week headline placeholder", NewsCategory.NEW_DEBUTS, "2026-11-19",
+                ranked = idols.take(4).mapIndexed { i, idol -> RankedEntry.IdolEntry(i + 1, idol) }),
+            NewsPost("n3", "Top idols of the week headline placeholder", NewsCategory.TOP_IDOLS, "2026-11-18",
+                ranked = idols.mapIndexed { i, idol -> RankedEntry.IdolEntry(i + 1, idol) }),
+            NewsPost("n4", "Idol update headline placeholder", NewsCategory.IDOL_UPDATES, "2026-11-17"),
+            NewsPost("n5", "Site update headline placeholder", NewsCategory.SITE_UPDATES, "2026-11-15"),
+        ).map {
+            it.copy(
+                summary = "Summary placeholder: the first lines of the story, cut short…",
+                intro = "Intro placeholder. The post's first paragraph goes here, a few sentences long, so the layout can be checked.",
+                url = "https://www.javdatabase.com/${it.id}/",
+            )
+        }
     }
 
     // Hentai ----------------------------------------------------------------------------------------------------

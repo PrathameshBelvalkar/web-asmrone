@@ -1,5 +1,19 @@
 package app.echo.android.feature.jav.search
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import app.echo.android.feature.jav.loaded
+import app.echo.android.ui.LoadMoreAtEnd
+import app.echo.android.ui.MoreIndicator
+import app.echo.android.ui.PagedItems
+import app.echo.android.ui.PagedLoader
+import app.echo.designsystem.component.m3e.SegmentPosition
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
+
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -77,42 +91,62 @@ data class JavSearchUiState(
     val query: String = "",
     val mode: JavSearchMode = JavSearchMode.MOVIES,
     val censorship: Censorship = Censorship.CENSORED,
-    val movies: Load<List<Movie>>? = null,
-    val idols: Load<List<Idol>>? = null,
+    val movies: PagedItems<Movie>? = null,
+    val idols: PagedItems<Idol>? = null,
 )
 
+@OptIn(FlowPreview::class)
 class JavSearchViewModel(private val jav: JavRepository) : ViewModel() {
     private val query = MutableStateFlow("")
     private val mode = MutableStateFlow(JavSearchMode.MOVIES)
     private val censorship = MutableStateFlow(Censorship.CENSORED)
 
-    val state: StateFlow<JavSearchUiState> = combine(query, mode, censorship) { q, m, c -> Triple(q, m, c) }
-        .flatMapLatest { (q, m, c) ->
-            when {
-                q.isBlank() -> flowOf(JavSearchUiState(q, m, c))
-                m == JavSearchMode.MOVIES -> jav.search(q).map { load ->
-                    JavSearchUiState(q, m, c, movies = load.map { list -> list.filter { it.censored == (c == Censorship.CENSORED) } })
-                }
-                else -> jav.idols().map { load ->
-                    JavSearchUiState(q, m, c, idols = load.map { list -> list.filter { it.name.contains(q.trim(), ignoreCase = true) } })
-                }
-            }
+    /** What the results are for: the query once typing pauses (the source limits requests), the mode and kind. */
+    private var asked = Triple("", JavSearchMode.MOVIES, Censorship.CENSORED)
+    private val movies = PagedLoader(viewModelScope, Movie::id) { page -> jav.search(asked.first, asked.third, page) }
+    private val idols = PagedLoader(viewModelScope, Idol::id) { page -> jav.searchIdols(asked.first, page) }
+
+    val state: StateFlow<JavSearchUiState> = combine(query, mode, censorship, movies.state, idols.state) { q, m, c, ms, ids ->
+        when {
+            q.isBlank() -> JavSearchUiState(q, m, c)
+            m == JavSearchMode.MOVIES -> JavSearchUiState(q, m, c, movies = ms)
+            else -> JavSearchUiState(q, m, c, idols = ids)
         }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), JavSearchUiState())
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), JavSearchUiState())
+
+    init {
+        viewModelScope.launch {
+            combine(query.debounce(TYPING_MS).map { it.trim() }, mode, censorship) { q, m, c -> Triple(q, m, c) }
+                .distinctUntilChanged()
+                .collect { next ->
+                    asked = next
+                    movies.clear()
+                    idols.clear()
+                    if (next.first.isNotEmpty()) if (next.second == JavSearchMode.MOVIES) movies.restart() else idols.restart()
+                }
+        }
+    }
 
     fun setQuery(value: String) { query.value = value }
     fun setMode(value: JavSearchMode) { mode.value = value }
     fun setCensorship(value: Censorship) { censorship.value = value }
+    fun retry() = if (asked.second == JavSearchMode.MOVIES) movies.restart() else idols.restart()
+    fun more() = if (asked.second == JavSearchMode.MOVIES) movies.more() else idols.more()
+    fun retryMore() = if (asked.second == JavSearchMode.MOVIES) movies.retryMore() else idols.retryMore()
+
+    private companion object {
+        const val TYPING_MS = 400L
+    }
 }
 
 @Composable
 fun JavSearchRoute(shell: ShellActions, contentPadding: PaddingValues) {
-    // Try again builds a fresh ViewModel, which loads again.
-    var attempt by rememberSaveable { mutableIntStateOf(0) }
-    val vm = echoViewModel(key = "javsearch-$attempt") { JavSearchViewModel(it.jav) }
+    val vm = echoViewModel(key = "javsearch") { JavSearchViewModel(it.jav) }
     val state by vm.state.collectAsStateWithLifecycle()
     JavSearchScreen(
-        onRetry = { attempt++ },
+        onRetry = vm::retry,
+        onMore = vm::more,
+        onRetryMore = vm::retryMore,
         state = state,
         contentPadding = contentPadding,
         onBack = { shell.returnTo(SectionNav.root(Section.JAV, Tab.HOME)) },
@@ -136,6 +170,8 @@ fun JavSearchScreen(
     onMovie: (String) -> Unit,
     onIdol: (String) -> Unit,
     onRetry: () -> Unit = {},
+    onMore: () -> Unit = {},
+    onRetryMore: () -> Unit = {},
 ) {
     Column(Modifier.fillMaxSize().testTag("screen:3.11")) {
         Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBars))
@@ -163,14 +199,15 @@ fun JavSearchScreen(
                 EchoIcons.Search, stringResource(R.string.jav_search_prompt_title), stringResource(R.string.jav_search_prompt_body),
                 Modifier.padding(top = EchoSpacing.xxl),
             )
-            state.movies != null -> Results(state.movies, bottom, onRetry) { movie ->
-                MovieRow(movie) { onMovie(movie.id) }
+            state.movies != null -> Results(state.movies, bottom, onRetry, onMore, onRetryMore, Movie::id) { movie, position ->
+                MovieRow(movie, position) { onMovie(movie.id) }
             }
-            state.idols != null -> Results(state.idols, bottom, onRetry) { idol ->
+            state.idols != null -> Results(state.idols, bottom, onRetry, onMore, onRetryMore, Idol::id) { idol, position ->
                 SegmentedListItem(
                     headline = idol.name,
-                    supporting = movieCount(idol.movieCount),
+                    supporting = idol.age?.let { stringResource(R.string.jav_age, it) },
                     onClick = { onIdol(idol.id) },
+                    position = position,
                     leading = { CoverImage(idol.imageUrl, null, Modifier.size(56.dp), shape = EchoShapes.Full) },
                 )
             }
@@ -178,25 +215,42 @@ fun JavSearchScreen(
     }
 }
 
-/** A list of results in a segmented list, or the load state. */
+/** Results as a segmented list that goes on, or the load state. */
 @Composable
-private fun <T> Results(load: Load<List<T>>, bottom: androidx.compose.ui.unit.Dp, onRetry: () -> Unit, row: @Composable (T) -> Unit) {
+private fun <T> Results(
+    results: PagedItems<T>,
+    bottom: androidx.compose.ui.unit.Dp,
+    onRetry: () -> Unit,
+    onMore: () -> Unit,
+    onRetryMore: () -> Unit,
+    key: (T) -> Any,
+    row: @Composable (T, SegmentPosition) -> Unit,
+) {
+    val load = results.items
     if (load !is Load.Content) {
         LoadFallback(load, onRetry = onRetry)
         return
     }
-    LazyColumn(contentPadding = PaddingValues(top = EchoSpacing.s, bottom = bottom)) {
-        item { SegmentedList { load.value.forEach { value -> item { row(value) } } } }
+    val list = rememberLazyListState()
+    LoadMoreAtEnd(list, load.value.size, results.hasMore, onMore)
+    LazyColumn(state = list, contentPadding = PaddingValues(top = EchoSpacing.s, bottom = bottom)) {
+        itemsIndexed(load.value, key = { _, it -> key(it) }) { i, value ->
+            Box(Modifier.padding(horizontal = EchoSpacing.screenMargin, vertical = EchoSpacing.segmentedGap / 2)) {
+                row(value, SegmentPosition(i, load.value.size))
+            }
+        }
+        if (results.hasMore) item(key = "more") { MoreIndicator(results.moreFailed, onRetryMore) }
     }
 }
 
 /** A movie result (Figma "List item"): a 96 × 64 thumbnail, the code, the title, "date · studio". */
 @Composable
-fun MovieRow(movie: Movie, onClick: () -> Unit) = SegmentedListItem(
+fun MovieRow(movie: Movie, position: SegmentPosition? = null, onClick: () -> Unit) = SegmentedListItem(
     headline = movie.title,
-    overline = movie.code,
-    supporting = "${movie.releaseDate} · ${movie.studio}",
+    overline = movie.code.ifBlank { null },
+    supporting = listOf(movie.releaseDate, movie.studio).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { null },
     onClick = onClick,
+    position = position,
     leading = {
         val shape = RoundedCornerShape(10.dp)
         CoverImage(movie.coverUrl, null, Modifier.size(96.dp, 64.dp).border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape), shape = shape)
@@ -208,7 +262,7 @@ fun MovieRow(movie: Movie, onClick: () -> Unit) = SegmentedListItem(
 private fun JavSearchScreenPreview(@PreviewParameter(EchoPreviewThemes::class) theme: EchoPreviewTheme) = EchoTheme(theme.config) {
     Surface {
         JavSearchScreen(
-            state = JavSearchUiState(query = "ABC-1", movies = Load.Content(FakeCatalog.movies.take(6))),
+            state = JavSearchUiState(query = "ABC-1", movies = loaded(FakeCatalog.movies.take(6))),
             contentPadding = PaddingValues(), onBack = {}, onQuery = {}, onMode = {}, onCensorship = {}, onMovie = {}, onIdol = {},
         )
     }

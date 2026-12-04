@@ -60,6 +60,18 @@ import app.echo.android.feature.manga.LoadFallback
 import app.echo.android.navigation.Route
 import app.echo.android.navigation.ShellActions
 import app.echo.android.ui.echoViewModel
+import app.echo.android.ui.LoadMoreAtEnd
+import app.echo.android.ui.MoreIndicator
+import app.echo.android.ui.PagedItems
+import app.echo.android.ui.PagedLoader
+import app.echo.android.feature.jav.loaded
+import app.echo.data.model.RankedEntry
+import app.echo.designsystem.component.m3e.SegmentPosition
+import app.echo.designsystem.component.m3e.EchoButton
+import app.echo.designsystem.component.m3e.ButtonStyle
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.LaunchedEffect
 import app.echo.data.fake.FakeCatalog
 import app.echo.data.model.NewsCategory
 import app.echo.data.model.NewsPost
@@ -94,19 +106,26 @@ import kotlinx.coroutines.flow.stateIn
 
 // 3.1 News -----------------------------------------------------------------------------------------------------------
 
-/** 3.1: the category chip (null = For you) and its stories. */
-data class JavNewsUiState(val category: NewsCategory? = null, val news: Load<List<NewsPost>> = Load.Loading)
+/** 3.1: the category chip (null = All) and its stories, a page at a time. */
+data class JavNewsUiState(val category: NewsCategory? = null, val news: PagedItems<NewsPost> = PagedItems())
 
 class JavNewsViewModel(private val jav: JavRepository) : ViewModel() {
     private val category = MutableStateFlow<NewsCategory?>(null)
-    private val reloads = MutableStateFlow(0)
+    private val loader = PagedLoader(viewModelScope, NewsPost::id) { page -> jav.news(category.value, page) }
 
-    val state: StateFlow<JavNewsUiState> = combine(category, reloads) { c, _ -> c }
-        .flatMapLatest { c -> jav.news(c).map { JavNewsUiState(c, it) } }
+    val state: StateFlow<JavNewsUiState> = combine(category, loader.state) { c, news -> JavNewsUiState(c, news) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), JavNewsUiState())
 
-    fun setCategory(value: NewsCategory?) { category.value = value }
-    fun retry() { reloads.value += 1 }
+    init { loader.restart() }
+
+    fun setCategory(value: NewsCategory?) {
+        if (value == category.value) return
+        category.value = value
+        loader.restart()
+    }
+    fun retry() = loader.restart()
+    fun more() = loader.more()
+    fun retryMore() = loader.retryMore()
 }
 
 @Composable
@@ -119,12 +138,13 @@ fun JavNewsRoute(shell: ShellActions, source: Source, contentPadding: PaddingVal
         contentPadding = contentPadding,
         onCategory = vm::setCategory,
         onRetry = vm::retry,
+        onMore = vm::more,
+        onRetryMore = vm::retryMore,
         onPost = { shell.open(Route.NewsPost(it)) },
-        onTrending = { shell.open(Route.Latest) },
     )
 }
 
-/** Figma 3.1 News (28:3332): categories, the top story, Trending, then Today's list. */
+/** 3.1 News: All and the source's five categories, the top story, then the rest as a list that goes on. */
 @Composable
 fun JavNewsScreen(
     state: JavNewsUiState,
@@ -133,18 +153,19 @@ fun JavNewsScreen(
     onCategory: (NewsCategory?) -> Unit,
     onRetry: () -> Unit,
     onPost: (String) -> Unit,
-    onTrending: () -> Unit,
+    onMore: () -> Unit = {},
+    onRetryMore: () -> Unit = {},
 ) {
     val categories = listOf(null) + NewsCategory.entries
     Column(Modifier.fillMaxSize().testTag("screen:3.1")) {
         header()
         ChipRow(
-            chips = categories.map { ChipSpec(stringResource(it?.label() ?: R.string.jav_for_you)) },
+            chips = categories.map { ChipSpec(stringResource(it?.label() ?: R.string.jav_all)) },
             onClick = { onCategory(categories[it]) },
             selected = setOf(categories.indexOf(state.category)),
             modifier = Modifier.padding(vertical = EchoSpacing.xs + EchoSpacing.xxs),
         )
-        val news = state.news
+        val news = state.news.items
         if (news !is Load.Content) {
             LoadFallback(news, onRetry)
             return@Column
@@ -152,39 +173,28 @@ fun JavNewsScreen(
         val posts = news.value
         val top = posts.first()
         val rest = posts.drop(1)
+        val list = rememberLazyListState()
+        LoadMoreAtEnd(list, posts.size, state.news.hasMore, onMore)
         LazyColumn(
             Modifier.weight(1f),
+            state = list,
             contentPadding = PaddingValues(top = EchoSpacing.xs, bottom = contentPadding.calculateBottomPadding() + EchoSpacing.l),
-            verticalArrangement = Arrangement.spacedBy(EchoSpacing.s + EchoSpacing.xxs),
         ) {
-            item { TopStory(top) { onPost(top.id) } }
-            if (rest.isNotEmpty()) {
-                item { ShelfHeader(stringResource(R.string.jav_trending), onClick = onTrending) }
-                item {
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = EchoSpacing.screenMargin),
-                        horizontalArrangement = Arrangement.spacedBy(EchoSpacing.m),
-                    ) {
-                        items(rest.reversed(), key = { it.id }) { post -> TrendingStory(post) { onPost(post.id) } }
-                    }
-                }
-                item {
-                    Text(
-                        stringResource(R.string.jav_today).uppercase(),
-                        style = MaterialTheme.typography.labelMediumEmphasized,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(start = EchoSpacing.screenMargin, top = EchoSpacing.m, bottom = EchoSpacing.xs),
-                    )
-                }
-                item {
-                    SegmentedList {
-                        rest.forEach { post -> item { NewsRow(post) { onPost(post.id) } } }
-                    }
-                }
+            item(key = "top") { TopStory(top) { onPost(top.id) } }
+            item(key = "gap") { Box(Modifier.height(EchoSpacing.m)) }
+            itemsIndexed(rest, key = { _, it -> it.id }) { i, post ->
+                NewsRow(
+                    post, SegmentPosition(i, rest.size), { onPost(post.id) },
+                    Modifier.padding(horizontal = EchoSpacing.screenMargin, vertical = EchoSpacing.segmentedGap / 2),
+                )
             }
+            if (state.news.hasMore) item(key = "more") { MoreIndicator(state.news.moreFailed, onRetryMore) }
         }
     }
 }
+
+@Composable
+private fun NewsCategory?.text(): String = stringResource(this?.label() ?: R.string.jav_tab_news)
 
 /** The top story (Figma "M3E · Card (Elevated) — top story"): 236 dp image, a scrim, then the caption over it. */
 @Composable
@@ -203,53 +213,28 @@ private fun TopStory(post: NewsPost, onClick: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Text(
-                    stringResource(R.string.jav_top_story, stringResource(post.category.label())).uppercase(),
+                    stringResource(R.string.jav_top_story, post.category.text()).uppercase(),
                     fontSize = 10.sp,
                     style = MaterialTheme.typography.labelSmallEmphasized,
                     color = Color(0xFF1C1C1C),
                     modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(Color.White).padding(horizontal = 8.dp, vertical = 2.dp),
                 )
                 Text(post.headline, style = MaterialTheme.typography.titleLargeEmphasized, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(
-                    stringResource(R.string.jav_read_meta, post.published, post.readMinutes),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Color.White.copy(alpha = 0.75f),
-                )
+                Text(post.published, style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.75f))
             }
         }
     }
 }
 
-/** A Trending story (Figma "Story"): 220 × 124 image, the category, one line of headline. */
+/** A story row: category · date, the headline, the summary, and a 92 × 72 thumbnail. */
 @Composable
-private fun TrendingStory(post: NewsPost, onClick: () -> Unit) {
-    Column(Modifier.width(220.dp).clickable(onClick = onClick), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        val shape = MaterialTheme.shapes.largeIncreased
-        CoverImage(
-            post.imageUrl, null,
-            Modifier.fillMaxWidth().height(124.dp).border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape),
-            shape = shape,
-        )
-        CategoryLabel(post.category)
-        Text(post.headline, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
-}
-
-@Composable
-private fun CategoryLabel(category: NewsCategory) = Text(
-    stringResource(category.label()).uppercase(),
-    style = MaterialTheme.typography.labelSmallEmphasized,
-    color = MaterialTheme.colorScheme.onSurfaceVariant,
-)
-
-/** A Today row (Figma "News/…"): category, headline, when · read time, and a 92 × 72 thumbnail. */
-@Composable
-private fun NewsRow(post: NewsPost, onClick: () -> Unit) = SegmentedListItem(
+private fun NewsRow(post: NewsPost, position: SegmentPosition, onClick: () -> Unit, modifier: Modifier) = SegmentedListItem(
     headline = post.headline,
-    overline = stringResource(post.category.label()).uppercase(),
-    supporting = stringResource(R.string.jav_read_meta, post.published, post.readMinutes),
+    overline = "${post.category.text().uppercase()} · ${post.published}",
+    supporting = post.summary.ifBlank { null },
     onClick = onClick,
-    headlineMaxLines = 1,
+    modifier = modifier,
+    position = position,
     trailing = {
         val shape = RoundedCornerShape(14.dp)
         CoverImage(
@@ -282,13 +267,12 @@ fun JavNewsPostRoute(id: String, shell: ShellActions, contentPadding: PaddingVal
         contentPadding = contentPadding,
         onBack = shell::back,
         onShare = { p ->
-            val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "${p.headline}\n$NEWS_URL")
+            val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "${p.headline}\n${p.url ?: NEWS_URL}")
             context.startActivity(Intent.createChooser(send, null))
         },
-        onSource = { uri.openUri(NEWS_URL) },
+        onSource = { p -> uri.openUri(p.url ?: NEWS_URL) },
         onMovie = { shell.open(Route.Movie(it)) },
         onIdol = { shell.open(Route.Idol(it)) },
-        onStudio = { shell.open(Route.MovieList("studio:$it")) },
     )
 }
 
@@ -298,17 +282,19 @@ private val HERO_HEIGHT = 300.dp
 /** Body text scales the Text button steps through. */
 private val TextScales = listOf(1f, 1.15f, 1.3f)
 
-/** Figma 3.2 News post (28:3458): the hero, the story, what it mentions, and a floating toolbar. */
+/**
+ * 3.2 News post: the hero, category, headline and date, the intro, then the weekly ranking as numbered rows that open
+ * the movie (3.6) or the idol (3.9). A post with no ranking offers to read it on the source.
+ */
 @Composable
 fun JavNewsPostScreen(
     post: Load<NewsPost>,
     contentPadding: PaddingValues,
     onBack: () -> Unit,
     onShare: (NewsPost) -> Unit,
-    onSource: () -> Unit,
+    onSource: (NewsPost) -> Unit,
     onMovie: (String) -> Unit,
     onIdol: (String) -> Unit,
-    onStudio: (String) -> Unit,
     onRetry: () -> Unit = {},
 ) {
     var saved by rememberSaveable { mutableStateOf(false) }
@@ -335,15 +321,12 @@ fun JavNewsPostScreen(
                 EchoIconButton(EchoIcons.Share, stringResource(R.string.jav_share), { onShare(p) }, style = IconButtonStyle.Tonal)
             }
             Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(EchoSpacing.s)) {
-                    Text(
-                        stringResource(p.category.label()).uppercase(),
-                        style = MaterialTheme.typography.labelSmallEmphasized,
-                        color = colors.onPrimary,
-                        modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(colors.primary).padding(horizontal = 10.dp, vertical = 4.dp),
-                    )
-                    Text(stringResource(R.string.jav_read_minutes, p.readMinutes), style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
-                }
+                Text(
+                    p.category.text().uppercase(),
+                    style = MaterialTheme.typography.labelSmallEmphasized,
+                    color = colors.onPrimary,
+                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(colors.primary).padding(horizontal = 10.dp, vertical = 4.dp),
+                )
                 Text(p.headline, style = MaterialTheme.typography.headlineMediumEmphasized)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     CoverImage(null, null, Modifier.size(32.dp), shape = RoundedCornerShape(16.dp))
@@ -353,20 +336,17 @@ fun JavNewsPostScreen(
                     }
                 }
             }
-            p.body.take(2).forEach { Paragraph(it, bodyStyle) }
-            p.pullQuote?.let { quote ->
-                Row(Modifier.padding(horizontal = 20.dp).height(androidx.compose.foundation.layout.IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Box(Modifier.width(4.dp).fillMaxSize().clip(RoundedCornerShape(2.dp)).background(colors.primary))
-                    Text("“$quote”", style = MaterialTheme.typography.titleLarge)
+            p.intro.ifBlank { p.summary }.takeIf { it.isNotBlank() }?.let { Text(it, style = bodyStyle, modifier = Modifier.padding(horizontal = 20.dp)) }
+            if (p.ranked.isNotEmpty()) {
+                SegmentedList(Modifier.padding(top = EchoSpacing.s)) {
+                    p.ranked.forEach { entry -> item { RankedRow(entry, onMovie, onIdol) } }
                 }
+            } else {
+                EchoButton(
+                    stringResource(R.string.jav_read_on_site), { onSource(p) },
+                    Modifier.padding(horizontal = 20.dp), style = ButtonStyle.Tonal, icon = EchoIcons.OpenInNew,
+                )
             }
-            Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                val shape = MaterialTheme.shapes.largeIncreased
-                CoverImage(null, null, Modifier.fillMaxWidth().height(200.dp).border(1.dp, colors.outlineVariant, shape), shape = shape)
-                p.caption?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant) }
-            }
-            p.body.drop(2).forEach { Paragraph(it, bodyStyle) }
-            Mentioned(p, onMovie, onIdol, onStudio)
         }
         // The hero sits under the status bar; once it scrolls away, a surface strip keeps the text off the clock.
         val heroPx = with(androidx.compose.ui.platform.LocalDensity.current) { HERO_HEIGHT.toPx() }
@@ -384,33 +364,41 @@ fun JavNewsPostScreen(
                 if (saved) EchoIcons.BookmarkFilled else EchoIcons.Bookmark, { saved = !saved }, selected = saved,
             )
             ToolbarAction(stringResource(R.string.jav_text_size), EchoIcons.FormatSize, { scale = (scale + 1) % TextScales.size })
-            ToolbarAction(stringResource(R.string.jav_source), EchoIcons.OpenInNew, onSource)
+            ToolbarAction(stringResource(R.string.jav_source), EchoIcons.OpenInNew, { onSource(p) })
         }
     }
 }
 
+/** A ranking row: the place, the cover (or photo), the DVD ID (or name) and the studio (or age). */
 @Composable
-private fun Paragraph(text: String, style: androidx.compose.ui.text.TextStyle) =
-    Text(text, style = style, modifier = Modifier.padding(horizontal = 20.dp))
-
-/** "Mentioned in this story": the movie code, the idol (with a photo) and the studio. */
-@Composable
-private fun Mentioned(post: NewsPost, onMovie: (String) -> Unit, onIdol: (String) -> Unit, onStudio: (String) -> Unit) {
-    if (post.movieId == null && post.idolId == null && post.studio == null) return
-    Column {
-        Text(
-            stringResource(R.string.jav_news_mentioned).uppercase(),
-            style = MaterialTheme.typography.labelMediumEmphasized,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = 20.dp, top = EchoSpacing.m, bottom = EchoSpacing.xs),
-        )
-        val chips = listOfNotNull(
-            post.movieId?.let { id -> ChipSpec(post.movieCode ?: id, EchoIcons.ContentCopy) to { onMovie(id) } },
-            post.idolId?.let { id -> ChipSpec(post.idolName ?: id, EchoIcons.Person) to { onIdol(id) } },
-            post.studio?.let { ChipSpec(it, EchoIcons.OpenInNew) to { onStudio(it) } },
-        )
-        ChipRow(chips.map { it.first }, onClick = { chips[it].second() }, style = ChipStyle.Assist)
+private fun RankedRow(entry: RankedEntry, onMovie: (String) -> Unit, onIdol: (String) -> Unit) {
+    val (headline, supporting, image) = when (entry) {
+        is RankedEntry.MovieEntry -> Triple(entry.movie.code.ifBlank { entry.movie.title }, entry.movie.studio.ifBlank { null }, entry.movie.coverUrl)
+        is RankedEntry.IdolEntry -> Triple(entry.idol.name, entry.idol.age?.let { stringResource(R.string.jav_age, it) }, entry.idol.imageUrl)
     }
+    SegmentedListItem(
+        headline = headline,
+        supporting = supporting,
+        onClick = {
+            when (entry) {
+                is RankedEntry.MovieEntry -> onMovie(entry.movie.id)
+                is RankedEntry.IdolEntry -> onIdol(entry.idol.id)
+            }
+        },
+        leading = {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(EchoSpacing.m)) {
+                Text(
+                    entry.rank.toString(),
+                    style = MaterialTheme.typography.titleLargeEmphasized,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.width(28.dp),
+                )
+                val shape = RoundedCornerShape(10.dp)
+                val size = if (entry is RankedEntry.MovieEntry) Modifier.size(84.dp, 56.dp) else Modifier.size(48.dp, 64.dp)
+                CoverImage(image, null, size.border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape), shape = shape)
+            }
+        },
+    )
 }
 
 // Previews -----------------------------------------------------------------------------------------------------------
@@ -420,11 +408,22 @@ private fun Mentioned(post: NewsPost, onMovie: (String) -> Unit, onIdol: (String
 private fun JavNewsScreenPreview(@PreviewParameter(EchoPreviewThemes::class) theme: EchoPreviewTheme) = EchoTheme(theme.config) {
     Surface {
         JavNewsScreen(
-            state = JavNewsUiState(news = Load.Content(FakeCatalog.news)),
+            state = JavNewsUiState(news = loaded(FakeCatalog.news)),
             header = {
                 JavHeader(JavTab.NEWS, "javdatabase", EchoIcons.Movie, "P", onSearch = {}, onSwitchSource = {}, onProfile = {}, onTab = {})
             },
-            contentPadding = PaddingValues(), onCategory = {}, onRetry = {}, onPost = {}, onTrending = {},
+            contentPadding = PaddingValues(), onCategory = {}, onRetry = {}, onPost = {},
+        )
+    }
+}
+
+@EchoScreenPreviews
+@Composable
+private fun JavNewsPostScreenPreview(@PreviewParameter(EchoPreviewThemes::class) theme: EchoPreviewTheme) = EchoTheme(theme.config) {
+    Surface {
+        JavNewsPostScreen(
+            post = Load.Content(FakeCatalog.news.first()),
+            contentPadding = PaddingValues(), onBack = {}, onShare = {}, onSource = {}, onMovie = {}, onIdol = {},
         )
     }
 }

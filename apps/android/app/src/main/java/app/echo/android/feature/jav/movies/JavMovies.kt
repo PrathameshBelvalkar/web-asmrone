@@ -1,18 +1,12 @@
 package app.echo.android.feature.jav.movies
 
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
@@ -21,12 +15,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.PreviewParameter
 import androidx.lifecycle.ViewModel
@@ -35,11 +27,18 @@ import androidx.lifecycle.viewModelScope
 import app.echo.android.R
 import app.echo.android.feature.jav.JavHeader
 import app.echo.android.feature.jav.JavTab
+import app.echo.android.feature.jav.PagedMovieGrid
+import app.echo.android.feature.jav.loaded
+import app.echo.android.ui.PagedItems
+import app.echo.android.ui.PagedLoader
+import app.echo.data.model.MovieKind
+import app.echo.data.model.MovieOrder
+import app.echo.data.model.Paged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
 import app.echo.android.feature.jav.fullWidth
 import app.echo.android.feature.jav.gridPadding
-import app.echo.android.feature.jav.movieCount
-import app.echo.android.feature.jav.movieItems
-import app.echo.android.feature.manga.LoadFallback
 import app.echo.android.navigation.Route
 import app.echo.android.navigation.ShellActions
 import app.echo.android.ui.echoViewModel
@@ -52,17 +51,12 @@ import app.echo.data.repository.JavRepository
 import app.echo.data.repository.Load
 import app.echo.data.repository.SettingsRepository
 import app.echo.data.repository.map
-import app.echo.designsystem.component.m3e.ButtonStyle
 import app.echo.designsystem.component.m3e.ChipRow
 import app.echo.designsystem.component.m3e.ChipSpec
 import app.echo.designsystem.component.m3e.ConnectedButtonGroup
 import app.echo.designsystem.component.m3e.ConnectedOption
-import app.echo.designsystem.component.m3e.CoverGrid
-import app.echo.designsystem.component.m3e.EchoButton
 import app.echo.designsystem.component.m3e.EchoFlexibleAppBar
 import app.echo.designsystem.component.m3e.EchoIconButton
-import app.echo.designsystem.component.m3e.EchoSheet
-import app.echo.designsystem.component.m3e.IconButtonStyle
 import app.echo.designsystem.icon.EchoIcons
 import app.echo.designsystem.preview.EchoPreviewTheme
 import app.echo.designsystem.preview.EchoPreviewThemes
@@ -73,27 +67,17 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 
-/** Censored · Uncensored (3.3, 3.4 filter, 3.11). */
-enum class Censorship { CENSORED, UNCENSORED }
-
-/** The 3.4 / 3.5 sorts. */
-enum class MovieSort { NEWEST, MOST_VIEWED, TOP_RATED }
-
-fun List<Movie>.sortedBy(sort: MovieSort): List<Movie> = when (sort) {
-    MovieSort.NEWEST -> sortedByDescending { it.releaseDate }
-    MovieSort.MOST_VIEWED -> sortedByDescending { it.views }
-    MovieSort.TOP_RATED -> sortedByDescending { it.rating }
-}
+/** Censored · Uncensored (3.3, 3.4, 3.11). */
+typealias Censorship = MovieKind
 
 @Composable
-private fun MovieSort.label(): String = stringResource(
+private fun MovieOrder.label(): String = stringResource(
     when (this) {
-        MovieSort.NEWEST -> R.string.jav_newest
-        MovieSort.MOST_VIEWED -> R.string.jav_most_viewed
-        MovieSort.TOP_RATED -> R.string.jav_top_rated
+        MovieOrder.NEWEST -> R.string.jav_newest
+        MovieOrder.MOST_FAVORITED -> R.string.jav_most_favorited
+        MovieOrder.TOP_RATED -> R.string.jav_top_rated
     },
 )
 
@@ -104,42 +88,58 @@ data class JavLatestUiState(
     val upcoming: Boolean = false,
     /** S.5 "Hide upcoming movies": the Upcoming chip goes. */
     val hideUpcoming: Boolean = false,
-    val movies: Load<List<Movie>> = Load.Loading,
+    val movies: PagedItems<Movie> = PagedItems(),
 )
 
 class JavLatestViewModel(jav: JavRepository, settings: SettingsRepository) : ViewModel() {
     private val censorship = MutableStateFlow(Censorship.CENSORED)
     private val upcoming = MutableStateFlow(false)
+    private val hide = settings.settings.map { it.jav.hideUpcoming }.distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    private val loader = PagedLoader(viewModelScope, Movie::id) { page ->
+        jav.latest(censorship.value, upcoming.value && !hide.value, page)
+    }
 
-    val state: StateFlow<JavLatestUiState> = combine(jav.latest(), settings.settings, censorship, upcoming) { load, s, c, up ->
-        val hide = s.jav.hideUpcoming
-        val showUpcoming = up && !hide
-        JavLatestUiState(
-            censorship = c, upcoming = showUpcoming, hideUpcoming = hide,
-            movies = load.map { list ->
-                list.filter { it.upcoming == showUpcoming && it.censored == (c == Censorship.CENSORED) }
-            },
-        )
+    val state: StateFlow<JavLatestUiState> = combine(censorship, upcoming, hide, loader.state) { c, up, h, movies ->
+        JavLatestUiState(c, up && !h, h, movies)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), JavLatestUiState())
 
-    fun setCensorship(value: Censorship) { censorship.value = value }
-    fun setUpcoming(value: Boolean) { upcoming.value = value }
+    init {
+        // Loads now, and again when S.5 hides upcoming movies while they show.
+        viewModelScope.launch { hide.collect { loader.restart() } }
+    }
+
+    fun setCensorship(value: Censorship) {
+        if (value == censorship.value) return
+        censorship.value = value
+        loader.restart()
+    }
+
+    fun setUpcoming(value: Boolean) {
+        if (value == upcoming.value) return
+        upcoming.value = value
+        loader.restart()
+    }
+
+    fun retry() = loader.restart()
+    fun more() = loader.more()
+    fun retryMore() = loader.retryMore()
 }
 
 @Composable
 fun JavLatestRoute(shell: ShellActions, source: Source, contentPadding: PaddingValues) {
-    // Try again builds a fresh ViewModel, which loads again.
-    var attempt by rememberSaveable { mutableIntStateOf(0) }
-    val vm = echoViewModel(key = "latest-$attempt") { JavLatestViewModel(it.jav, it.settings) }
+    val vm = echoViewModel(key = "latest") { JavLatestViewModel(it.jav, it.settings) }
     val state by vm.state.collectAsStateWithLifecycle()
     JavLatestScreen(
-        onRetry = { attempt++ },
         state = state,
         header = { JavHeader(JavTab.LATEST, shell, source) },
         contentPadding = contentPadding,
         onCensorship = vm::setCensorship,
         onUpcoming = vm::setUpcoming,
         onMovie = { shell.open(Route.Movie(it)) },
+        onRetry = vm::retry,
+        onMore = vm::more,
+        onRetryMore = vm::retryMore,
     )
 }
 
@@ -153,6 +153,8 @@ fun JavLatestScreen(
     onUpcoming: (Boolean) -> Unit,
     onMovie: (String) -> Unit,
     onRetry: () -> Unit = {},
+    onMore: () -> Unit = {},
+    onRetryMore: () -> Unit = {},
 ) {
     Column(Modifier.fillMaxSize().testTag("screen:3.3")) {
         header()
@@ -165,7 +167,7 @@ fun JavLatestScreen(
             chips = chips, onClick = { onUpcoming(it == 1) }, selected = setOf(if (state.upcoming) 1 else 0),
             modifier = Modifier.padding(vertical = EchoSpacing.xs + EchoSpacing.xxs),
         )
-        MovieGrid(state.movies, contentPadding, onMovie, onRetry = onRetry)
+        PagedMovieGrid(state.movies, contentPadding, onMovie, onMore, onRetryMore, onRetry)
     }
 }
 
@@ -178,166 +180,163 @@ fun CensorshipGroup(selected: Censorship, onSelect: (Censorship) -> Unit, modifi
     modifier = modifier.fillMaxWidth().padding(horizontal = EchoSpacing.screenMargin, vertical = EchoSpacing.s),
 )
 
-/** Two columns of movie cards, or the load state. */
-@Composable
-private fun MovieGrid(
-    movies: Load<List<Movie>>,
-    contentPadding: PaddingValues,
-    onMovie: (String) -> Unit,
-    modifier: Modifier = Modifier,
-    top: (androidx.compose.foundation.lazy.grid.LazyGridScope.() -> Unit)? = null,
-    onRetry: () -> Unit = {},
-) {
-    CoverGrid(columns = 2, modifier = modifier.fillMaxSize(), contentPadding = gridPadding(contentPadding)) {
-        top?.invoke(this)
-        when (movies) {
-            is Load.Content -> movieItems(movies.value, onMovie)
-            else -> fullWidth("state") { LoadFallback(movies, onRetry = onRetry) }
-        }
-    }
-}
-
 // 3.4 Movies ---------------------------------------------------------------------------------------------------------
 
 data class JavMoviesUiState(
-    val sort: MovieSort = MovieSort.NEWEST,
-    /** Null: both. */
-    val censorship: Censorship? = null,
-    val movies: Load<List<Movie>> = Load.Loading,
+    val order: MovieOrder = MovieOrder.NEWEST,
+    val censorship: Censorship = Censorship.CENSORED,
+    val movies: PagedItems<Movie> = PagedItems(),
 )
 
 class JavMoviesViewModel(jav: JavRepository) : ViewModel() {
-    private val sort = MutableStateFlow(MovieSort.NEWEST)
-    private val censorship = MutableStateFlow<Censorship?>(null)
+    private val order = MutableStateFlow(MovieOrder.NEWEST)
+    private val censorship = MutableStateFlow(Censorship.CENSORED)
+    private val loader = PagedLoader(viewModelScope, Movie::id) { page -> jav.movies(censorship.value, order.value, page) }
 
-    val state: StateFlow<JavMoviesUiState> = combine(jav.movies(0), sort, censorship) { load, s, c ->
-        JavMoviesUiState(
-            s, c,
-            load.map { list -> list.filter { c == null || it.censored == (c == Censorship.CENSORED) }.sortedBy(s) },
-        )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), JavMoviesUiState())
+    val state: StateFlow<JavMoviesUiState> = combine(order, censorship, loader.state) { o, c, movies -> JavMoviesUiState(o, c, movies) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), JavMoviesUiState())
 
-    fun setSort(value: MovieSort) { sort.value = value }
-    fun setCensorship(value: Censorship?) { censorship.value = value }
+    init { loader.restart() }
+
+    fun setOrder(value: MovieOrder) {
+        if (value == order.value) return
+        order.value = value
+        loader.restart()
+    }
+
+    fun setCensorship(value: Censorship) {
+        if (value == censorship.value) return
+        censorship.value = value
+        loader.restart()
+    }
+
+    fun retry() = loader.restart()
+    fun more() = loader.more()
+    fun retryMore() = loader.retryMore()
 }
 
 @Composable
 fun JavMoviesRoute(shell: ShellActions, source: Source, contentPadding: PaddingValues) {
-    // Try again builds a fresh ViewModel, which loads again.
-    var attempt by rememberSaveable { mutableIntStateOf(0) }
-    val vm = echoViewModel(key = "movies-$attempt") { JavMoviesViewModel(it.jav) }
+    val vm = echoViewModel(key = "movies") { JavMoviesViewModel(it.jav) }
     val state by vm.state.collectAsStateWithLifecycle()
     JavMoviesScreen(
-        onRetry = { attempt++ },
         state = state,
         header = { JavHeader(JavTab.MOVIES, shell, source) },
         contentPadding = contentPadding,
-        onSort = vm::setSort,
+        onOrder = vm::setOrder,
         onCensorship = vm::setCensorship,
         onMovie = { shell.open(Route.Movie(it)) },
+        onRetry = vm::retry,
+        onMore = vm::more,
+        onRetryMore = vm::retryMore,
     )
 }
 
-/** Figma 3.4 Movies (28:3670): Newest · Most viewed · Top rated and a filter button over the grid. */
+/** 3.4 Movies: Censored · Uncensored, then Newest · Most favorited · Top rated (the source's sorts) over the grid. */
 @Composable
 fun JavMoviesScreen(
     state: JavMoviesUiState,
     header: @Composable () -> Unit,
     contentPadding: PaddingValues,
-    onSort: (MovieSort) -> Unit,
-    onCensorship: (Censorship?) -> Unit,
+    onOrder: (MovieOrder) -> Unit,
+    onCensorship: (Censorship) -> Unit,
     onMovie: (String) -> Unit,
     onRetry: () -> Unit = {},
+    onMore: () -> Unit = {},
+    onRetryMore: () -> Unit = {},
 ) {
-    var filtering by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().testTag("screen:3.4")) {
         header()
-        Row(Modifier.fillMaxWidth().padding(end = EchoSpacing.m), verticalAlignment = Alignment.CenterVertically) {
-            ChipRow(
-                chips = MovieSort.entries.map { ChipSpec(it.label()) },
-                onClick = { onSort(MovieSort.entries[it]) },
-                selected = setOf(state.sort.ordinal),
-                modifier = Modifier.weight(1f).padding(vertical = EchoSpacing.xs + EchoSpacing.xxs),
-            )
-            EchoIconButton(
-                EchoIcons.Tune, stringResource(R.string.jav_filters), { filtering = true },
-                style = IconButtonStyle.Tonal, checked = state.censorship != null,
-            )
-        }
-        MovieGrid(state.movies, contentPadding, onMovie, onRetry = onRetry)
-    }
-    if (filtering) {
-        EchoSheet(onDismiss = { filtering = false }, title = stringResource(R.string.jav_filters)) {
-            // All · Censored · Uncensored; applies straight away.
-            ConnectedButtonGroup(
-                options = listOf(
-                    ConnectedOption(stringResource(R.string.jav_all)),
-                    ConnectedOption(stringResource(R.string.jav_censored)),
-                    ConnectedOption(stringResource(R.string.jav_uncensored)),
-                ),
-                selected = state.censorship?.let { it.ordinal + 1 } ?: 0,
-                onSelect = { i -> onCensorship(if (i == 0) null else Censorship.entries[i - 1]) },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = EchoSpacing.screenMargin).padding(bottom = EchoSpacing.xxl),
-            )
-        }
+        CensorshipGroup(state.censorship, onCensorship)
+        ChipRow(
+            chips = MovieOrder.entries.map { ChipSpec(it.label()) },
+            onClick = { onOrder(MovieOrder.entries[it]) },
+            selected = setOf(state.order.ordinal),
+            modifier = Modifier.padding(vertical = EchoSpacing.xs + EchoSpacing.xxs),
+        )
+        PagedMovieGrid(state.movies, contentPadding, onMovie, onMore, onRetryMore, onRetry)
     }
 }
 
 // 3.5 Movie list -----------------------------------------------------------------------------------------------------
 
-class JavMovieListViewModel(filter: String, jav: JavRepository) : ViewModel() {
-    private val sort = MutableStateFlow(MovieSort.NEWEST)
-    val sortState: StateFlow<MovieSort> = sort
-    val list: StateFlow<Load<MovieList>> = combine(jav.movieList(filter), sort) { load, s ->
-        load.map { it.copy(movies = it.movies.sortedBy(s)) }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Load.Loading)
+/** 3.5: the list's name and kind (from its first page) and its movies. */
+data class JavMovieListUiState(val title: String? = null, val kind: MovieListKind? = null, val movies: PagedItems<Movie> = PagedItems())
 
-    fun setSort(value: MovieSort) { sort.value = value }
+class JavMovieListViewModel(filter: String, jav: JavRepository) : ViewModel() {
+    private val heading = MutableStateFlow<Pair<String, MovieListKind>?>(null)
+    private val loader = PagedLoader(viewModelScope, Movie::id) { page ->
+        jav.movieList(filter, page).map { load ->
+            if (load is Load.Content) heading.value = load.value.title to load.value.kind
+            load.map { it.movies }
+        }
+    }
+    val state: StateFlow<JavMovieListUiState> = combine(heading, loader.state) { h, movies -> JavMovieListUiState(h?.first, h?.second, movies) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), JavMovieListUiState())
+
+    init { loader.restart() }
+
+    fun retry() = loader.restart()
+    fun more() = loader.more()
+    fun retryMore() = loader.retryMore()
 }
 
-private const val SITE = "https://www.javdatabase.com/"
+private const val SITE = "https://www.javdatabase.com"
+
+/** The list on the source: `studio:s1` → …/studios/s1/. */
+fun movieListUrl(filter: String): String {
+    val (by, slug) = filter.split(':', limit = 2).let { it[0] to it.getOrElse(1) { "" } }
+    return when (by) {
+        "genre", "studio", "director" -> "$SITE/${by}s/$slug/"
+        else -> "$SITE/"
+    }
+}
 
 @Composable
 fun JavMovieListRoute(filter: String, shell: ShellActions, contentPadding: PaddingValues) {
-    // Try again builds a fresh ViewModel, which loads again.
-    var attempt by rememberSaveable { mutableIntStateOf(0) }
-    val vm = echoViewModel(key = "list-$filter-$attempt") { JavMovieListViewModel(filter, it.jav) }
-    val list by vm.list.collectAsStateWithLifecycle()
-    val sort by vm.sortState.collectAsStateWithLifecycle()
+    val vm = echoViewModel(key = "list-$filter") { JavMovieListViewModel(filter, it.jav) }
+    val state by vm.state.collectAsStateWithLifecycle()
     val uri = LocalUriHandler.current
     JavMovieListScreen(
-        onRetry = { attempt++ },
-        list = list,
-        sort = sort,
+        state = state,
         contentPadding = contentPadding,
         onBack = shell::back,
         onSearch = { shell.open(Route.JavSearch) },
-        onOpenSite = { uri.openUri(SITE) },
-        onSort = vm::setSort,
+        onOpenSite = { uri.openUri(movieListUrl(filter)) },
         onMovie = { shell.open(Route.Movie(it)) },
+        onRetry = vm::retry,
+        onMore = vm::more,
+        onRetryMore = vm::retryMore,
     )
 }
 
-/** Figma 3.5 Movie list (28:3780): a studio's, genre's or director's movies, with a sort menu. */
+/** Figma 3.5 Movie list (28:3780): a studio's, genre's or director's movies, newest first (the source has no other order). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun JavMovieListScreen(
-    list: Load<MovieList>,
-    sort: MovieSort,
+    state: JavMovieListUiState,
     contentPadding: PaddingValues,
     onBack: () -> Unit,
     onSearch: () -> Unit,
     onOpenSite: () -> Unit,
-    onSort: (MovieSort) -> Unit,
     onMovie: (String) -> Unit,
     onRetry: () -> Unit = {},
+    onMore: () -> Unit = {},
+    onRetryMore: () -> Unit = {},
 ) {
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
-    val loaded = list as? Load.Content
     Column(Modifier.fillMaxSize().nestedScroll(scroll.nestedScrollConnection).testTag("screen:3.5")) {
         EchoFlexibleAppBar(
-            title = loaded?.value?.title ?: stringResource(R.string.jav_list_all),
-            subtitle = loaded?.value?.let { listSubtitle(it) },
+            title = state.title ?: "",
+            subtitle = state.kind?.let {
+                stringResource(
+                    when (it) {
+                        MovieListKind.STUDIO -> R.string.jav_studio
+                        MovieListKind.GENRE -> R.string.jav_genre
+                        MovieListKind.DIRECTOR -> R.string.jav_director
+                    },
+                )
+            },
             onBack = onBack,
             scrollBehavior = scroll,
             actions = {
@@ -345,46 +344,7 @@ fun JavMovieListScreen(
                 EchoIconButton(EchoIcons.OpenInNew, stringResource(R.string.jav_open_site), onOpenSite)
             },
         )
-        MovieGrid(
-            movies = list.map { it.movies },
-            contentPadding = contentPadding,
-            onMovie = onMovie,
-            top = { fullWidth("sort") { SortMenu(sort, onSort) } },
-            onRetry = onRetry,
-        )
-    }
-}
-
-@Composable
-private fun listSubtitle(list: MovieList): String {
-    val count = movieCount(list.count)
-    return when (list.kind) {
-        MovieListKind.STUDIO -> stringResource(R.string.jav_list_studio, count)
-        MovieListKind.GENRE -> stringResource(R.string.jav_list_genre, count)
-        MovieListKind.DIRECTOR -> stringResource(R.string.jav_list_director, count)
-        MovieListKind.ALL -> count
-    }
-}
-
-/** "⌄ Newest" (Tonal, S) and its menu. */
-@Composable
-private fun SortMenu(sort: MovieSort, onSort: (MovieSort) -> Unit) {
-    var open by rememberSaveable { mutableStateOf(false) }
-    Box(Modifier.padding(bottom = EchoSpacing.s)) {
-        EchoButton(sort.label(), { open = true }, style = ButtonStyle.Tonal, icon = EchoIcons.ExpandMore)
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            MovieSort.entries.forEach { s ->
-                DropdownMenuItem(
-                    text = { Text(s.label()) },
-                    onClick = { onSort(s); open = false },
-                    leadingIcon = if (s == sort) {
-                        { Icon(painterResource(EchoIcons.Check), null) }
-                    } else {
-                        null
-                    },
-                )
-            }
-        }
+        PagedMovieGrid(state.movies, contentPadding, onMovie, onMore, onRetryMore, onRetry)
     }
 }
 
@@ -395,7 +355,7 @@ private fun SortMenu(sort: MovieSort, onSort: (MovieSort) -> Unit) {
 private fun JavLatestScreenPreview(@PreviewParameter(EchoPreviewThemes::class) theme: EchoPreviewTheme) = EchoTheme(theme.config) {
     Surface {
         JavLatestScreen(
-            state = JavLatestUiState(movies = Load.Content(FakeCatalog.movies.filter { !it.upcoming && it.censored }.take(6))),
+            state = JavLatestUiState(movies = loaded(FakeCatalog.movies.filter { !it.upcoming && it.censored }.take(6))),
             header = { JavHeader(JavTab.LATEST, "javdatabase", EchoIcons.Movie, "P", {}, {}, {}, {}) },
             contentPadding = PaddingValues(), onCensorship = {}, onUpcoming = {}, onMovie = {},
         )
@@ -404,13 +364,23 @@ private fun JavLatestScreenPreview(@PreviewParameter(EchoPreviewThemes::class) t
 
 @EchoScreenPreviews
 @Composable
+private fun JavMoviesScreenPreview(@PreviewParameter(EchoPreviewThemes::class) theme: EchoPreviewTheme) = EchoTheme(theme.config) {
+    Surface {
+        JavMoviesScreen(
+            state = JavMoviesUiState(order = MovieOrder.MOST_FAVORITED, movies = loaded(FakeCatalog.movies.filter { !it.upcoming }.take(6))),
+            header = { JavHeader(JavTab.MOVIES, "javdatabase", EchoIcons.Movie, "P", {}, {}, {}, {}) },
+            contentPadding = PaddingValues(), onOrder = {}, onCensorship = {}, onMovie = {},
+        )
+    }
+}
+
+@EchoScreenPreviews
+@Composable
 private fun JavMovieListScreenPreview(@PreviewParameter(EchoPreviewThemes::class) theme: EchoPreviewTheme) = EchoTheme(theme.config) {
     Surface {
-        val movies = FakeCatalog.movies.take(6)
         JavMovieListScreen(
-            list = Load.Content(MovieList("Example Studio", MovieListKind.STUDIO, 1284, movies)),
-            sort = MovieSort.NEWEST, contentPadding = PaddingValues(),
-            onBack = {}, onSearch = {}, onOpenSite = {}, onSort = {}, onMovie = {},
+            state = JavMovieListUiState("Example Studio", MovieListKind.STUDIO, loaded(FakeCatalog.movies.take(6), hasMore = true)),
+            contentPadding = PaddingValues(), onBack = {}, onSearch = {}, onOpenSite = {}, onMovie = {},
         )
     }
 }

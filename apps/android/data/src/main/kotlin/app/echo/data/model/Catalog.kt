@@ -128,90 +128,156 @@ enum class TagSort { AZ, POPULAR }
 
 // JAV -----------------------------------------------------------------------------------------------------------
 
+/**
+ * A movie, on a card or on its page (3.6). On a card only the first fields are set; the page fills the rest. Real ids
+ * are `<kind>:<slug>` (`censored:savr-1268`), so a saved movie opens again.
+ */
 data class Movie(
     val id: String,
+    /** `SAVR-1268`; "" for uncensored movies, which have none. */
     val code: String,
     val title: String,
+    /** The studio's name, or "" when the source doesn't say. */
     val studio: String,
+    /** `YYYY-MM-DD`, or "" when the source doesn't say. */
     val releaseDate: String,
-    val durationMin: Int,
+    val durationMin: Int? = null,
     val idols: List<String> = emptyList(),
     val genres: List<String> = emptyList(),
     val coverUrl: String? = null,
+    /** Sample stills, small; [sampleFull] are the same stills full size. */
     val sampleImages: List<String?> = emptyList(),
-    val director: String = "Director Name",
-    /** 3.3 / 3.11 Censored · Uncensored. */
+    val director: String? = null,
+    /** 3.3 / 3.4 / 3.11 Censored · Uncensored. */
     val censored: Boolean = true,
-    /** Announced but not out yet (3.3 Upcoming, 3.9 Upcoming); hidden when S.5 "Hide upcoming movies" is on. */
+    /** Announced but not out yet (3.3 Upcoming); hidden when S.5 "Hide upcoming movies" is on. */
     val upcoming: Boolean = false,
-    /** For the 3.4 sorts Most viewed and Top rated. */
+    /** For the fake catalogue's sorts (Most favorited, Top rated). */
     val views: Int = 0,
     val rating: Float = 0f,
-    /** The stream 3.7 plays (HLS or a progressive file); null when there's nothing to watch yet (upcoming). */
+    /** The fake catalogue's stand-in stream; real streams come from [app.echo.data.repository.JavRepository.stream]. */
     val videoUrl: String? = null,
     /** The movie's address on the source (`savr-1268`); with [kind] it opens the movie again. */
     val slug: String = id,
     /** `SAVR-1268`; uncensored movies have none. jav.guru streams are looked up by it. */
     val dvdId: String? = code.ifBlank { null },
+    /** 3.5 list filters: `studio:<slug>`, `director:<slug>`. */
+    val studioId: String? = null,
+    val directorId: String? = null,
+    /** The genres with their 3.5 list filters (`genre:<slug>`). */
+    val genreTags: List<Tag> = emptyList(),
+    /** The cast, with photos when the source has them. */
+    val cast: List<Idol> = emptyList(),
+    val sampleFull: List<String> = emptyList(),
+    /** The trailer on the studio's host; the player loads it directly. */
+    val trailerUrl: String? = null,
+    val coverFullUrl: String? = null,
+    val series: String? = null,
+    /** "More like this" from the source. */
+    val similar: List<Movie> = emptyList(),
 ) {
     val kind: MovieKind get() = if (censored) MovieKind.CENSORED else MovieKind.UNCENSORED
 }
 
 enum class MovieKind { CENSORED, UNCENSORED }
 
+/** The 3.4 sorts (the source's: release date, most favorited, top rated). */
+enum class MovieOrder { NEWEST, MOST_FAVORITED, TOP_RATED }
+
 data class Idol(
     val id: String,
     val name: String,
-    val movieCount: Int,
+    /** How many movies, when the source says (fake catalogue only). */
+    val movieCount: Int = 0,
     val imageUrl: String? = null,
-    val debutYear: Int = 2021,
-    val active: Boolean = true,
-    val agency: String = "Agency A",
+    val debutYear: Int? = null,
+    val age: Int? = null,
     /** Cup size (`g`), for the 3.8 filter; null when the source doesn't say. */
     val cup: String? = null,
 )
 
-/** 3.8 idol filters, as the source's facets (javdatabase: content type, age group, cup, body, hair). */
-enum class IdolFacet { CONTENT_TYPE, AGE_GROUP, CUP_SIZE, BODY_TYPE, HAIR_LENGTH, HAIR_COLOR }
+/** 3.9: an idol's profile and one page of her movies. */
+data class IdolProfile(
+    val idol: Idol,
+    val photoFullUrl: String? = null,
+    val nameJapanese: String? = null,
+    val altNames: List<String> = emptyList(),
+    /** `YYYY-MM-DD`. */
+    val born: String? = null,
+    val debut: String? = null,
+    val heightCm: Int? = null,
+    val measurements: String? = null,
+    val cup: String? = null,
+    val blood: String? = null,
+    val birthplace: String? = null,
+    val hair: List<String> = emptyList(),
+    val tags: List<String> = emptyList(),
+    val bio: String? = null,
+    val censoredCount: Int? = null,
+    val uncensoredCount: Int? = null,
+    val related: List<Idol> = emptyList(),
+    val movies: Paged<Movie> = Paged(emptyList(), 1, hasMore = false),
+)
 
-enum class IdolOrder { POPULAR, NEWEST, AZ, TOP_RATED, DEBUT }
+/** 3.8 idol filters, as the source's facets: content type, age group, cup, body, hair length, hair colour. */
+enum class IdolFacet {
+    CONTENT_TYPE, AGE_GROUP, CUP_SIZE, BODY_TYPE, HAIR_LENGTH, HAIR_COLOR;
+
+    /** The values the source accepts, in its order. */
+    val values: List<String> get() = app.echo.core.model.jav.JavIdolFacet.valueOf(name).values
+}
+
+/** The 3.8 sorts (the source's: newest debut, name, top rated, most favorited, recently added). */
+enum class IdolOrder { NEWEST_DEBUT, NAME, TOP_RATED, MOST_FAVORITED, RECENTLY_ADDED }
 
 /** What 3.8 asks for: an order, facet values (any of each facet's values), and debut years (both ends included). */
 data class IdolFilter(
-    val order: IdolOrder = IdolOrder.POPULAR,
+    val order: IdolOrder = IdolOrder.NEWEST_DEBUT,
     val facets: Map<IdolFacet, Set<String>> = emptyMap(),
     val debutYears: IntRange? = null,
-)
+) {
+    /** The badge on the Filters button: every choice that isn't the default. */
+    val count: Int get() = facets.values.sumOf { it.size } + (if (debutYears != null) 1 else 0) + (if (order != IdolOrder.NEWEST_DEBUT) 1 else 0)
+}
 
-/** A 3.10 genre group ("Format", "Story" …) and its genres. */
+/** A 3.10 genre group ("Theme", "Sex Acts" …) and its genres (ids are 3.5 list filters, `genre:<slug>`). */
 data class GenreGroup(val name: String, val genres: List<Tag>)
 
 /** What a 3.5 movie list shows. */
-enum class MovieListKind { ALL, STUDIO, GENRE, DIRECTOR }
+enum class MovieListKind { STUDIO, GENRE, DIRECTOR }
 
-/** A 3.5 movie list: a studio's, a genre's or a director's movies. */
-data class MovieList(val title: String, val kind: MovieListKind, val count: Int, val movies: List<Movie>)
+/** One page of a 3.5 movie list: a studio's, a genre's or a director's movies. */
+data class MovieList(val title: String, val kind: MovieListKind, val movies: Paged<Movie>)
 
-enum class NewsCategory { RELEASES, INDUSTRY, INTERVIEWS, RANKINGS }
+/** The source's news categories (javdatabase's blog). */
+enum class NewsCategory { TOP_MOVIES, NEW_DEBUTS, TOP_IDOLS, IDOL_UPDATES, SITE_UPDATES }
 
+/** A 3.1 story, and on 3.2 the whole post. */
 data class NewsPost(
+    /** The post's path on the source (`2026/11/13/top-jav-movies-…`). */
     val id: String,
     val headline: String,
-    val category: NewsCategory,
+    val category: NewsCategory?,
+    /** `YYYY-MM-DD`. */
     val published: String,
-    val readMinutes: Int,
     val imageUrl: String? = null,
-    val body: List<String> = emptyList(),
-    /** 3.2 pull quote and image caption. */
-    val pullQuote: String? = null,
-    val caption: String? = null,
-    /** 3.2 "Mentioned in this story": a movie (id, code), an idol (id, name) and a studio. */
-    val movieId: String? = null,
-    val movieCode: String? = null,
-    val idolId: String? = null,
-    val idolName: String? = null,
-    val studio: String? = null,
+    /** 3.1: the first lines of the post. */
+    val summary: String = "",
+    /** 3.2: the post's first paragraph. */
+    val intro: String = "",
+    /** 3.2: the weekly posts' ranking; empty for other posts. */
+    val ranked: List<RankedEntry> = emptyList(),
+    /** The post on the source, for Share and Open. */
+    val url: String? = null,
 )
+
+/** One place in a weekly ranking: a movie or an idol. */
+sealed interface RankedEntry {
+    val rank: Int
+
+    data class MovieEntry(override val rank: Int, val movie: Movie) : RankedEntry
+    data class IdolEntry(override val rank: Int, val idol: Idol) : RankedEntry
+}
 
 // Hentai --------------------------------------------------------------------------------------------------------
 
