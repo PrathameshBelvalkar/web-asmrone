@@ -11,6 +11,8 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.layout.layout
 import app.echo.android.feature.manga.LoadFallback
 import app.echo.android.ui.LoadMoreAtEnd
@@ -231,3 +233,9 @@ fun PagedItems<Movie>.withoutUpcoming(hide: Boolean): PagedItems<Movie> {
 
 /** S.5 "Hide upcoming movies", as it changes. */
 fun SettingsRepository.hideUpcoming(): Flow<Boolean> = settings.map { it.jav.hideUpcoming }.distinctUntilChanged()
+
+/** A list row's movie thumbnail, in the cover's own shape so it fills without cutting: 52 × 70 or 104 × 58. */
+fun movieThumbSize(censored: Boolean): DpSize = if (censored) DpSize(52.dp, 70.dp) else DpSize(104.dp, 58.dp)
+
+/** History ids are `<kind>:<slug>`: anything but uncensored has a portrait cover. */
+fun isCensoredId(id: String): Boolean = !id.startsWith("uncensored:")

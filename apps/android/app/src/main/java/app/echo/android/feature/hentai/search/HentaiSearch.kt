@@ -63,6 +63,9 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import app.echo.android.feature.shared.RecentSearches
+import app.echo.data.repository.LibraryRepository
 
 /** A series found by H.6: its name, its first title (opened on tap) and how many episodes it has. */
 data class SeriesHit(val name: String, val firstId: String, val episodes: Int)
@@ -74,6 +77,7 @@ data class HentaiSearchUiState(
     val series: List<SeriesHit> = emptyList(),
     val tags: List<HentaiTag> = emptyList(),
     val studios: List<Tag> = emptyList(),
+    val recent: List<String> = emptyList(),
 )
 
 /**
@@ -81,7 +85,7 @@ data class HentaiSearchUiState(
  * and the last results stay on screen until the new ones are ready, so nothing flickers or loses keystrokes.
  */
 @OptIn(kotlinx.coroutines.FlowPreview::class, kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-class HentaiSearchViewModel(private val hentai: HentaiRepository) : ViewModel() {
+class HentaiSearchViewModel(private val hentai: HentaiRepository, private val library: LibraryRepository) : ViewModel() {
     private val _query = MutableStateFlow("")
 
     /** What's in the search field, updated on every keystroke. */
@@ -108,9 +112,18 @@ class HentaiSearchViewModel(private val hentai: HentaiRepository) : ViewModel() 
                 // Keep showing the last results while these load.
                 .filter { it.titles !is Load.Loading }
         }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HentaiSearchUiState())
+    }.combine(library.recentSearches(Section.HENTAI)) { s, recent -> s.copy(recent = recent) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HentaiSearchUiState())
 
     fun setQuery(value: String) { _query.value = value }
+
+    /** "Search for …", or a result was opened: the search is worth keeping. */
+    fun keep(text: String = _query.value) {
+        val q = text.trim()
+        if (q.isNotEmpty()) viewModelScope.launch { library.addSearch(Section.HENTAI, q) }
+    }
+
+    fun removeRecent(q: String) = viewModelScope.launch { library.removeSearch(Section.HENTAI, q) }
 
     private companion object {
         const val SEARCH_DEBOUNCE_MS = 120L
@@ -119,7 +132,7 @@ class HentaiSearchViewModel(private val hentai: HentaiRepository) : ViewModel() 
 
 @Composable
 fun HentaiSearchRoute(shell: ShellActions, contentPadding: PaddingValues) {
-    val vm = echoViewModel { HentaiSearchViewModel(it.hentai) }
+    val vm = echoViewModel { HentaiSearchViewModel(it.hentai, it.library) }
     val state by vm.state.collectAsStateWithLifecycle()
     val query by vm.query.collectAsStateWithLifecycle()
     HentaiSearchScreen(
@@ -127,10 +140,12 @@ fun HentaiSearchRoute(shell: ShellActions, contentPadding: PaddingValues) {
         contentPadding = contentPadding,
         onBack = { shell.returnTo(SectionNav.root(Section.HENTAI, Tab.HOME)) },
         onQuery = vm::setQuery,
-        onTitle = { shell.open(Route.HentaiTitle(it)) },
-        onTag = { shell.open(Route.HentaiTitles(tag = it)) },
-        onStudio = { shell.open(Route.HentaiTitles(studio = it)) },
-        onSearchAll = { shell.open(Route.HentaiTitles(query = it)) },
+        onTitle = { vm.keep(); shell.open(Route.HentaiTitle(it)) },
+        onTag = { vm.keep(); shell.open(Route.HentaiTitles(tag = it)) },
+        onStudio = { vm.keep(); shell.open(Route.HentaiTitles(studio = it)) },
+        onSearchAll = { vm.keep(it); shell.open(Route.HentaiTitles(query = it)) },
+        onRecent = vm::setQuery,
+        onRemoveRecent = vm::removeRecent,
     )
 }
 
@@ -145,6 +160,8 @@ fun HentaiSearchScreen(
     onTag: (String) -> Unit,
     onStudio: (String) -> Unit,
     onSearchAll: (String) -> Unit,
+    onRecent: (String) -> Unit = {},
+    onRemoveRecent: (String) -> Unit = {},
 ) {
     Column(Modifier.fillMaxSize().testTag("screen:H.6")) {
         Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBars))
@@ -154,6 +171,8 @@ fun HentaiSearchScreen(
         )
         val titles = state.titles
         when {
+            state.query.isBlank() && state.recent.isNotEmpty() ->
+                RecentSearches(state.recent, contentPadding.calculateBottomPadding() + EchoSpacing.l, onRecent, onRemoveRecent)
             titles == null -> EmptyState(
                 EchoIcons.Search, stringResource(R.string.hentai_search_prompt_title), stringResource(R.string.hentai_search_prompt_body),
                 Modifier.padding(top = EchoSpacing.xxl),

@@ -1,5 +1,8 @@
 package app.echo.android.feature.jav.library
 
+import app.echo.android.feature.jav.isCensoredId
+import app.echo.android.feature.jav.movieThumbSize
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -203,8 +206,8 @@ private fun LibraryRow(
         onClick = { onOpen(entry.id) },
         leading = {
             val shape = RoundedCornerShape(10.dp)
-            Box(Modifier.size(104.dp, 70.dp).clip(shape).border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)) {
-                CoverImage(entry.coverUrl, null, Modifier.fillMaxSize(), shape = null, fit = true)
+            Box(Modifier.size(movieThumbSize(isCensoredId(entry.id))).clip(shape).border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)) {
+                CoverImage(entry.coverUrl, null, Modifier.fillMaxSize(), shape = null)
                 val progress = if (entry.durationMs > 0) entry.positionMs.toFloat() / entry.durationMs else 0f
                 Box(
                     Modifier.align(Alignment.BottomStart).fillMaxWidth(if (watched) 1f else progress).height(3.dp)

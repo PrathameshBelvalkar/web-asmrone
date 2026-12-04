@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import app.echo.android.feature.jav.loaded
+import app.echo.android.feature.jav.movieThumbSize
 import app.echo.android.feature.jav.hideUpcoming
 import app.echo.android.feature.jav.withoutUpcoming
 import app.echo.data.repository.SettingsRepository
@@ -16,6 +17,10 @@ import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
+import app.echo.android.feature.shared.RecentSearches
+import app.echo.data.repository.LibraryRepository
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -96,10 +101,11 @@ data class JavSearchUiState(
     val censorship: Censorship = Censorship.CENSORED,
     val movies: PagedItems<Movie>? = null,
     val idols: PagedItems<Idol>? = null,
+    val recent: List<String> = emptyList(),
 )
 
 @OptIn(FlowPreview::class)
-class JavSearchViewModel(private val jav: JavRepository, settings: SettingsRepository) : ViewModel() {
+class JavSearchViewModel(private val jav: JavRepository, settings: SettingsRepository, private val library: LibraryRepository) : ViewModel() {
     private val query = MutableStateFlow("")
     private val mode = MutableStateFlow(JavSearchMode.MOVIES)
     private val censorship = MutableStateFlow(Censorship.CENSORED)
@@ -117,20 +123,43 @@ class JavSearchViewModel(private val jav: JavRepository, settings: SettingsRepos
             m == JavSearchMode.MOVIES -> JavSearchUiState(q, m, c, movies = ms.withoutUpcoming(hide.value))
             else -> JavSearchUiState(q, m, c, idols = ids)
         }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), JavSearchUiState())
+    }.combine(library.recentSearches(Section.JAV)) { s, recent -> s.copy(recent = recent) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), JavSearchUiState())
 
     init {
         viewModelScope.launch {
             combine(query.debounce(TYPING_MS).map { it.trim() }, mode, censorship) { q, m, c -> Triple(q, m, c) }
                 .distinctUntilChanged()
-                .collect { next ->
-                    asked = next
-                    movies.clear()
-                    idols.clear()
-                    if (next.first.isNotEmpty()) if (next.second == JavSearchMode.MOVIES) movies.restart() else idols.restart()
-                }
+                // Enter was faster.
+                .collect { next -> if (next != asked) ask(next) }
         }
     }
+
+    private fun ask(next: Triple<String, JavSearchMode, Censorship>) {
+        asked = next
+        movies.clear()
+        idols.clear()
+        if (next.first.isNotEmpty()) if (next.second == JavSearchMode.MOVIES) movies.restart() else idols.restart()
+    }
+
+    /** Enter, or a recent search: asks now, and keeps the search if it finds anything. */
+    fun submit(text: String) {
+        val wanted = Triple(text.trim(), mode.value, censorship.value)
+        if (wanted.first.isEmpty()) return
+        query.value = text
+        if (wanted != asked) ask(wanted)
+        val loader = if (wanted.second == JavSearchMode.MOVIES) movies else idols
+        viewModelScope.launch {
+            loader.state.first { asked != wanted || it.items !is Load.Loading }
+            if (asked == wanted && loader.state.value.list.isNotEmpty()) library.addSearch(Section.JAV, wanted.first)
+        }
+    }
+
+    /** A result was opened: its search is worth keeping. */
+    fun opened() {
+        if (asked.first.isNotEmpty()) viewModelScope.launch { library.addSearch(Section.JAV, asked.first) }
+    }
+
+    fun removeRecent(q: String) = viewModelScope.launch { library.removeSearch(Section.JAV, q) }
 
     fun setQuery(value: String) { query.value = value }
     fun setMode(value: JavSearchMode) { mode.value = value }
@@ -146,7 +175,7 @@ class JavSearchViewModel(private val jav: JavRepository, settings: SettingsRepos
 
 @Composable
 fun JavSearchRoute(shell: ShellActions, contentPadding: PaddingValues) {
-    val vm = echoViewModel(key = "javsearch") { JavSearchViewModel(it.jav, it.settings) }
+    val vm = echoViewModel(key = "javsearch") { JavSearchViewModel(it.jav, it.settings, it.library) }
     val state by vm.state.collectAsStateWithLifecycle()
     JavSearchScreen(
         onRetry = vm::retry,
@@ -158,8 +187,10 @@ fun JavSearchRoute(shell: ShellActions, contentPadding: PaddingValues) {
         onQuery = vm::setQuery,
         onMode = vm::setMode,
         onCensorship = vm::setCensorship,
-        onMovie = { shell.open(Route.Movie(it)) },
-        onIdol = { shell.open(Route.Idol(it)) },
+        onMovie = { vm.opened(); shell.open(Route.Movie(it)) },
+        onIdol = { vm.opened(); shell.open(Route.Idol(it)) },
+        onSubmit = vm::submit,
+        onRemoveRecent = vm::removeRecent,
     )
 }
 
@@ -177,11 +208,14 @@ fun JavSearchScreen(
     onRetry: () -> Unit = {},
     onMore: () -> Unit = {},
     onRetryMore: () -> Unit = {},
+    onSubmit: (String) -> Unit = {},
+    onRemoveRecent: (String) -> Unit = {},
 ) {
+    val keyboard = LocalSoftwareKeyboardController.current
     Column(Modifier.fillMaxSize().testTag("screen:3.11")) {
         Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBars))
         EchoSearchField(
-            query = state.query, onQueryChange = onQuery, onSearch = {}, onBack = onBack,
+            query = state.query, onQueryChange = onQuery, onSearch = { keyboard?.hide(); onSubmit(it) }, onBack = onBack,
             placeholder = stringResource(R.string.jav_search_hint),
         )
         ConnectedButtonGroup(
@@ -200,6 +234,7 @@ fun JavSearchScreen(
         }
         val bottom = contentPadding.calculateBottomPadding() + EchoSpacing.l
         when {
+            state.query.isBlank() && state.recent.isNotEmpty() -> RecentSearches(state.recent, bottom, onSubmit, onRemoveRecent)
             state.query.isBlank() -> EmptyState(
                 EchoIcons.Search, stringResource(R.string.jav_search_prompt_title), stringResource(R.string.jav_search_prompt_body),
                 Modifier.padding(top = EchoSpacing.xxl),
@@ -258,7 +293,7 @@ fun MovieRow(movie: Movie, position: SegmentPosition? = null, onClick: () -> Uni
     position = position,
     leading = {
         val shape = RoundedCornerShape(10.dp)
-        CoverImage(movie.coverUrl, null, Modifier.size(96.dp, 64.dp).border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape), shape = shape, fit = true)
+        CoverImage(movie.coverUrl, null, Modifier.size(movieThumbSize(movie.censored)).border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape), shape = shape)
     },
 )
 

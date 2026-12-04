@@ -65,6 +65,7 @@ import app.echo.android.ui.MoreIndicator
 import app.echo.android.ui.PagedItems
 import app.echo.android.ui.PagedLoader
 import app.echo.android.feature.jav.loaded
+import app.echo.android.feature.jav.movieThumbSize
 import app.echo.data.model.RankedEntry
 import app.echo.designsystem.component.m3e.SegmentPosition
 import app.echo.designsystem.component.m3e.EchoButton
@@ -394,8 +395,8 @@ private fun RankedRow(entry: RankedEntry, onMovie: (String) -> Unit, onIdol: (St
                     modifier = Modifier.width(28.dp),
                 )
                 val shape = RoundedCornerShape(10.dp)
-                val size = if (entry is RankedEntry.MovieEntry) Modifier.size(84.dp, 56.dp) else Modifier.size(48.dp, 64.dp)
-                CoverImage(image, null, size.border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape), shape = shape, fit = entry is RankedEntry.MovieEntry)
+                val size = if (entry is RankedEntry.MovieEntry) Modifier.size(movieThumbSize(entry.movie.censored)) else Modifier.size(48.dp, 64.dp)
+                CoverImage(image, null, size.border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape), shape = shape)
             }
         },
     )
