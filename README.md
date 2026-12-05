@@ -6,14 +6,15 @@
 
 # NekoHub
 
-### An ASMR player for your Mac
+### An ASMR player for your Mac and Android phone
 
 Play asmr.one and Japanese ASMR with synced subtitles, and let AI write subtitles for tracks that have none.
-The AI runs on your Mac, it is free, and nothing is uploaded.
+The AI runs on your Mac, it is free, and nothing is uploaded. Take your library with you in the Android app.
 
 [![Latest release](https://img.shields.io/github/v/release/PrathameshBelvalkar/web-asmrone?filter=v*&label=release&labelColor=2B1D3F&color=7B3FC4)](https://github.com/PrathameshBelvalkar/web-asmrone/releases/latest)
 [![CI](https://img.shields.io/github/actions/workflow/status/PrathameshBelvalkar/web-asmrone/ci.yml?branch=main&label=CI&labelColor=2B1D3F)](https://github.com/PrathameshBelvalkar/web-asmrone/actions/workflows/ci.yml)
 [![macOS](https://img.shields.io/badge/macOS-Apple%20chip%20%7C%20Intel-7B3FC4?logo=apple&logoColor=white&labelColor=2B1D3F)](#download)
+[![Android](https://img.shields.io/badge/Android-8.0%2B-7B3FC4?logo=android&logoColor=white&labelColor=2B1D3F)](#android)
 [![License](https://img.shields.io/badge/license-Unabandon%20Public%20License-7B3FC4?labelColor=2B1D3F)](LICENSE.md)
 
 [Download](#download) · [Features](#features) · [AI subtitles](#ai-subtitles) · [FAQ](#faq) · [Developing](docs/DEVELOPMENT.md)
@@ -32,8 +33,9 @@ _[Download the full-quality video (MP4)](https://github.com/PrathameshBelvalkar/
 
 [![Download for Apple chip](https://img.shields.io/badge/Download-Apple%20chip%20(M1%20or%20newer)-7B3FC4?style=for-the-badge&logo=apple&logoColor=white&labelColor=2B1D3F)](https://github.com/PrathameshBelvalkar/web-asmrone/releases/latest)
 [![Download for Intel](https://img.shields.io/badge/Download-Intel%20Mac-5A5A72?style=for-the-badge&logo=apple&logoColor=white&labelColor=2B1D3F)](https://github.com/PrathameshBelvalkar/web-asmrone/releases/latest)
+[![Download for Android](https://img.shields.io/badge/Download-Android-3DDC84?style=for-the-badge&logo=android&logoColor=white&labelColor=2B1D3F)](https://github.com/PrathameshBelvalkar/web-asmrone/releases?q=android-v&expanded=true)
 
-_Mac only. Pick `…-mac-arm64.dmg` for an Apple chip or `…-mac-x64.dmg` for Intel._
+_Mac: pick `…-mac-arm64.dmg` for an Apple chip or `…-mac-x64.dmg` for Intel. Android: `NekoHub-…-android.apk`._
 
 </div>
 
@@ -45,6 +47,16 @@ version. If it says **Processor: Intel…**, take the Intel one.
 > **Applications**, then open it. If macOS blocks it, go to **System Settings → Privacy & Security** and click
 > **Open Anyway**. You only do this once.
 
+### Android
+
+Needs Android 8.0 or newer. Open the [Android releases](https://github.com/PrathameshBelvalkar/web-asmrone/releases?q=android-v&expanded=true), take `NekoHub-…-android.apk` from the newest one,
+and open it on your phone.
+
+> [!IMPORTANT]
+> NekoHub isn't on Google Play, so Android asks before installing it. When it says it can't install apps from this
+> source, tap **Settings**, turn on **Allow from this source**, then go back and tap **Install**. To update, install
+> the new `.apk` over the old one: your library and settings stay.
+
 ## Features
 
 - **asmr.one, HASMR and JASMR** in one library: browse, search, and open any work with its full track list.
@@ -55,6 +67,8 @@ version. If it says **Processor: Intel…**, take the Intel one.
 - **Manga & Doujinshi**: browse and search galleries by tag, artist and language, and read them in a built-in reader.
 - **Private by design**: the server inside NekoHub listens only on your Mac, and your data never leaves it.
 - **Update checks**: NekoHub tells you when a new version is out (**Help → Check for updates…**).
+- **Android app**: ASMR with a background player and lock-screen controls, Manga, Hentai and JAV with a full-screen
+  video player (swipe to seek, double tap to skip, brightness and volume gestures).
 
 ## AI subtitles
 
@@ -99,7 +113,8 @@ xattr -cr /Applications/NekoHub.app
 
 <br>
 
-Not as an app. NekoHub Desktop is Mac only. There's a browser version you can run yourself; see
+Not as an app. NekoHub comes as a Mac app and an [Android app](#android). There's a browser version you can run
+yourself; see
 [Developing NekoHub](docs/DEVELOPMENT.md#nekohub-web-the-browser-version).
 
 </details>

@@ -1,9 +1,39 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.serialization)
     id("echo.android.compose")
     id("echo.android.screenshots")
 }
+
+// Release version: -Pecho.versionName=1.2.3 (the android-release workflow passes it from the tag android-v1.2.3).
+val echoVersionName: String = providers.gradleProperty("echo.versionName").getOrElse("0.1.0")
+val echoVersionCode: Int = run {
+    val parts = echoVersionName.substringBefore('-').split('.').map { it.toIntOrNull() }
+    require(parts.size == 3 && parts.all { it != null && it in 0..99 }) {
+        "echo.versionName must be MAJOR.MINOR.PATCH with each part 0..99, got '$echoVersionName'"
+    }
+    val (major, minor, patch) = parts.map { it!! }
+    // Always increases with the version, so Android installs each release over the previous one.
+    major * 10_000 + minor * 100 + patch
+}
+
+// Release signing: from the environment (CI) or local.properties (your machine), never committed.
+// Without a keystore, release builds are signed with the debug key so they still build and install.
+val localProperties = Properties().apply {
+    val file = rootProject.file("local.properties")
+    if (file.isFile) file.inputStream().use { load(it) }
+}
+fun signingValue(env: String, local: String): String? =
+    providers.environmentVariable(env).orNull?.takeIf { it.isNotBlank() }
+        ?: localProperties.getProperty(local)?.takeIf { it.isNotBlank() }
+val releaseKeystore = signingValue("ECHO_KEYSTORE_PATH", "echo.keystore.path")
+val releaseKeystorePassword = signingValue("ECHO_KEYSTORE_PASSWORD", "echo.keystore.password")
+val releaseKeyAlias = signingValue("ECHO_KEY_ALIAS", "echo.key.alias")
+val releaseKeyPassword = signingValue("ECHO_KEY_PASSWORD", "echo.key.password")
+val hasReleaseKey = listOf(releaseKeystore, releaseKeystorePassword, releaseKeyAlias, releaseKeyPassword)
+    .all { it != null }
 
 android {
     namespace = "app.echo.android"
@@ -14,10 +44,21 @@ android {
         applicationId = "app.echo.android" // placeholder
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = echoVersionCode
+        versionName = echoVersionName
         // Pins the fake catalogue for device tests (src/androidTest/.../EchoTestRunner.kt).
         testInstrumentationRunner = "app.echo.android.EchoTestRunner"
+    }
+
+    signingConfigs {
+        if (hasReleaseKey) {
+            create("release") {
+                storeFile = file(releaseKeystore!!)
+                storePassword = releaseKeystorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
     }
 
     buildTypes {
@@ -25,7 +66,7 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // Signing: M8 (keystore from local.properties, never committed).
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }
 
