@@ -80,6 +80,8 @@ sealed interface Route {
     @Serializable data object About : Route
     @Serializable data object EditProfile : Route
     @Serializable data object Updates : Route
+    /** S.16 Ask Nekohub (S.18 once a key is saved; S.17 and S.19 are a sheet and a dialog on it). */
+    @Serializable data object AskNekohub : Route
 
     // Onboarding (O.1–O.8; O.9 is a tooltip on 1.1)
     @Serializable data object Splash : Route

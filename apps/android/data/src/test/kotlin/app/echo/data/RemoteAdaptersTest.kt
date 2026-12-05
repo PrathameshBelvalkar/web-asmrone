@@ -131,6 +131,7 @@ internal class MemorySettings : SettingsRepository {
     override suspend fun updateJav(transform: JavSettings.() -> JavSettings) = Unit
     override suspend fun updateUpdates(transform: UpdateSettings.() -> UpdateSettings) { state.value = state.value.copy(updates = state.value.updates.transform()) }
     override suspend fun updateAiSubtitles(transform: AiSubtitleSettings.() -> AiSubtitleSettings) = Unit
+    override suspend fun updateAssistant(transform: app.echo.data.model.AssistantSettings.() -> app.echo.data.model.AssistantSettings) { state.value = state.value.copy(assistant = state.value.assistant.transform()) }
     override suspend fun setLastSource(sourceId: String) { state.value = state.value.copy(lastSourceId = sourceId) }
     override suspend fun setCatalogMode(mode: CatalogMode) { state.value = state.value.copy(catalogMode = mode) }
     override suspend fun clear() { state.value = Settings() }

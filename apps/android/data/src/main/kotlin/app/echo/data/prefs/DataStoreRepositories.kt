@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.emptyPreferences
 import app.echo.data.model.AiSubtitleSettings
 import app.echo.data.model.CatalogMode
 import app.echo.data.model.AsmrSettings
+import app.echo.data.model.AssistantSettings
 import app.echo.data.model.JavSettings
 import app.echo.data.model.PlaybackSettings
 import app.echo.data.model.Profile
@@ -122,6 +123,15 @@ class DataStoreSettingsRepository(private val store: DataStore<Preferences>) : S
         this[K.aiModel] = a.model
     }
 
+    override suspend fun updateAssistant(transform: AssistantSettings.() -> AssistantSettings) = edit { s ->
+        val a = s.assistant.transform()
+        this[K.assistantProvider] = a.provider.name
+        this[K.assistantGroqModel] = a.groqModel
+        this[K.assistantGeminiModel] = a.geminiModel
+        this[K.assistantUseLibrary] = a.useLibrary
+        this[K.assistantKeepChats] = a.keepChats
+    }
+
     override suspend fun setLastSource(sourceId: String) {
         store.edit { it[K.lastSource] = sourceId }
     }
@@ -200,6 +210,13 @@ internal fun Preferences.toSettings(): Settings {
             enabled = this[K.aiEnabled] ?: d.aiSubtitles.enabled,
             engine = this[K.aiEngine] ?: d.aiSubtitles.engine,
             model = this[K.aiModel] ?: d.aiSubtitles.model,
+        ),
+        assistant = AssistantSettings(
+            provider = enum(K.assistantProvider, d.assistant.provider),
+            groqModel = this[K.assistantGroqModel] ?: d.assistant.groqModel,
+            geminiModel = this[K.assistantGeminiModel] ?: d.assistant.geminiModel,
+            useLibrary = this[K.assistantUseLibrary] ?: d.assistant.useLibrary,
+            keepChats = this[K.assistantKeepChats] ?: d.assistant.keepChats,
         ),
         lastSourceId = this[K.lastSource] ?: d.lastSourceId,
         catalogMode = this[K.catalogMode]?.let { v -> CatalogMode.entries.firstOrNull { it.name == v } } ?: d.catalogMode,

@@ -69,6 +69,13 @@ internal object SettingsKeys {
     val aiEngine = stringPreferencesKey("aiSubtitles.engine")
     val aiModel = stringPreferencesKey("aiSubtitles.model")
 
+    // Ask Nekohub (S.16)
+    val assistantProvider = stringPreferencesKey("assistant.provider")
+    val assistantGroqModel = stringPreferencesKey("assistant.groqModel")
+    val assistantGeminiModel = stringPreferencesKey("assistant.geminiModel")
+    val assistantUseLibrary = booleanPreferencesKey("assistant.useLibrary")
+    val assistantKeepChats = booleanPreferencesKey("assistant.keepChats")
+
     // Shell
     val lastSource = stringPreferencesKey("lastSource")
 

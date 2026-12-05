@@ -28,7 +28,13 @@ data class ScreenSpec(
     val chrome: Chrome,
     val links: List<Route> = emptyList(),
     val hidesSystemBars: Boolean = false,
-)
+) {
+    /**
+     * The ✦ Ask Nekohub button (Figma "M3E · FAB (Small, tonal) — Ask Nekohub…"): on the top-level home, search,
+     * library and history screens of every section, not on detail pages (1.7 and 1.12 have their own FAB).
+     */
+    val hasAskFab: Boolean get() = code in ScreenSpecs.askFabCodes
+}
 
 /** The registry of every routed frame, in Figma order. */
 object ScreenSpecs {
@@ -88,7 +94,7 @@ object ScreenSpecs {
         // Settings (P.1 is a sheet in the shell)
         s("S.1", "Settings", Route.Settings, P,
             Route.Preferences, Route.JavSettings, Route.Storage, Route.LookAndFeel,
-            Route.Playback, Route.ReaderDefaults, Route.About, Route.EditProfile, Route.Updates),
+            Route.Playback, Route.ReaderDefaults, Route.About, Route.EditProfile, Route.Updates, Route.AskNekohub),
         s("S.2", "Preferences", Route.Preferences, P),
         s("S.4", "AI subtitles", Route.AiSubtitles, P),
         s("S.5", "JAV", Route.JavSettings, P),
@@ -99,6 +105,7 @@ object ScreenSpecs {
         s("S.11", "About", Route.About, P),
         s("S.12", "Profile", Route.EditProfile, P),
         s("S.13", "App updates", Route.Updates, P),
+        s("S.16", "Ask Nekohub", Route.AskNekohub, P),
         // Onboarding
         s("O.1", "Splash", Route.Splash, I, Route.Welcome(0)),
         s("O.2", "Welcome · one app", Route.Welcome(0), I, Route.Welcome(1)),
@@ -108,6 +115,15 @@ object ScreenSpecs {
         s("O.6", "Your profile", Route.YourProfile, I, Route.Age),
         s("O.7", "Age", Route.Age, I, Route.MakeItYours),
         s("O.8", "Make it yours", Route.MakeItYours, I),
+    )
+
+    /** The 25 frames that carry the Ask Nekohub FAB in Figma. */
+    internal val askFabCodes = setOf(
+        "0.2", "0.3",
+        "1.1", "1.2", "1.3", "1.4",
+        "2.1", "2.2", "2.3", "2.4", "2.11",
+        "3.1", "3.3", "3.4", "3.5", "3.8", "3.10", "3.11", "3.12",
+        "H.1", "H.2", "H.3", "H.5", "H.6", "H.9",
     )
 
     /** The spec of a route instance ("Welcome" has one frame per page). */

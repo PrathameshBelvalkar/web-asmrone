@@ -105,7 +105,12 @@ internal fun MusicSourceDialog(state: SettingsUiState, onPick: (Source) -> Unit,
 
 @Composable
 fun SettingsRoute(shell: ShellActions) = WithSettings("S.1") { state, vm ->
-    SettingsScreen(state, onBack = shell::back, onOpen = shell::open, onMusicSource = { vm.musicSource(it.id) }, updates = vm.updates.feed.collectAsStateWithLifecycle().value)
+    val keys by vm.apiKeys.collectAsStateWithLifecycle(emptyMap())
+    SettingsScreen(
+        state, onBack = shell::back, onOpen = shell::open, onMusicSource = { vm.musicSource(it.id) },
+        updates = vm.updates.feed.collectAsStateWithLifecycle().value,
+        askReady = state.settings.assistant.provider in keys,
+    )
 }
 
 /** Figma S.1 Settings (29:28648). */
@@ -116,6 +121,8 @@ fun SettingsScreen(
     onOpen: (Route) -> Unit,
     onMusicSource: (Source) -> Unit,
     updates: UpdateFeed = FakeUpdates.feed,
+    /** Ask Nekohub has a key for its provider (S.18). */
+    askReady: Boolean = false,
 ) {
     var picking by rememberSaveable { mutableStateOf(false) }
     val sourceName = state.settings.musicSourceName()
@@ -170,6 +177,16 @@ fun SettingsScreen(
             item { NavTile(R.string.settings_look, R.string.settings_look_summary, EchoIcons.Palette) { onOpen(Route.LookAndFeel) } }
             item { NavTile(R.string.settings_playback, R.string.settings_playback_summary, EchoIcons.Speed) { onOpen(Route.Playback) } }
             if (Section.MANGA in state.profile.visibleSections) item { NavTile(R.string.settings_reader, R.string.settings_reader_summary, EchoIcons.MenuBook) { onOpen(Route.ReaderDefaults) } }
+            item {
+                SegmentedListItem(
+                    headline = stringResource(R.string.ask_title),
+                    supporting = if (askReady) stringResource(R.string.ask_settings_summary_ready, state.settings.assistant.model)
+                    else stringResource(R.string.ask_settings_summary),
+                    onClick = { onOpen(Route.AskNekohub) },
+                    leading = { TileIcon(EchoIcons.AutoAwesome) },
+                    trailing = { ValueTrailing(null) },
+                )
+            }
         }
         GroupLabel(stringResource(R.string.settings_group_device))
         SegmentedList {

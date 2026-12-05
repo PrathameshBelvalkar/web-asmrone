@@ -323,14 +323,44 @@ object EchoIcons {
     val Image: Int = R.drawable.ic_image
     val ImageFilled: Int = R.drawable.ic_image_filled
 
+    /** Ask Nekohub: the FAB, the sheet header and the S.1 row (Figma "icon/sparkles"). */
+    val AutoAwesome: Int = R.drawable.ic_auto_awesome
+    val AutoAwesomeFilled: Int = R.drawable.ic_auto_awesome_filled
+
+    /** Ask Nekohub input: voice. */
+    val Mic: Int = R.drawable.ic_mic
+    val MicFilled: Int = R.drawable.ic_mic_filled
+
+    /** Ask Nekohub input: send. */
+    val ArrowUpward: Int = R.drawable.ic_arrow_upward
+    val ArrowUpwardFilled: Int = R.drawable.ic_arrow_upward_filled
+
+    /** Ask Nekohub input: stop answering. */
+    val Stop: Int = R.drawable.ic_stop
+    val StopFilled: Int = R.drawable.ic_stop_filled
+
+    /** Ask Nekohub answer: not helpful. */
+    val ThumbDown: Int = R.drawable.ic_thumb_down
+    val ThumbDownFilled: Int = R.drawable.ic_thumb_down_filled
+
+    /** S.17 API key: paste. */
+    val ContentPaste: Int = R.drawable.ic_content_paste
+    val ContentPasteFilled: Int = R.drawable.ic_content_paste_filled
+
+    /** S.17 API key: hide the key. */
+    val VisibilityOff: Int = R.drawable.ic_visibility_off
+    val VisibilityOffFilled: Int = R.drawable.ic_visibility_off_filled
+
     /** Every icon, for the Design system debug screen. */
     val All: List<EchoIcon> = listOf(
         EchoIcon("add", Add, AddFilled),
         EchoIcon("anime", Anime, AnimeFilled),
+        EchoIcon("auto_awesome", AutoAwesome, AutoAwesomeFilled),
         EchoIcon("arrow_back", ArrowBack, ArrowBackFilled),
         EchoIcon("arrow_forward", ArrowForward, ArrowForwardFilled),
         EchoIcon("arrow_left", ArrowLeft, ArrowLeftFilled),
         EchoIcon("arrow_right", ArrowRight, ArrowRightFilled),
+        EchoIcon("arrow_upward", ArrowUpward, ArrowUpwardFilled),
         EchoIcon("book", Book, BookFilled),
         EchoIcon("bookmark", Bookmark, BookmarkFilled),
         EchoIcon("calendar_today", CalendarToday, CalendarTodayFilled),
@@ -338,6 +368,7 @@ object EchoIcons {
         EchoIcon("check", Check, CheckFilled),
         EchoIcon("chevron_right", ChevronRight, ChevronRightFilled),
         EchoIcon("close", Close, CloseFilled),
+        EchoIcon("content_paste", ContentPaste, ContentPasteFilled),
         EchoIcon("content_copy", ContentCopy, ContentCopyFilled),
         EchoIcon("crop", Crop, CropFilled),
         EchoIcon("delete", Delete, DeleteFilled),
@@ -366,6 +397,7 @@ object EchoIcons {
         EchoIcon("library_music", LibraryMusic, LibraryMusicFilled),
         EchoIcon("lock", Lock, LockFilled),
         EchoIcon("menu_book", MenuBook, MenuBookFilled),
+        EchoIcon("mic", Mic, MicFilled),
         EchoIcon("more_vert", MoreVert, MoreVertFilled),
         EchoIcon("movie", Movie, MovieFilled),
         EchoIcon("music_note", MusicNote, MusicNoteFilled),
@@ -392,15 +424,18 @@ object EchoIcons {
         EchoIcon("sort", Sort, SortFilled),
         EchoIcon("speed", Speed, SpeedFilled),
         EchoIcon("star", Star, StarFilled),
+        EchoIcon("stop", Stop, StopFilled),
         EchoIcon("storage", Storage, StorageFilled),
         EchoIcon("subtitles", Subtitles, SubtitlesFilled),
         EchoIcon("swap_vert", SwapVert, SwapVertFilled),
         EchoIcon("thumb_up", ThumbUp, ThumbUpFilled),
+        EchoIcon("thumb_down", ThumbDown, ThumbDownFilled),
         EchoIcon("timer", Timer, TimerFilled),
         EchoIcon("trending_up", TrendingUp, TrendingUpFilled),
         EchoIcon("tune", Tune, TuneFilled),
         EchoIcon("view_day", ViewDay, ViewDayFilled),
         EchoIcon("visibility", Visibility, VisibilityFilled),
+        EchoIcon("visibility_off", VisibilityOff, VisibilityOffFilled),
         EchoIcon("wifi_off", WifiOff, WifiOffFilled),
     )
 }

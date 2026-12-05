@@ -15,6 +15,9 @@ import app.echo.data.repository.ProfileRepository
 import app.echo.data.repository.RoomLibraryRepository
 import app.echo.data.repository.RoomPlaylistRepository
 import app.echo.data.repository.SettingsRepository
+import app.echo.data.secure.AndroidKeystoreCipher
+import app.echo.data.secure.ApiKeyStore
+import app.echo.data.secure.DataStoreApiKeyStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -30,6 +33,7 @@ class DataModule(context: Context) {
     val library: LibraryRepository = RoomLibraryRepository(database)
     val playlists: PlaylistRepository = RoomPlaylistRepository(database)
     val readerPrefs: ReaderPrefsRepository = RoomReaderPrefsRepository(database)
+    val apiKeys: ApiKeyStore = DataStoreApiKeyStore(EchoDataStores.secrets(context), AndroidKeystoreCipher())
 
     val queue = QueueStore(database)
 
@@ -41,5 +45,6 @@ class DataModule(context: Context) {
         database.clearAllTables()
         settings.clear()
         profile.clear()
+        apiKeys.clear()
     }
 }
