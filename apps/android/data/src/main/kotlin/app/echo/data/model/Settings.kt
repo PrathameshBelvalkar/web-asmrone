@@ -97,6 +97,33 @@ data class UpdateSettings(
 /** S.4 AI subtitles (UI only for now). */
 data class AiSubtitleSettings(val enabled: Boolean = false, val engine: String = "Whisper", val model: String = "base")
 
+/** S.16 Ask Nekohub: which provider answers. Each needs the user's own key (kept in ApiKeyStore, not here). */
+enum class AssistantProvider(val defaultModel: String) {
+    GROQ("openai/gpt-oss-20b"),
+    GEMINI("gemini-2.5-flash"),
+}
+
+/** S.16 / S.18 Ask Nekohub. The model is kept per provider, so switching back keeps the choice. */
+data class AssistantSettings(
+    val provider: AssistantProvider = AssistantProvider.GROQ,
+    val groqModel: String = AssistantProvider.GROQ.defaultModel,
+    val geminiModel: String = AssistantProvider.GEMINI.defaultModel,
+    /** Likes, history and playlists may be read to answer. */
+    val useLibrary: Boolean = true,
+    /** Off: each chat is forgotten when the sheet closes. */
+    val keepChats: Boolean = true,
+) {
+    val model: String get() = modelOf(provider)
+    fun modelOf(p: AssistantProvider): String = when (p) {
+        AssistantProvider.GROQ -> groqModel
+        AssistantProvider.GEMINI -> geminiModel
+    }
+    fun withModel(m: String): AssistantSettings = when (provider) {
+        AssistantProvider.GROQ -> copy(groqModel = m)
+        AssistantProvider.GEMINI -> copy(geminiModel = m)
+    }
+}
+
 /** Everything in the `settings` DataStore. */
 data class Settings(
     val theme: ThemeSettings = ThemeSettings(),
@@ -106,6 +133,7 @@ data class Settings(
     val jav: JavSettings = JavSettings(),
     val updates: UpdateSettings = UpdateSettings(),
     val aiSubtitles: AiSubtitleSettings = AiSubtitleSettings(),
+    val assistant: AssistantSettings = AssistantSettings(),
     /** The source picked last in 0.1; the app starts on its section's Home. */
     val lastSourceId: String = Sources.asmrOne.id,
     /** S.11 debug: fake or real catalogue. */

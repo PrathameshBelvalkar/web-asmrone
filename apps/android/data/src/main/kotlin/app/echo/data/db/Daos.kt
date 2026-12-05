@@ -178,3 +178,35 @@ interface SearchHistoryDao {
     @Query("DELETE FROM search_history WHERE section = :section AND `query` = :query") suspend fun remove(section: String, query: String)
     @Query("DELETE FROM search_history WHERE section = :section") suspend fun clear(section: String)
 }
+
+@Dao
+interface AskChatDao {
+    @Query("SELECT * FROM ask_chat ORDER BY updatedAt DESC")
+    fun chats(): Flow<List<AskChatEntity>>
+
+    @Query("SELECT * FROM ask_turn ORDER BY chatId, position")
+    fun turns(): Flow<List<AskTurnEntity>>
+
+    @Upsert
+    suspend fun upsertChat(chat: AskChatEntity)
+
+    @Insert
+    suspend fun insertTurns(turns: List<AskTurnEntity>)
+
+    @Query("DELETE FROM ask_turn WHERE chatId = :chatId")
+    suspend fun deleteTurns(chatId: Long)
+
+    /** The chat and all its turns, replacing what was stored. */
+    @Transaction
+    suspend fun save(chat: AskChatEntity, turns: List<AskTurnEntity>) {
+        upsertChat(chat)
+        deleteTurns(chat.id)
+        insertTurns(turns)
+    }
+
+    @Query("DELETE FROM ask_chat WHERE id = :id")
+    suspend fun delete(id: Long)
+
+    @Query("DELETE FROM ask_chat")
+    suspend fun deleteAll()
+}

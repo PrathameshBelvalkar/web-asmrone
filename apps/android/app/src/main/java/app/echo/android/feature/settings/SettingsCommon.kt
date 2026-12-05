@@ -75,6 +75,9 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
 
     val updates get() = container.updates
 
+    /** Which Ask Nekohub providers have a key (S.1 row summary). */
+    val apiKeys get() = container.apiKeys.keys
+
     fun theme(change: ThemeSettings.() -> ThemeSettings) = viewModelScope.launch { container.settings.updateTheme(change) }
     fun playback(change: PlaybackSettings.() -> PlaybackSettings) = viewModelScope.launch { container.settings.updatePlayback(change) }
     fun reader(change: ReaderSettings.() -> ReaderSettings) = viewModelScope.launch { container.settings.updateReader(change) }

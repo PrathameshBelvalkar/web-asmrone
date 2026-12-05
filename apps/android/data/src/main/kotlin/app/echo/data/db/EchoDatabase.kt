@@ -13,8 +13,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ListenHistoryEntity::class, ReadHistoryEntity::class, WatchHistoryEntity::class,
         PlaylistEntity::class, PlaylistTrackEntity::class, LikedTrackEntity::class, LikedWorkEntity::class,
         QueueItemEntity::class, QueueStateEntity::class, FollowedArtistEntity::class, BookmarkedGalleryEntity::class, LikedTitleEntity::class, ReaderPrefsEntity::class, SearchHistoryEntity::class,
+        AskChatEntity::class, AskTurnEntity::class,
     ],
-    version = 6,
+    version = 7,
     exportSchema = true,
 )
 abstract class EchoDatabase : RoomDatabase() {
@@ -23,6 +24,7 @@ abstract class EchoDatabase : RoomDatabase() {
     abstract fun queue(): QueueDao
     abstract fun readerPrefs(): ReaderPrefsDao
     abstract fun searchHistory(): SearchHistoryDao
+    abstract fun askChats(): AskChatDao
 
     companion object {
         fun create(context: Context): EchoDatabase =
@@ -89,8 +91,23 @@ abstract class EchoDatabase : RoomDatabase() {
             }
         }
 
+        /** v7: Ask Nekohub chats (AI.7), each turn's answer as a JSON snapshot. */
+        val MIGRATION_6_7: Migration = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `ask_chat` (`id` INTEGER NOT NULL, `title` TEXT NOT NULL, `sections` TEXT NOT NULL, " +
+                        "`note` TEXT, `updatedAt` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `ask_turn` (`chatId` INTEGER NOT NULL, `position` INTEGER NOT NULL, `question` TEXT NOT NULL, " +
+                        "`answer` TEXT NOT NULL, PRIMARY KEY(`chatId`, `position`), FOREIGN KEY(`chatId`) REFERENCES `ask_chat`(`id`) " +
+                        "ON UPDATE NO ACTION ON DELETE CASCADE )",
+                )
+            }
+        }
+
         /** Every migration, oldest first. */
-        val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+        val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
 
         /** For tests and previews. */
         fun inMemory(context: Context): EchoDatabase =

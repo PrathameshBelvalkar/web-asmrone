@@ -179,6 +179,22 @@ class MigrationTest {
     }
 
     @Test
+    fun `6 to 7 adds Ask Nekohub chats, saved whole and deleted with their turns`() = runTest {
+        createAt(6) {}
+        val chats = app.echo.data.repository.RoomAskChatRepository(openCurrent())
+        val chat = app.echo.data.repository.StoredAskChat(
+            id = 7, title = "rain", sections = listOf("ASMR"), note = null, updatedAt = 1,
+            turns = listOf(app.echo.data.repository.StoredAskTurn("rain", "{}"), app.echo.data.repository.StoredAskTurn("only binaural", "{}")),
+        )
+        chats.save(chat)
+        assertEquals(listOf(chat), chats.chats.first())
+        chats.save(chat.copy(turns = chat.turns.take(1), updatedAt = 2))
+        assertEquals(1, chats.chats.first().single().turns.size)
+        chats.delete(7)
+        assertEquals(emptyList<Any>(), chats.chats.first())
+    }
+
+    @Test
     fun `a chapter keeps its offsets in a playlist and in liked tracks`() = runTest {
         val db = openCurrent()
         val playlists = RoomPlaylistRepository(db) { 0 }

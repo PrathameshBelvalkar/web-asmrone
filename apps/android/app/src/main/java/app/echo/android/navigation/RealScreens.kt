@@ -55,6 +55,7 @@ import app.echo.android.feature.onboarding.YourProfileRoute
 import app.echo.android.feature.settings.AboutRoute
 import app.echo.android.feature.settings.AiSubtitlesRoute
 import app.echo.android.feature.settings.AsmrPreferencesRoute
+import app.echo.android.feature.settings.AskNekohubSettingsRoute
 import app.echo.android.feature.settings.EditProfileRoute
 import app.echo.android.feature.settings.JavSettingsRoute
 import app.echo.android.feature.settings.LookAndFeelRoute
@@ -153,6 +154,7 @@ internal fun NavGraphBuilder.realScreens(
     screen<Route.About> { AboutRoute(shell) }
     screen<Route.EditProfile> { EditProfileRoute(shell, onReset = shell::resetProfile) }
     screen<Route.Updates> { UpdatesRoute(shell) }
+    screen<Route.AskNekohub> { AskNekohubSettingsRoute(shell) }
     // Onboarding (O.1–O.8; O.9 comes after the JAV and Hentai sections).
     screen<Route.Splash> { SplashRoute(shell) }
     screen<Route.Welcome> { entry -> WelcomeRoute(entry.toRoute<Route.Welcome>().page, shell) }
@@ -169,7 +171,7 @@ internal fun NavGraphBuilder.realScreens(
         Route.Reader::class, Route.EndOfGallery::class, Route.MangaArtists::class,
         Route.Settings::class, Route.Preferences::class, Route.AiSubtitles::class, Route.JavSettings::class,
         Route.Storage::class, Route.LookAndFeel::class, Route.Playback::class, Route.ReaderDefaults::class,
-        Route.About::class, Route.EditProfile::class, Route.Updates::class,
+        Route.About::class, Route.EditProfile::class, Route.Updates::class, Route.AskNekohub::class,
         Route.News::class, Route.NewsPost::class, Route.Latest::class, Route.Movies::class, Route.MovieList::class,
         Route.Movie::class, Route.JavTheater::class, Route.Idols::class, Route.Idol::class, Route.Genres::class,
         Route.JavSearch::class, Route.JavLibrary::class,

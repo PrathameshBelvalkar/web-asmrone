@@ -82,6 +82,9 @@ class ShellViewModel(private val container: AppContainer) : ViewModel() {
         if (source.section == Section.ASMR) container.settings.updateAsmr { copy(musicSource = source.id) }
     }
 
+    /** Ask Nekohub's "See all": [query] is searched when [section]'s Search opens. */
+    fun handOffSearch(section: Section, query: String) { container.pendingSearch[section] = query }
+
     fun finishOnboarding() = viewModelScope.launch { container.profile.update { copy(onboardingDone = true) } }
 
     /** O.9 is shown once: finished, skipped or dismissed. */

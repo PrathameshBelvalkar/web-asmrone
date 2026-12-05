@@ -177,3 +177,26 @@ data class SearchHistoryEntity(
     val query: String,
     val searchedAt: Long,
 )
+
+/** An Ask Nekohub chat (AI.7). [sections] is a comma list of section names; [id] is the app's chat id. */
+@Entity(tableName = "ask_chat")
+data class AskChatEntity(
+    @PrimaryKey val id: Long,
+    val title: String,
+    val sections: String,
+    val note: String?,
+    val updatedAt: Long,
+)
+
+/** One question and its answer (a JSON snapshot written and read by `:app`). */
+@Entity(
+    tableName = "ask_turn",
+    primaryKeys = ["chatId", "position"],
+    foreignKeys = [ForeignKey(entity = AskChatEntity::class, parentColumns = ["id"], childColumns = ["chatId"], onDelete = ForeignKey.CASCADE)],
+)
+data class AskTurnEntity(
+    val chatId: Long,
+    val position: Int,
+    val question: String,
+    val answer: String,
+)

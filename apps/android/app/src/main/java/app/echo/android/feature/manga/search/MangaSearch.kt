@@ -146,7 +146,10 @@ class MangaSearchViewModel(private val manga: MangaRepository, private val libra
 
 @Composable
 fun MangaSearchRoute(shell: ShellActions, source: Source, contentPadding: PaddingValues) {
-    val vm = echoViewModel { MangaSearchViewModel(it.manga, it.library) }
+    val vm = echoViewModel { c ->
+        // Opened from Ask Nekohub's "See all": its words are searched right away.
+        MangaSearchViewModel(c.manga, c.library).also { vm -> c.pendingSearch.remove(Section.MANGA)?.let(vm::submit) }
+    }
     val state by vm.state.collectAsStateWithLifecycle()
     MangaSearchScreen(
         state = state,

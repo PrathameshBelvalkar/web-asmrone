@@ -8,6 +8,13 @@ import app.echo.designsystem.component.echo.LocalSharedTransitionScope
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.core.animateFloatAsState
 import app.echo.android.feature.shared.TrackExtra
+import app.echo.android.feature.ai.AskCallbacks
+import app.echo.android.feature.ai.AskNekohubSheet
+import app.echo.android.feature.ai.AskNekohubViewModel
+import androidx.compose.material3.SmallFloatingActionButton
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Icon
+import androidx.compose.ui.res.painterResource
 import app.echo.android.feature.shared.TrackActionsSheet
 import app.echo.android.feature.shared.LocalTrackActions
 import app.echo.designsystem.component.echo.TourStep
@@ -111,6 +118,8 @@ fun EchoAppScaffold(vm: ShellViewModel, start: Route, nav: NavHostController = r
     val section = shell.source.section
 
     var tab by rememberSaveable { mutableStateOf(Tab.HOME) }
+    // For callbacks remembered once (Ask Nekohub's): the shell as it is when they run.
+    val currentShell by androidx.compose.runtime.rememberUpdatedState(shell)
     LaunchedEffect(spec, section) { spec?.let { SectionNav.tabOf(section, it.sample) }?.let { tab = it } }
 
     // Never an empty page: with every screen gone, the section's Home.
@@ -120,6 +129,7 @@ fun EchoAppScaffold(vm: ShellViewModel, start: Route, nav: NavHostController = r
     }
 
     var showSwitcher by rememberSaveable { mutableStateOf(false) }
+    var showAsk by rememberSaveable { mutableStateOf(false) }
     var showProfile by rememberSaveable { mutableStateOf(false) }
     var playerPage by rememberSaveable { mutableStateOf(PlayerPage.NowPlaying) }
     var showPlayerMore by rememberSaveable { mutableStateOf(false) }
@@ -255,6 +265,21 @@ fun EchoAppScaffold(vm: ShellViewModel, start: Route, nav: NavHostController = r
             )
         }
 
+        // The ✦ Ask Nekohub button: 12 dp above the navigation row, at the end (Figma 1.1 and the other tab screens).
+        if (showNavBar && spec?.hasAskFab == true && sheet.currentValue != PlayerSheetValue.Expanded) {
+            SmallFloatingActionButton(
+                onClick = { showAsk = true },
+                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier.align(Alignment.BottomEnd)
+                    .padding(end = EchoSpacing.screenMargin, bottom = navBarHeight + EchoSpacing.m)
+                    .zIndex(if (playerDown) 1f else 0f)
+                    .testTag("ask-fab"),
+            ) {
+                Icon(painterResource(EchoIcons.AutoAwesome), contentDescription = stringResource(R.string.ask_fab))
+            }
+        }
+
         if (showPlayer) {
             PlayerSheet(
                 state = sheet,
@@ -335,6 +360,75 @@ fun EchoAppScaffold(vm: ShellViewModel, start: Route, nav: NavHostController = r
         if (playerPage != PlayerPage.NowPlaying) playerPage = PlayerPage.NowPlaying else sheet.collapse()
     }
 
+    if (showAsk) {
+        val askVm = echoViewModel { AskNekohubViewModel(it) }
+        val askState by askVm.state.collectAsStateWithLifecycle()
+        val askSnackbar = remember { SnackbarHostState() }
+        val created = stringResource(R.string.ask_created_snackbar)
+        val undo = stringResource(R.string.ask_undo)
+        val closeAnd = { route: Route? ->
+            showAsk = false
+            askVm.onSheetClosed()
+            if (route != null) nav.navigate(route)
+        }
+        val callbacks = remember(askVm, nav) {
+            AskCallbacks(
+                onAsk = askVm::ask,
+                onStop = askVm::stop,
+                onRetry = askVm::retry,
+                onFilter = askVm::filter,
+                onExpand = askVm::expand,
+                onNewChat = askVm::newChat,
+                onShowChats = askVm::showChats,
+                onOpenChat = askVm::openChat,
+                onDeleteChat = askVm::deleteChat,
+                onDeleteAllChats = askVm::deleteAllChats,
+                onSaveAsPlaylist = askVm::draftPlaylist,
+                onRenameDraft = askVm::renameDraft,
+                onRemoveFromDraft = askVm::removeFromDraft,
+                onCancelDraft = askVm::cancelDraft,
+                onCreatePlaylist = { turnId ->
+                    askVm.createPlaylist(turnId) {
+                        scope.launch {
+                            val result = askSnackbar.showSnackbar(created, actionLabel = undo, withDismissAction = false, duration = androidx.compose.material3.SnackbarDuration.Long)
+                            if (result == SnackbarResult.ActionPerformed) askVm.undoPlaylist(turnId)
+                        }
+                    }
+                },
+                onPlay = { tracks ->
+                    val playable = tracks.mapNotNull { it.track }
+                    if (playable.isNotEmpty()) { closeAnd(null); actions.play(playable, 0, created) }
+                },
+                onOpenPlaylist = { id -> closeAnd(id?.let { Route.Playlist(it) } ?: Route.Playlists) },
+                onOpenWork = { closeAnd(Route.Work(it)) },
+                onOpenGallery = { closeAnd(Route.Gallery(it)) },
+                onSeeAllManga = { words ->
+                    val shell = currentShell
+                    closeAnd(null)
+                    // The Manga screens follow the chosen source: switch to Manga first, as the source switcher does.
+                    val manga = shell.visibleSources.firstOrNull { it.section == Section.MANGA }
+                    if (manga != null && shell.source.section != Section.MANGA) {
+                        vm.selectSource(manga)
+                        tab = Tab.HOME
+                        Tab.entries.forEach { nav.clearBackStack(SectionNav.root(shell.source.section, it)) }
+                        nav.navigate(SectionNav.root(Section.MANGA, Tab.HOME)) { popUpTo(nav.graph.id) { inclusive = true } }
+                    }
+                    if (words.isBlank()) {
+                        if (manga == null || shell.source.section == Section.MANGA) nav.navigate(Route.MangaBrowse)
+                    } else {
+                        vm.handOffSearch(Section.MANGA, words)
+                        tab = Tab.SEARCH
+                        nav.navigate(Route.MangaSearch)
+                    }
+                },
+                onOpenHentai = { closeAnd(Route.HentaiTitle(it)) },
+                onOpenMovie = { closeAnd(Route.Movie(it)) },
+                onAddKey = { closeAnd(Route.AskNekohub) },
+                onSettings = { closeAnd(Route.AskNekohub) },
+            )
+        }
+        AskNekohubSheet(askState, callbacks, askSnackbar, onDismiss = { closeAnd(null) })
+    }
     if (showSwitcher) {
         SourceSwitcherSheet(
             sources = shell.visibleSources,

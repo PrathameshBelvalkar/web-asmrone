@@ -1,5 +1,6 @@
 package app.echo.android
 
+import app.echo.android.feature.ai.llm
 import app.echo.android.download.GalleryPdfs
 import android.content.Context
 import androidx.media3.common.AudioAttributes
@@ -94,6 +95,38 @@ class AppContainer(context: Context) {
     val library: LibraryRepository = data.library
     val playlists: PlaylistRepository = data.playlists
     val readerPrefs: ReaderPrefsRepository = data.readerPrefs
+    /** Ask Nekohub API keys, encrypted on the device (S.16–S.18). */
+    val apiKeys: app.echo.data.secure.ApiKeyStore = data.apiKeys
+    /** A search to run when a section's Search opens (Ask Nekohub's "See all"); taken once. */
+    val pendingSearch = java.util.concurrent.ConcurrentHashMap<app.echo.data.model.Section, String>()
+
+    /** Ask Nekohub chats kept on the device (AI.7). */
+    val askChats: app.echo.data.repository.AskChatRepository = data.askChats
+    /** S.17: checks a key before it is saved. */
+    val keyVerifier: app.echo.android.feature.ai.AssistantKeyVerifier by lazy { app.echo.android.feature.ai.LlmKeyVerifier(::llmClient) }
+
+    /** The OpenAI-compatible client for an Ask Nekohub provider (the key goes with each call, never stored here). */
+    fun llmClient(p: app.echo.data.model.AssistantProvider): app.echo.core.ai.LlmClient =
+        app.echo.core.ai.LlmClient(http, p.llm)
+
+    /** Ask Nekohub's engine: one small JSON call to the provider, then the repositories. */
+    val askEngine: app.echo.android.feature.ai.AskEngine by lazy {
+        app.echo.android.feature.ai.LlmAskEngine(
+            settings = settings,
+            apiKeys = apiKeys,
+            client = ::llmClient,
+            catalog = app.echo.android.feature.ai.AskCatalog({ asmr }, { manga }, { jav }, { hentai }),
+            library = library,
+            playlists = playlists,
+        )
+    }
+
+    /** AI.8: is there a network that reaches the internet right now? */
+    fun isOnline(): Boolean {
+        val cm = appContext.getSystemService(android.net.ConnectivityManager::class.java) ?: return true
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
+        return caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    }
 
     // Network ----------------------------------------------------------------------------------------------------
 
