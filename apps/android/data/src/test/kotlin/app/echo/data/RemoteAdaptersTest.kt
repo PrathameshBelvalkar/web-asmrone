@@ -129,7 +129,7 @@ internal class MemorySettings : SettingsRepository {
     override suspend fun updateReader(transform: ReaderSettings.() -> ReaderSettings) = Unit
     override suspend fun updateAsmr(transform: AsmrSettings.() -> AsmrSettings) { state.value = state.value.copy(asmr = state.value.asmr.transform()) }
     override suspend fun updateJav(transform: JavSettings.() -> JavSettings) = Unit
-    override suspend fun updateUpdates(transform: UpdateSettings.() -> UpdateSettings) = Unit
+    override suspend fun updateUpdates(transform: UpdateSettings.() -> UpdateSettings) { state.value = state.value.copy(updates = state.value.updates.transform()) }
     override suspend fun updateAiSubtitles(transform: AiSubtitleSettings.() -> AiSubtitleSettings) = Unit
     override suspend fun setLastSource(sourceId: String) { state.value = state.value.copy(lastSourceId = sourceId) }
     override suspend fun setCatalogMode(mode: CatalogMode) { state.value = state.value.copy(catalogMode = mode) }

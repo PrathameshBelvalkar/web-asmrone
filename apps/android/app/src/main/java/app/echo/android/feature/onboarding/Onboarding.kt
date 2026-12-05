@@ -63,7 +63,6 @@ import app.echo.android.feature.settings.rememberAvatarPhotoPicker
 import app.echo.android.navigation.Route
 import app.echo.android.navigation.ShellActions
 import app.echo.android.ui.echoViewModel
-import app.echo.data.fake.FakeUpdates
 import app.echo.data.model.Profile
 import app.echo.data.model.Section
 import app.echo.data.model.ThemeMode
@@ -192,7 +191,7 @@ fun SplashRoute(shell: ShellActions) {
 @Composable
 fun SplashScreen() = EchoSplash(
     tagline = stringResource(R.string.onboarding_tagline),
-    version = stringResource(R.string.onboarding_version, FakeUpdates.installed.version),
+    version = stringResource(R.string.onboarding_version, app.echo.android.BuildConfig.VERSION_NAME),
     modifier = Modifier.testTag("screen:O.1"),
 )
 

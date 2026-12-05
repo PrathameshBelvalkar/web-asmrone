@@ -40,7 +40,7 @@ import app.echo.android.navigation.Route
 import app.echo.android.navigation.ShellActions
 import app.echo.android.ui.echoViewModel
 import app.echo.data.fake.FakeUpdates
-import app.echo.data.fake.UpdateFeed
+import app.echo.data.model.UpdateFeed
 import app.echo.designsystem.component.m3e.ButtonStyle
 import app.echo.designsystem.component.m3e.ComponentSize
 import app.echo.designsystem.component.m3e.EchoButton
@@ -207,7 +207,7 @@ fun AboutRoute(shell: ShellActions) {
     AboutScreen(
         onBack = shell::back,
         onOpen = shell::open,
-        updates = container.updates,
+        updates = container.updates.feed.collectAsStateWithLifecycle().value,
     )
 }
 

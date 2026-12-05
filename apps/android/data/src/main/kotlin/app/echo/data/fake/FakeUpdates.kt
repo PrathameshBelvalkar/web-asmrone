@@ -1,14 +1,14 @@
 package app.echo.data.fake
 
-/** One Echo release (S.11, S.13, S.14). */
-data class AppRelease(val version: String, val sizeMb: Float, val date: String, val notes: List<String> = emptyList())
-
-/** What the app knows about its versions. */
-data class UpdateFeed(val installed: AppRelease, val available: AppRelease?, val history: List<AppRelease>)
+import app.echo.data.model.AppRelease
+import app.echo.data.model.UpdateFeed
+import app.echo.data.repository.UpdateRepository
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 
 /**
- * The update feed until the GitHub releases check exists (design.md S.13 "Design phase: FakeUpdateRepository"):
- * the installed version and the one offered, with the Figma release notes.
+ * The fake catalogue's update feed (previews, UI tests): the installed version and the one offered, with the Figma
+ * release notes. The real app reads GitHub releases (UpdateRepository).
  */
 object FakeUpdates {
     val installed = AppRelease("0.1.6", 18.1f, "Nov 16")
@@ -24,4 +24,10 @@ object FakeUpdates {
     val history = listOf(installed, AppRelease("0.1.5", 17.9f, "Nov 9"), AppRelease("0.1.4", 17.6f, "Nov 2"))
 
     val feed: UpdateFeed get() = UpdateFeed(installed, available, history)
+}
+
+/** The fake catalogue's updates: always offers [FakeUpdates.available]; checking changes nothing. */
+class FakeUpdateRepository : UpdateRepository {
+    override val feed: StateFlow<UpdateFeed> = MutableStateFlow(FakeUpdates.feed)
+    override suspend fun check() = Unit
 }

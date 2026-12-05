@@ -57,11 +57,12 @@ internal object SettingsKeys {
     val hideUpcoming = booleanPreferencesKey("hideUpcoming")
 
     // Updates
-    val updateChannel = stringPreferencesKey("channel")
     val autoCheck = booleanPreferencesKey("autoCheck")
     val wifiOnly = booleanPreferencesKey("wifiOnly")
     val showWhatsNew = booleanPreferencesKey("showWhatsNew")
     val skippedVersion = stringPreferencesKey("skippedVersion")
+    val lastCheckedAt = longPreferencesKey("updateLastCheckedAt")
+    val lastRunVersion = stringPreferencesKey("lastRunVersion")
 
     // AI subtitles
     val aiEnabled = booleanPreferencesKey("aiSubtitles.enabled")

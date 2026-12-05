@@ -81,6 +81,9 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
     fun asmr(change: AsmrSettings.() -> AsmrSettings) = viewModelScope.launch { container.settings.updateAsmr(change) }
     fun jav(change: JavSettings.() -> JavSettings) = viewModelScope.launch { container.settings.updateJav(change) }
     fun updates(change: UpdateSettings.() -> UpdateSettings) = viewModelScope.launch { container.settings.updateUpdates(change) }
+
+    /** S.13 Check now, and opening S.13 before any check this session. */
+    fun checkUpdates() = viewModelScope.launch { container.updates.check() }
     fun aiSubtitles(change: AiSubtitleSettings.() -> AiSubtitleSettings) =
         viewModelScope.launch { container.settings.updateAiSubtitles(change) }
     fun profile(change: Profile.() -> Profile) = viewModelScope.launch { container.profile.update(change) }

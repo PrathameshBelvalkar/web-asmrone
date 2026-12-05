@@ -30,7 +30,7 @@ import app.echo.android.navigation.Route
 import app.echo.android.navigation.ShellActions
 import app.echo.android.ui.echoViewModel
 import app.echo.data.fake.FakeUpdates
-import app.echo.data.fake.UpdateFeed
+import app.echo.data.model.UpdateFeed
 import app.echo.data.model.Profile
 import app.echo.data.model.Section
 import app.echo.data.model.Settings
@@ -105,7 +105,7 @@ internal fun MusicSourceDialog(state: SettingsUiState, onPick: (Source) -> Unit,
 
 @Composable
 fun SettingsRoute(shell: ShellActions) = WithSettings("S.1") { state, vm ->
-    SettingsScreen(state, onBack = shell::back, onOpen = shell::open, onMusicSource = { vm.musicSource(it.id) }, updates = vm.updates)
+    SettingsScreen(state, onBack = shell::back, onOpen = shell::open, onMusicSource = { vm.musicSource(it.id) }, updates = vm.updates.feed.collectAsStateWithLifecycle().value)
 }
 
 /** Figma S.1 Settings (29:28648). */
@@ -174,6 +174,21 @@ fun SettingsScreen(
         GroupLabel(stringResource(R.string.settings_group_device))
         SegmentedList {
             item { NavTile(R.string.settings_storage, R.string.settings_storage_summary, EchoIcons.Storage) { onOpen(Route.Storage) } }
+            item {
+                val update = updates.available
+                SegmentedListItem(
+                    headline = stringResource(R.string.settings_updates),
+                    supporting = if (update != null) stringResource(R.string.settings_update_available, update.version) else null,
+                    onClick = { onOpen(Route.Updates) },
+                    leading = { TileIcon(EchoIcons.Download) },
+                    trailing = {
+                        ValueTrailing(
+                            if (update != null) stringResource(R.string.settings_updates_available)
+                            else stringResource(R.string.settings_updates_none),
+                        )
+                    },
+                )
+            }
             item {
                 SegmentedListItem(
                     headline = stringResource(R.string.settings_about),
