@@ -74,11 +74,12 @@ export function workToTracks(work: HasmrWork, album: Album, slug: string): Track
     const streamables: Streamable[] = [serverStreamable(streamId(track.url), 0)];
     return makeTrack({
       id: trackId(slug, track.number),
-      title: `Track ${track.number}`,
+      title: track.title ?? `Track ${track.number}`,
       cover: album.cover,
       album,
       artists: album.artists,
-      duration: null,
+      // The page gives the work's length only: that of its one file, when there is one.
+      duration: work.tracks.length === 1 ? album.duration : null,
       streamables,
       isPlayable: { kind: 'Yes' },
       extras: { number: String(track.number) },

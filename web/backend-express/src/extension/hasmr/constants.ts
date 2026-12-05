@@ -1,10 +1,30 @@
 /**
  * hentaiasmr.moe source. Ids from this source start with `hasmr:` so the router sends them here.
- * Album = work (the RJ code, lowercase), track = one MP3 of a work, actor and circle = artists.
+ * Album = work (its page's name: `rj01742594` or `rj305210-<title>`; one code can have several pages), track = one MP3 of a work, actor and circle = artists.
  */
 export const HASMR_PREFIX = 'hasmr:';
 export const HASMR_SITE = 'https://hentaiasmr.moe';
-export const HASMR_AUDIO_HOST = 'cdn.hentaiasmr.moe';
+/**
+ * Where a work's audio may come from: the site's own servers (`cdn`, `cdn3`, `cdn16`, `cdn-otome`, …) and the one
+ * outside media server its player uses.
+ */
+const AUDIO_HOST = /^(?:[a-z0-9-]+\.hentaiasmr\.moe|raw\.kiko-play-niptan\.one)$/;
+
+/** The address, escaped, when it is an audio file on one of the allowed servers; null for anything else. */
+export function audioUrl(value: string): string | null {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return null;
+  }
+  const ok =
+    url.protocol === 'https:' &&
+    url.port === '' &&
+    AUDIO_HOST.test(url.hostname) &&
+    /\.(?:mp3|m4a)$/i.test(url.pathname);
+  return ok ? url.href : null;
+}
 /** Sent with every request. Plain, honest identity; no browser impersonation. */
 export const APP_USER_AGENT = 'EchoASMR/1.0';
 
@@ -23,17 +43,7 @@ export function decodeStreamId(id: string): string | null {
   const match = /^hasmr:m:([A-Za-z0-9_-]+)$/.exec(id);
   if (!match) return null;
   const url = Buffer.from(match[1] as string, 'base64url').toString('utf8');
-  let parsed: URL;
-  try {
-    parsed = new URL(url);
-  } catch {
-    return null;
-  }
-  const ok =
-    parsed.protocol === 'https:' &&
-    parsed.hostname === HASMR_AUDIO_HOST &&
-    /^\/mf\/\d+\/\d+\.mp3$/.test(parsed.pathname);
-  return ok ? url : null;
+  return audioUrl(url);
 }
 
 /** The work slug inside an album or track id (`hasmr:rj01742594` or `hasmr:rj01742594#2`). */

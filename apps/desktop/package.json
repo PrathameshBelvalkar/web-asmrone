@@ -1,7 +1,7 @@
 {
   "name": "echo-desktop",
   "productName": "NekoHub",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "private": true,
   "description": "NekoHub music player with AI subtitles",
   "author": "Prathamesh",
@@ -14,7 +14,7 @@
     "tools": "node scripts/fetch-tools.mjs",
     "stage": "node scripts/stage.mjs",
     "pack": "npm run stage && npm run build && electron-builder --dir",
-    "dist": "npm run stage && npm run build && electron-builder --publish never && bash scripts/fix-dmg.sh release/NekoHub-0.1.0-mac-arm64.dmg",
+    "dist": "npm run stage && npm run build && electron-builder --publish never && bash scripts/fix-dmg.sh release/NekoHub-$npm_package_version-mac-arm64.dmg",
     "e2e": "playwright test"
   },
   "keywords": [],

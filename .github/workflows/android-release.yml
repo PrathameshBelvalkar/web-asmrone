@@ -1,0 +1,96 @@
+# Builds the signed Android APK and publishes it as a DRAFT release, separate from the Mac releases.
+# Starts on a tag android-v<version> (for example android-v1.0.0) or by hand (builds without publishing).
+# Android releases are never marked "latest": the Mac app's updater and the README read the latest release.
+# Releasing: see docs/DEVELOPMENT.md, "Releasing the Android app".
+name: android-release
+
+on:
+  push:
+    tags: ['android-v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/android
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the release notes list the commits since the previous android-v* tag
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Version from the tag
+        id: version
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/android-v* ]]; then
+            version="${GITHUB_REF_NAME#android-v}"
+          else
+            version="0.0.$GITHUB_RUN_NUMBER" # hand-started test build
+          fi
+          if ! [[ "$version" =~ ^[0-9]{1,2}\.[0-9]{1,2}\.[0-9]{1,2}$ ]]; then
+            echo "Tag $GITHUB_REF_NAME must be android-vMAJOR.MINOR.PATCH, each part 0 to 99." >&2
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+              echo "ANDROID_KEYSTORE_BASE64 is not set: a tagged release must be signed with the release key." >&2
+              exit 1
+            fi
+            echo "::warning::No release key: this test build is signed with the debug key."
+            exit 0
+          fi
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
+          {
+            echo "ECHO_KEYSTORE_PATH=$RUNNER_TEMP/release.jks"
+            echo "ECHO_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD"
+            echo "ECHO_KEY_ALIAS=$KEY_ALIAS"
+            echo "ECHO_KEY_PASSWORD=$KEY_PASSWORD"
+          } >> "$GITHUB_ENV"
+
+      # The Kotlin tests read web/backend-express/tests/{fixtures,goldens}, like the ci workflow.
+      - name: Test and build
+        run: ./gradlew test assembleRelease -Pecho.versionName=${{ steps.version.outputs.version }} --console=plain
+
+      - name: Name and verify the APK
+        run: |
+          apk="NekoHub-${{ steps.version.outputs.version }}-android.apk"
+          mkdir -p "$RUNNER_TEMP/apk"
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/apk/$apk"
+          apksigner="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner"
+          "$apksigner" verify --print-certs "$RUNNER_TEMP/apk/$apk"
+          (cd "$RUNNER_TEMP/apk" && sha256sum "$apk")
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nekohub-android
+          path: ${{ runner.temp }}/apk/*.apk
+
+      - name: Draft release
+        if: startsWith(github.ref, 'refs/tags/android-v')
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 ||
+            gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --verify-tag --latest=false \
+              --title "NekoHub for Android ${{ steps.version.outputs.version }}" --notes "Writing the notes…"
+          gh release upload "$GITHUB_REF_NAME" "$RUNNER_TEMP"/apk/*.apk --repo "$GITHUB_REPOSITORY" --clobber
+          node .github/scripts/release-notes.mjs "$RUNNER_TEMP/apk" --android "$GITHUB_REF_NAME"

@@ -1,22 +1,46 @@
 // Writes the notes of the draft release for the current version.
-// Usage: node .github/scripts/release-notes.mjs <folder with the installers> [--dry-run]
+// Usage: node .github/scripts/release-notes.mjs <folder with the installers> [--dry-run] [--android <tag>]
 // Needs GITHUB_REPOSITORY and GH_TOKEN. With --dry-run it prints the notes instead of saving them.
+// Mac (default): the version comes from apps/desktop/package.json and the tag is v<version>.
+// Android (--android android-v1.2.3): the version comes from the tag, the changelog covers apps/android only,
+// and the checksums cover the .apk files.
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
-const [assetsDir, flag] = process.argv.slice(2);
-const dryRun = flag === '--dry-run';
+const args = process.argv.slice(2);
+const dryRun = args.includes('--dry-run');
+const androidAt = args.indexOf('--android');
+const androidTag = androidAt >= 0 ? args[androidAt + 1] : undefined;
+const assetsDir = args.find((a, i) => !a.startsWith('--') && (androidAt < 0 || i !== androidAt + 1));
 const repo = process.env.GITHUB_REPOSITORY;
 const token = process.env.GH_TOKEN;
-if (!assetsDir || !repo || !token) {
-  console.error('usage: GITHUB_REPOSITORY=owner/repo GH_TOKEN=… node release-notes.mjs <assets folder> [--dry-run]');
+if (!assetsDir || !repo || !token || (androidAt >= 0 && !/^android-v\d+\.\d+\.\d+$/.test(androidTag ?? ''))) {
+  console.error(
+    'usage: GITHUB_REPOSITORY=owner/repo GH_TOKEN=… node release-notes.mjs <assets folder> [--dry-run] [--android android-vX.Y.Z]',
+  );
   process.exit(2);
 }
 
-const version = JSON.parse(readFileSync('apps/desktop/package.json', 'utf8')).version;
-const tag = `v${version}`;
+const platform = androidTag
+  ? {
+      version: androidTag.slice('android-v'.length),
+      tag: androidTag,
+      tagPattern: 'android-v*',
+      paths: ['apps/android'],
+      assets: /\.apk$/,
+      template: '.github/release-notes-android.md',
+    }
+  : {
+      version: JSON.parse(readFileSync('apps/desktop/package.json', 'utf8')).version,
+      tagPattern: 'v*',
+      paths: [],
+      assets: /\.(dmg|zip)$/,
+      template: '.github/release-notes.md',
+    };
+const version = platform.version;
+const tag = platform.tag ?? `v${version}`;
 
 async function api(path, init = {}) {
   const res = await fetch(`https://api.github.com/repos/${repo}${path}`, {
@@ -32,9 +56,9 @@ async function api(path, init = {}) {
   return res.json();
 }
 
-// The version tag before this one, ignoring tools-* tags.
+// The version tag before this one, of the same platform (v* or android-v*), ignoring tools-* tags.
 function previousTag() {
-  const tags = execFileSync('git', ['tag', '--list', 'v*', '--sort=-v:refname'], { encoding: 'utf8' })
+  const tags = execFileSync('git', ['tag', '--list', platform.tagPattern, '--sort=-v:refname'], { encoding: 'utf8' })
     .split('\n')
     .filter(Boolean);
   const i = tags.indexOf(tag);
@@ -47,11 +71,11 @@ function checksums() {
     for (const name of readdirSync(dir).sort()) {
       const p = join(dir, name);
       if (statSync(p).isDirectory()) walk(p);
-      else if (/\.(dmg|zip)$/.test(name)) files.push(p);
+      else if (platform.assets.test(name)) files.push(p);
     }
   };
   walk(assetsDir);
-  if (files.length === 0) throw new Error(`no .dmg or .zip files in ${assetsDir}`);
+  if (files.length === 0) throw new Error(`no files matching ${platform.assets} in ${assetsDir}`);
   return files
     .map((p) => `${createHash('sha256').update(readFileSync(p)).digest('hex')}  ${p.split('/').pop()}`)
     .sort((a, b) => a.split('  ')[1].localeCompare(b.split('  ')[1]))
@@ -62,7 +86,8 @@ function checksums() {
 // "Release x.y.z" commits themselves.
 function changelog(prev) {
   const range = prev ? [`${prev}..HEAD`] : ['HEAD', '-n', '30'];
-  const lines = execFileSync('git', ['log', '--no-merges', '--pretty=%h %s', ...range], { encoding: 'utf8' })
+  const paths = platform.paths.length > 0 ? ['--', ...platform.paths] : [];
+  const lines = execFileSync('git', ['log', '--no-merges', '--pretty=%h %s', ...range, ...paths], { encoding: 'utf8' })
     .split('\n')
     .filter(Boolean)
     .map((line) => line.match(/^(\S+) (.*)$/))
@@ -77,7 +102,7 @@ function changelog(prev) {
 const prev = previousTag();
 const changes = changelog(prev);
 
-const notes = readFileSync('.github/release-notes.md', 'utf8')
+const notes = readFileSync(platform.template, 'utf8')
   .replace(/^<!-- Filled in by.*-->\n/, '')
   .replaceAll('{{VERSION}}', version)
   .replaceAll('{{TAG}}', tag)

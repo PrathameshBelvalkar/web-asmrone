@@ -70,7 +70,7 @@ export const videoSchema = z.looseObject({
   circle: z.preprocess(parseJsonField, circleSchema.nullish()),
   tags: z.preprocess(parseJsonField, z.array(workTagSchema).nullish()),
   tracks: z.preprocess(parseJsonField, z.array(trackSchema).nullish()),
-  /** Path of the single audio file that holds the whole work, e.g. `/media/audio/RJ….m4a`. */
+  /** Path of the single file that holds the whole work: `/media/audio/RJ….m4a`, or `/media/video/RJ….mp4`. */
   source: z.string().nullish(),
   subtitled: z.boolean().nullish(),
   related: z.array(workSummarySchema).nullish(),

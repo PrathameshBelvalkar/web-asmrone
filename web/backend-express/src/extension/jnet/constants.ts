@@ -28,7 +28,9 @@ export function decodeStreamId(id: string): string | null {
   } catch {
     return null;
   }
-  return parsed.origin === JNET_SITE && parsed.pathname.startsWith('/media/audio/') ? url : null;
+  return parsed.origin === JNET_SITE && /^\/media\/(?:audio|video)\//.test(parsed.pathname)
+    ? url
+    : null;
 }
 
 /** The work code inside an album or track id (`jnet:RJ01670247` or `jnet:RJ01670247#2`). */

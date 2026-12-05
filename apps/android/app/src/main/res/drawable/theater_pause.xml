@@ -1,0 +1,5 @@
+<!-- Figma "Mobile / Main Controller · Pause". -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="58dp" android:height="58dp" android:viewportWidth="58" android:viewportHeight="58">
+    <path android:fillColor="#FFFFFFFF" android:pathData="M33,14C33,12.8954 33.8954,12 35,12H41C42.1046,12 43,12.8954 43,14V46C43,47.1046 42.1046,48 41,48H35C33.8954,48 33,47.1046 33,46V14Z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M15,14C15,12.8954 15.8954,12 17,12H23C24.1046,12 25,12.8954 25,14V46C25,47.1046 24.1046,48 23,48H17C15.8954,48 15,47.1046 15,46V14Z" />
+</vector>

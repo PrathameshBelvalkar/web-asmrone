@@ -1,0 +1,115 @@
+{
+  "items": [
+    {
+      "slug": "eimi-fukada",
+      "name": "Eimi Fukada",
+      "photo": "https://www.javdatabase.com/idolimages/thumb/eimi-fukada.webp",
+      "age": 28
+    },
+    {
+      "slug": "rei-kamiki",
+      "name": "Rei Kamiki",
+      "photo": "https://www.javdatabase.com/idolimages/thumb/rei-kamiki.webp",
+      "age": 26
+    },
+    {
+      "slug": "meguri-megu-fujiura",
+      "name": "Meguri (Megu Fujiura)",
+      "photo": "https://www.javdatabase.com/idolimages/thumb/meguri-megu-fujiura.webp",
+      "age": 37
+    },
+    {
+      "slug": "sayuri-hayama",
+      "name": "Sayuri Hayama",
+      "photo": "https://www.javdatabase.com/idolimages/thumb/sayuri-hayama.webp",
+      "age": 36
+    },
+    {
+      "slug": "yua-mikami",
+      "name": "Yua Mikami",
+      "photo": "https://www.javdatabase.com/idolimages/thumb/yua-mikami.webp",
+      "age": 33
+    },
+    {
+      "slug": "maria-nagai",
+      "name": "Maria Nagai",
+      "photo": "https://www.javdatabase.com/idolimages/thumb/maria-nagai.webp",
+      "age": 29
+    },
+    {
+      "slug": "waka-misono",
+      "name": "Waka Misono",
+      "photo": "https://www.javdatabase.com/idolimages/thumb/waka-misono.webp",
+      "age": 27
+    },
+    {
+      "slug": "alice-otsu",
+      "name": "Alice Otsu",
+      "photo": "https://www.javdatabase.com/idolimages/thumb/alice-otsu.webp",
+      "age": 32
+    },
+    {
+      "slug": "rena-miyashita",
+      "name": "Rena Miyashita",
+      "photo": "https://www.javdatabase.com/idolimages/thumb/rena-miyashita.webp",
+      "age": 23
+    },
+    {
+      "slug": "suzume-mino",
+      "name": "Suzume Mino",
+      "photo": "https://www.javdatabase.com/idolimages/thumb/suzume-mino.webp",
+      "age": 30
+    },
+    {
+      "slug": "mei-itsukaichi",
+      "name": "Mei Itsukaichi",
+      "photo": "https://www.javdatabase.com/idolimages/thumb/mei-itsukaichi.webp",
+      "age": 26
+    },
+    {
+      "slug": "nene-tanaka",
+      "name": "Nene Tanaka",
+      "photo": "https://www.javdatabase.com/idolimages/thumb/nene-tanaka.webp",
+      "age": 27
+    },
+    {
+      "slug": "ibuki-aoi",
+      "name": "Ibuki Aoi",
+      "photo": "https://www.javdatabase.com/idolimages/thumb/ibuki-aoi.webp",
+      "age": 25
+    },
+    {
+      "slug": "ryo-ayumi",
+      "name": "Ryo Ayumi",
+      "photo": "https://www.javdatabase.com/idolimages/thumb/ryo-ayumi.webp",
+      "age": 44
+    },
+    {
+      "slug": "mirei-uno",
+      "name": "Mirei Uno",
+      "photo": "https://www.javdatabase.com/idolimages/thumb/mirei-uno.webp",
+      "age": 25
+    },
+    {
+      "slug": "moka-haruhi",
+      "name": "Moka Haruhi",
+      "photo": "https://www.javdatabase.com/idolimages/thumb/moka-haruhi.webp",
+      "age": 25
+    },
+    {
+      "slug": "momo-sakura",
+      "name": "Momo Sakura",
+      "photo": "https://www.javdatabase.com/idolimages/thumb/momo-sakura.webp",
+      "age": 29
+    },
+    {
+      "slug": "asahi-mizuno",
+      "name": "Asahi Mizuno",
+      "photo": "https://www.javdatabase.com/idolimages/thumb/asahi-mizuno.webp",
+      "age": 36
+    }
+  ],
+  "page": 1,
+  "lastPage": 59,
+  "hasMore": true
+}

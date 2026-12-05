@@ -1,0 +1,6 @@
+<!-- Figma "Mobile / Seconadry Buttons · Go forward 15", relabelled 10 (the theater skips 10 s). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="32dp" android:height="34dp" android:viewportWidth="32" android:viewportHeight="34">
+    <path android:pathData="M13,23.75V13.75L11,15.625" android:strokeWidth="1.5" android:strokeAlpha="0.7" android:strokeColor="#FFFFFFFF" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    <path android:pathData="M19.5,13.75C21,13.75 22,15.9 22,18.75C22,21.6 21,23.75 19.5,23.75C18,23.75 17,21.6 17,18.75C17,15.9 18,13.75 19.5,13.75Z" android:strokeWidth="1.5" android:strokeAlpha="0.7" android:strokeColor="#FFFFFFFF" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    <path android:pathData="M25.5479,8.17028C31.2027,13.4088 31.5121,22.2095 26.2389,27.8271C20.9657,33.4448 12.1069,33.7521 6.45206,28.5136C0.797264,23.275 0.487906,14.4744 5.76109,8.85671C8.76048,5.66139 12.92,4.18414 16.9901,4.46831M15,1.25L18.5658,4.62773L15,8.25" android:strokeWidth="2.5" android:strokeAlpha="0.7" android:strokeColor="#FFFFFFFF" android:strokeLineCap="round" android:strokeLineJoin="round" />
+</vector>
