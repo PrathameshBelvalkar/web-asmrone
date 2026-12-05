@@ -2,7 +2,8 @@
 <!-- Debug builds only: a second launcher icon for the Phase 1 Design system screen (design.md §6.8). -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
-    <application>
+    <!-- debug_network: HTTP to 10.0.2.2 for testing in-app updates against a local server. -->
+    <application android:networkSecurityConfig="@xml/debug_network">
         <activity
             android:name=".debug.DesignSystemActivity"
             android:exported="true"

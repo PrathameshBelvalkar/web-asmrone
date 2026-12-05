@@ -20,6 +20,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -32,19 +33,19 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.PreviewParameter
 import androidx.compose.ui.unit.dp
+import android.text.format.DateUtils
+import androidx.compose.ui.platform.testTag
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.echo.android.R
 import app.echo.android.navigation.ShellActions
-import app.echo.data.fake.AppRelease
+import app.echo.data.model.AppRelease
 import app.echo.data.fake.FakeUpdates
-import app.echo.data.fake.UpdateFeed
+import app.echo.data.model.UpdateFeed
 import app.echo.data.model.Profile
-import app.echo.data.model.UpdateChannel
 import app.echo.data.model.UpdateSettings
 import app.echo.designsystem.component.echo.AvatarCircle
 import app.echo.designsystem.component.echo.AvatarPicker
 import app.echo.designsystem.component.m3e.ButtonStyle
-import app.echo.designsystem.component.m3e.ConnectedButtonGroup
-import app.echo.designsystem.component.m3e.ConnectedOption
 import app.echo.designsystem.component.m3e.EchoButton
 import app.echo.designsystem.component.m3e.EchoSheet
 import app.echo.designsystem.component.m3e.SegmentedList
@@ -184,6 +185,9 @@ private fun AgeDialog(initial: Int, onSave: (Int) -> Unit, onDismiss: () -> Unit
 
 @Composable
 fun UpdatesRoute(shell: ShellActions) = WithSettings("S.13") { state, vm ->
+    val feed by vm.updates.feed.collectAsStateWithLifecycle()
+    // Nothing known yet this session (the automatic check is off, or still waiting): ask GitHub now.
+    LaunchedEffect(Unit) { if (feed.history.isEmpty() && feed.available == null && !feed.checking) vm.checkUpdates() }
     UpdatesScreen(
         state.settings.updates, onBack = shell::back, onUpdateNow = shell::startUpdate,
         onUpdates = { change ->
@@ -192,7 +196,9 @@ fun UpdatesRoute(shell: ShellActions) = WithSettings("S.13") { state, vm ->
             vm.updates(change)
             if (turnedOn) shell.checkForUpdates()
         },
-        feed = vm.updates,
+        feed = feed,
+        lastCheckedAt = state.settings.updates.lastCheckedAt,
+        onCheck = vm::checkUpdates,
     )
 }
 
@@ -204,6 +210,8 @@ fun UpdatesScreen(
     onUpdates: (UpdateSettings.() -> UpdateSettings) -> Unit,
     onUpdateNow: () -> Unit,
     feed: UpdateFeed = FakeUpdates.feed,
+    lastCheckedAt: Long? = null,
+    onCheck: () -> Unit = {},
 ) {
     var notes by rememberSaveable { mutableStateOf(false) }
     val installed = feed.installed
@@ -215,20 +223,14 @@ fun UpdatesScreen(
             SegmentedInfoItem(
                 headline = stringResource(R.string.settings_up_to_date, installed.version),
                 leading = { TileIcon(EchoIcons.Check) },
+                trailing = {
+                    TextButton(onClick = onCheck, enabled = !feed.checking, modifier = Modifier.testTag("update:check")) {
+                        Text(stringResource(if (feed.checking) R.string.settings_checking else R.string.settings_check_now))
+                    }
+                },
                 modifier = Modifier.padding(horizontal = EchoSpacing.screenMargin),
             )
         }
-        GroupLabel(stringResource(R.string.settings_group_channel))
-        ConnectedButtonGroup(
-            options = listOf(
-                ConnectedOption(stringResource(R.string.settings_channel_stable)),
-                ConnectedOption(stringResource(R.string.settings_channel_beta)),
-                ConnectedOption(stringResource(R.string.settings_channel_nightly)),
-            ),
-            selected = updates.channel.ordinal,
-            onSelect = { i -> onUpdates { copy(channel = UpdateChannel.entries[i]) } },
-            modifier = Modifier.padding(horizontal = EchoSpacing.screenMargin),
-        )
         GroupLabel(stringResource(R.string.settings_group_options))
         SegmentedList {
             item {
@@ -258,6 +260,7 @@ fun UpdatesScreen(
                 }
             }
         }
+        LastChecked(feed, lastCheckedAt)
     }
     if (notes && available != null) {
         AlertDialog(
@@ -267,6 +270,27 @@ fun UpdatesScreen(
             confirmButton = { TextButton(onClick = { notes = false }) { Text(stringResource(android.R.string.ok)) } },
         )
     }
+}
+
+/** The line under S.13's lists: "Last checked 2 min ago", or why the last check failed. */
+@Composable
+private fun LastChecked(feed: UpdateFeed, lastCheckedAt: Long?) {
+    val text = when {
+        feed.checking -> stringResource(R.string.settings_checking)
+        feed.error != null -> stringResource(R.string.settings_check_failed, feed.error!!)
+        lastCheckedAt == null -> stringResource(R.string.settings_last_checked_never)
+        System.currentTimeMillis() - lastCheckedAt < DateUtils.MINUTE_IN_MILLIS -> stringResource(R.string.settings_last_checked_now)
+        else -> stringResource(
+            R.string.settings_last_checked,
+            DateUtils.getRelativeTimeSpanString(lastCheckedAt, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS, DateUtils.FORMAT_ABBREV_RELATIVE),
+        )
+    }
+    Text(
+        text,
+        style = MaterialTheme.typography.bodySmall,
+        color = if (feed.error != null && !feed.checking) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = EchoSpacing.screenMargin + EchoSpacing.xs, vertical = EchoSpacing.s).testTag("update:last-checked"),
+    )
 }
 
 /** The filled card at the top of S.13: the new version, its notes, Update now · Release notes. */

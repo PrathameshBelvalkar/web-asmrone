@@ -58,6 +58,7 @@ import androidx.compose.ui.zIndex
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -185,7 +186,7 @@ fun EchoAppScaffold(vm: ShellViewModel, start: Route, nav: NavHostController = r
             override fun clearAllData() { vm.clearAllData(onDone = ::restart) }
             override fun resetProfile() { vm.resetProfile(onDone = ::restart) }
             override fun startUpdate() = vm.startUpdate()
-            override fun checkForUpdates() = vm.checkForUpdates()
+            override fun checkForUpdates() { vm.checkForUpdates() }
 
             /** Back to O.1 with nothing behind it. */
             private fun restart() {
@@ -358,18 +359,25 @@ fun EchoAppScaffold(vm: ShellViewModel, start: Route, nav: NavHostController = r
         ProfileSheet(shell.profile, stats, onOpen = { showProfile = false; nav.navigate(it) }, onDismiss = { showProfile = false })
     }
     val updateStep by vm.update.collectAsStateWithLifecycle()
-    val release = vm.updates.available
+    val updateFeed by vm.updates.feed.collectAsStateWithLifecycle()
+    // Back from Android's "Install unknown apps" page: install if it was allowed.
+    LifecycleResumeEffect(vm) {
+        vm.onResume()
+        onPauseOrDispose { }
+    }
+    val release = if (updateStep == UpdateStep.WHATS_NEW) updateFeed.installed else updateFeed.available
     if (updateStep != null && release != null) {
-        val progress by vm.updateProgress.collectAsStateWithLifecycle()
+        val download by vm.download.collectAsStateWithLifecycle()
         UpdateSheet(
             release = release,
             step = updateStep!!,
-            progress = progress,
+            download = download,
             onLater = vm::skipUpdate,
             onHide = vm::hideUpdate,
             onUpdate = vm::startUpdate,
             onCancel = vm::cancelUpdate,
             onInstall = vm::installUpdate,
+            onClose = vm::closeWhatsNew,
         )
     }
     if (showPlayerSleep) PlayerSleepSheet(playerState, playerVm, onDismiss = { showPlayerSleep = false })

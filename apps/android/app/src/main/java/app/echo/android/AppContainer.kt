@@ -32,9 +32,11 @@ import java.time.Instant
 import timber.log.Timber
 import app.echo.data.DataModule
 import app.echo.data.fake.FakeAsmrRepository
-import app.echo.data.fake.AppRelease
-import app.echo.data.fake.FakeUpdates
-import app.echo.data.fake.UpdateFeed
+import app.echo.android.update.ApkUpdater
+import app.echo.core.update.GitHubReleases
+import app.echo.data.fake.FakeUpdateRepository
+import app.echo.data.remote.GitHubUpdateRepository
+import app.echo.data.repository.UpdateRepository
 import app.echo.data.model.CatalogMode
 import app.echo.data.remote.RemoteAsmrRepository
 import app.echo.data.remote.RemoteHentaiRepository
@@ -69,8 +71,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import okhttp3.Cache
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import java.io.File
+import java.util.concurrent.TimeUnit
 
 /**
  * Hand-made DI (design.md §5.4): builds the long-lived objects once and hands them to ViewModels.
@@ -168,16 +172,23 @@ class AppContainer(context: Context) {
     /** The profile; with the real catalogue, only the sections whose sites work are enabled in it. */
     val profile: ProfileRepository = BuiltSectionsProfile(data.profile, _catalogMode)
 
+    private val fakeUpdates = FakeUpdateRepository()
+    private val githubUpdates by lazy {
+        GitHubUpdateRepository(
+            GitHubReleases(http, BuildConfig.UPDATES_REPO, BuildConfig.UPDATES_API.toHttpUrl()), settings, BuildConfig.VERSION_NAME,
+        )
+    }
+
     /**
-     * The versions S.11 and S.13 show. Only the fake catalogue offers the fake update: the real app has no update
-     * check yet, so it says what is installed and nothing else.
+     * The versions S.11 and S.13 show and the update S.14 offers: the repository's GitHub releases; the fake catalogue
+     * (UI tests) always offers its fake update.
      */
-    val updates: UpdateFeed
-        get() = if (catalogMode == CatalogMode.FAKE) {
-            FakeUpdates.feed
-        } else {
-            UpdateFeed(AppRelease(BuildConfig.VERSION_NAME, 0f, ""), available = null, history = emptyList())
-        }
+    val updates: UpdateRepository get() = if (catalogMode == CatalogMode.FAKE) fakeUpdates else githubUpdates
+
+    /** Downloads and installs update APKs; no disk cache (an APK is read once) and room for slow connections. */
+    val apkUpdater by lazy {
+        ApkUpdater(appContext, http.newBuilder().cache(null).readTimeout(APK_READ_TIMEOUT_S, TimeUnit.SECONDS).build())
+    }
 
     val fakeConfig = FakeConfig()
     private val fake = Catalog(
@@ -261,5 +272,6 @@ class AppContainer(context: Context) {
         const val HTTP_CACHE_DIR = "http"
         const val HANIME_DIR = "hanime"
         const val HTTP_CACHE_BYTES = 50L * 1024 * 1024
+        const val APK_READ_TIMEOUT_S = 60L
     }
 }

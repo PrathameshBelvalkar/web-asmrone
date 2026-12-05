@@ -81,16 +81,17 @@ data class AsmrSettings(
 /** S.5 JAV. */
 data class JavSettings(val hideUpcoming: Boolean = false)
 
-enum class UpdateChannel { STABLE, BETA, NIGHTLY }
-
 /** S.13 App updates. */
 data class UpdateSettings(
-    val channel: UpdateChannel = UpdateChannel.STABLE,
     val autoCheck: Boolean = true,
     val wifiOnly: Boolean = true,
     val showWhatsNew: Boolean = true,
     /** S.14 "Later": this version is not offered again. */
     val skippedVersion: String? = null,
+    /** When the last check succeeded, epoch millis (S.13 "Last checked 2 min ago"). */
+    val lastCheckedAt: Long? = null,
+    /** The version that ran last time: a newer one now means the app was updated ("Show what's new after updating"). */
+    val lastRunVersion: String? = null,
 )
 
 /** S.4 AI subtitles (UI only for now). */

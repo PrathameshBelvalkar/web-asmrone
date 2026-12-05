@@ -88,7 +88,7 @@ object ScreenSpecs {
         // Settings (P.1 is a sheet in the shell)
         s("S.1", "Settings", Route.Settings, P,
             Route.Preferences, Route.JavSettings, Route.Storage, Route.LookAndFeel,
-            Route.Playback, Route.ReaderDefaults, Route.About, Route.EditProfile),
+            Route.Playback, Route.ReaderDefaults, Route.About, Route.EditProfile, Route.Updates),
         s("S.2", "Preferences", Route.Preferences, P),
         s("S.4", "AI subtitles", Route.AiSubtitles, P),
         s("S.5", "JAV", Route.JavSettings, P),

@@ -21,7 +21,6 @@ import app.echo.data.model.Settings
 import app.echo.data.model.TapZones
 import app.echo.data.model.ThemeMode
 import app.echo.data.model.ThemeSettings
-import app.echo.data.model.UpdateChannel
 import app.echo.data.model.UpdateSettings
 import app.echo.data.model.VideoQuality
 import app.echo.data.repository.ProfileRepository
@@ -108,11 +107,12 @@ class DataStoreSettingsRepository(private val store: DataStore<Preferences>) : S
 
     override suspend fun updateUpdates(transform: UpdateSettings.() -> UpdateSettings) = edit { s ->
         val u = s.updates.transform()
-        this[K.updateChannel] = u.channel.name
         this[K.autoCheck] = u.autoCheck
         this[K.wifiOnly] = u.wifiOnly
         this[K.showWhatsNew] = u.showWhatsNew
         u.skippedVersion?.let { this[K.skippedVersion] = it } ?: remove(K.skippedVersion)
+        u.lastCheckedAt?.let { this[K.lastCheckedAt] = it } ?: remove(K.lastCheckedAt)
+        u.lastRunVersion?.let { this[K.lastRunVersion] = it } ?: remove(K.lastRunVersion)
     }
 
     override suspend fun updateAiSubtitles(transform: AiSubtitleSettings.() -> AiSubtitleSettings) = edit { s ->
@@ -189,11 +189,12 @@ internal fun Preferences.toSettings(): Settings {
         ),
         jav = JavSettings(hideUpcoming = this[K.hideUpcoming] ?: d.jav.hideUpcoming),
         updates = UpdateSettings(
-            channel = enum(K.updateChannel, UpdateChannel.STABLE),
             autoCheck = this[K.autoCheck] ?: d.updates.autoCheck,
             wifiOnly = this[K.wifiOnly] ?: d.updates.wifiOnly,
             showWhatsNew = this[K.showWhatsNew] ?: d.updates.showWhatsNew,
             skippedVersion = this[K.skippedVersion],
+            lastCheckedAt = this[K.lastCheckedAt],
+            lastRunVersion = this[K.lastRunVersion],
         ),
         aiSubtitles = AiSubtitleSettings(
             enabled = this[K.aiEnabled] ?: d.aiSubtitles.enabled,

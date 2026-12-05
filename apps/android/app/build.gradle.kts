@@ -9,6 +9,10 @@ plugins {
 
 // Release version: -Pecho.versionName=1.2.3 (the android-release workflow passes it from the tag android-v1.2.3).
 val echoVersionName: String = providers.gradleProperty("echo.versionName").getOrElse("0.1.0")
+// Where the in-app update check reads releases. Only for testing against a local copy of GitHub's API (a debug
+// build may then reach http://10.0.2.2, see src/debug/res/xml/debug_network.xml); releases keep the defaults.
+val echoUpdatesApi: String = providers.gradleProperty("echo.updatesApi").getOrElse("https://api.github.com")
+val echoUpdatesRepo: String = providers.gradleProperty("echo.updatesRepo").getOrElse("PrathameshBelvalkar/web-asmrone")
 val echoVersionCode: Int = run {
     val parts = echoVersionName.substringBefore('-').split('.').map { it.toIntOrNull() }
     require(parts.size == 3 && parts.all { it != null && it in 0..99 }) {
@@ -48,6 +52,8 @@ android {
         versionName = echoVersionName
         // Pins the fake catalogue for device tests (src/androidTest/.../EchoTestRunner.kt).
         testInstrumentationRunner = "app.echo.android.EchoTestRunner"
+        buildConfigField("String", "UPDATES_API", "\"$echoUpdatesApi\"")
+        buildConfigField("String", "UPDATES_REPO", "\"$echoUpdatesRepo\"")
     }
 
     signingConfigs {
