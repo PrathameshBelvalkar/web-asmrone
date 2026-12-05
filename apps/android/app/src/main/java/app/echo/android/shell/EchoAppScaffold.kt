@@ -118,6 +118,8 @@ fun EchoAppScaffold(vm: ShellViewModel, start: Route, nav: NavHostController = r
     val section = shell.source.section
 
     var tab by rememberSaveable { mutableStateOf(Tab.HOME) }
+    // For callbacks remembered once (Ask Nekohub's): the shell as it is when they run.
+    val currentShell by androidx.compose.runtime.rememberUpdatedState(shell)
     LaunchedEffect(spec, section) { spec?.let { SectionNav.tabOf(section, it.sample) }?.let { tab = it } }
 
     // Never an empty page: with every screen gone, the section's Home.
@@ -400,7 +402,25 @@ fun EchoAppScaffold(vm: ShellViewModel, start: Route, nav: NavHostController = r
                 onOpenPlaylist = { id -> closeAnd(id?.let { Route.Playlist(it) } ?: Route.Playlists) },
                 onOpenWork = { closeAnd(Route.Work(it)) },
                 onOpenGallery = { closeAnd(Route.Gallery(it)) },
-                onSeeAllManga = { closeAnd(Route.MangaSearch) },
+                onSeeAllManga = { words ->
+                    val shell = currentShell
+                    closeAnd(null)
+                    // The Manga screens follow the chosen source: switch to Manga first, as the source switcher does.
+                    val manga = shell.visibleSources.firstOrNull { it.section == Section.MANGA }
+                    if (manga != null && shell.source.section != Section.MANGA) {
+                        vm.selectSource(manga)
+                        tab = Tab.HOME
+                        Tab.entries.forEach { nav.clearBackStack(SectionNav.root(shell.source.section, it)) }
+                        nav.navigate(SectionNav.root(Section.MANGA, Tab.HOME)) { popUpTo(nav.graph.id) { inclusive = true } }
+                    }
+                    if (words.isBlank()) {
+                        if (manga == null || shell.source.section == Section.MANGA) nav.navigate(Route.MangaBrowse)
+                    } else {
+                        vm.handOffSearch(Section.MANGA, words)
+                        tab = Tab.SEARCH
+                        nav.navigate(Route.MangaSearch)
+                    }
+                },
                 onOpenHentai = { closeAnd(Route.HentaiTitle(it)) },
                 onOpenMovie = { closeAnd(Route.Movie(it)) },
                 onAddKey = { closeAnd(Route.AskNekohub) },

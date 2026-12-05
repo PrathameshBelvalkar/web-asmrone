@@ -16,11 +16,14 @@ import app.echo.data.model.AsmrFeedKind
 import app.echo.data.model.AssistantProvider
 import app.echo.data.model.ContinueItem
 import app.echo.data.model.FeedPeriod
+import app.echo.data.model.HentaiFilter
+import app.echo.data.model.HentaiOrder
 import app.echo.data.model.HentaiTitle
 import app.echo.data.model.MovieKind
 import app.echo.data.model.Section
 import app.echo.data.model.Settings
 import app.echo.data.model.Sources
+import app.echo.data.model.Track
 import app.echo.data.model.Work
 import app.echo.data.repository.AsmrRepository
 import app.echo.data.repository.ErrorKind
@@ -33,6 +36,9 @@ import app.echo.data.repository.PlaylistRepository
 import app.echo.data.repository.SettingsRepository
 import app.echo.data.secure.ApiKeyStore
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.first
@@ -81,15 +87,29 @@ class LlmAskEngine(
 
         val previous = history.asReversed().firstNotNullOfOrNull { t -> t.answer.query?.let { t.question to it } }
         val forced = filter.source
-        val (llm, model) = try {
-            complete(provider, key, s, AiPrompt.messages(question, forced, previous))
+        var llm: LlmAnswer? = null
+        var model: String? = null
+        var query: AiQuery = try {
+            val (answer, used) = complete(provider, key, s, AiPrompt.messages(question, forced, previous))
+            llm = answer
+            model = used
+            AiQueryBuilder.withQuestionWords(AiQueryBuilder.parse(answer.content, forced), question)
         } catch (e: LlmError) {
-            emit(errorAnswer(e, provider))
-            return@flow
+            // Quota used up, a model that's gone, a reply that wasn't JSON: a clear question is still read on the device.
+            val local = if (e is LlmError.InvalidKey || e is LlmError.Offline) null else AiQueryBuilder.local(question, forced)
+            if (local == null) {
+                emit(errorAnswer(e, provider))
+                return@flow
+            }
+            local
         }
-        val query = AiQueryBuilder.withQuestionWords(AiQueryBuilder.parse(llm.content, forced), question)
-        steps.done("Understood · ${describe(query)}")
-        val cost = "${llm.totalTokens} tokens · $model"
+        var onDevice = llm == null
+        if (query.intent == AiIntent.UNSUPPORTED) {
+            // Free models decline some adult themes at random; the words still make a normal search.
+            AiQueryBuilder.local(question, forced)?.let { query = it; onDevice = true }
+        }
+        steps.done((if (onDevice) "Read on this device · " else "Understood · ") + describe(query))
+        val cost = llm?.let { "${it.totalTokens} tokens · $model" } ?: "Read on this device"
 
         try {
             emit(lookup(query, s, steps, cost))
@@ -117,7 +137,7 @@ class LlmAskEngine(
     }
 
     private suspend fun lookup(q: AiQuery, s: Settings, steps: Steps, cost: String): AskAnswer {
-        if (q.intent == AiIntent.UNSUPPORTED) {
+        if (q.intent == AiIntent.CHAT || q.intent == AiIntent.UNSUPPORTED) {
             return AskAnswer.Text(q.reply ?: "I can find ASMR, manga, JAV and hentai, and make playlists. What would you like?", q)
         }
         val useLibrary = s.assistant.useLibrary
@@ -201,22 +221,36 @@ class LlmAskEngine(
         steps.start("Picking tracks to fill about ${formatDuration(targetMs)}…")
         val chosen = mutableListOf<Work>()
         val tracks = mutableListOf<AskTrack>()
-        for (w in works.take(MAX_WORKS_FOR_PLAYLIST)) {
+        var shortest: Pair<Work, Track>? = null
+        fun ask(w: Work, t: Track) = AskTrack(t.title, w.circle.ifBlank { t.artist }, t.durationMs, t.coverUrl ?: w.coverUrl, t)
+        // The candidates' track lists, all at once rather than one site request after another.
+        val details = coroutineScope {
+            works.take(MAX_WORKS_FOR_PLAYLIST).map { w ->
+                async {
+                    if (w.tracks.isNotEmpty()) w
+                    else try { catalog.asmr().work(w.id).result() } catch (e: CatalogError) { null }
+                }
+            }.awaitAll()
+        }
+        for (full in details) {
+            if (full == null) continue
             if (tracks.sumOf { it.durationMs } >= targetMs) break
-            val full = if (w.tracks.isNotEmpty()) w else catalog.asmr().work(w.id).result() ?: continue
             val playable = full.tracks.filter { it.durationMs > 0 }
-            if (playable.isEmpty()) continue
-            chosen += full
+            playable.minByOrNull { it.durationMs }?.let { t -> if (shortest == null || t.durationMs < shortest!!.second.durationMs) shortest = full to t }
             var fromWork = 0L
             for (t in playable) {
                 val sofar = tracks.sumOf { it.durationMs }
-                if (sofar >= targetMs || (sofar > 0 && sofar + t.durationMs > targetMs + PLAYLIST_SLACK_MS)) break
+                if (sofar >= targetMs) break
+                // A 3-hour track doesn't fit a 30-minute playlist: skip it, the next one may.
+                if (sofar + t.durationMs > targetMs + PLAYLIST_SLACK_MS) continue
                 // A mix, not one long work: each work gives at most about half the time (when others can fill it).
                 if (fromWork > 0 && fromWork + t.durationMs > targetMs / 2 && works.size > 1) break
                 fromWork += t.durationMs
-                tracks += AskTrack(t.title, full.circle.ifBlank { t.artist }, t.durationMs, t.coverUrl ?: full.coverUrl, t)
+                tracks += ask(full, t)
             }
+            if (fromWork > 0) chosen += full
         }
+        if (tracks.isEmpty()) shortest?.let { (w, t) -> tracks += ask(w, t); chosen += w }
         steps.done("Picked ${tracks.size} tracks from ${chosen.size} works")
         if (tracks.isEmpty()) return AskAnswer.Text("I couldn't find tracks for “${describe(q)}”. Try other words.", q)
         val total = tracks.sumOf { it.durationMs }
@@ -288,8 +322,16 @@ class LlmAskEngine(
         if (q.intent != AiIntent.MAKE_PLAYLIST) add("Make it a playlist") else add("About 2 hours")
     }
 
-    private fun playlistName(q: AiQuery): String =
-        q.playlistName ?: (q.keywords + q.tags).firstOrNull()?.let { w -> w.replaceFirstChar { it.uppercase() } + " mix" } ?: "New playlist"
+    /** The model's name without filler ("30 minute heartbeat playlist" → "Heartbeat"), else "Rain mix". */
+    private fun playlistName(q: AiQuery): String {
+        val given = q.playlistName
+            ?.replace(Regex("""(?i)\b(playlist|mix|\d+\s*-?\s*(minutes?|mins?|hours?|hrs?|h))\b"""), " ")
+            ?.replace(Regex("""\s+"""), " ")?.trim()
+            ?.replaceFirstChar { it.uppercase() }
+        return given?.takeIf { it.length > 1 }
+            ?: (q.keywords + q.tags).firstOrNull()?.let { w -> w.replaceFirstChar { it.uppercase() } + " mix" }
+            ?: "New playlist"
+    }
 
     // Manga, JAV, Hentai ---------------------------------------------------------------------------------------------
 
@@ -357,13 +399,16 @@ class LlmAskEngine(
                 steps = steps.list(), stepsSummary = cost, query = q,
             )
         }
-        val words = AiQueryBuilder.plainKeyword(q)
+        val all = AiQueryBuilder.plainKeyword(q).split(' ').filter { it.isNotBlank() }
+        val kind = if (all.any { it.equals("uncensored", true) }) MovieKind.UNCENSORED else MovieKind.CENSORED
+        val words = all.filterNot { it.equals("uncensored", true) || it.equals("censored", true) }.joinToString(" ")
         val page = if (words.isEmpty()) {
-            catalog.jav().latest(MovieKind.CENSORED, upcoming = false, page = 1).result()
+            catalog.jav().latest(kind, upcoming = false, page = 1).result()
         } else {
-            catalog.jav().search(words, MovieKind.CENSORED, 1).result()
+            catalog.jav().search(words, kind, 1).result()
         }
-        steps.done(if (words.isEmpty()) "Read JAV · latest" else "Searched JAV · $words")
+        val label = if (kind == MovieKind.UNCENSORED) "JAV uncensored" else "JAV"
+        steps.done(if (words.isEmpty()) "Read $label · latest" else "Searched $label · $words")
         val items = page?.items.orEmpty()
         if (items.isEmpty()) return AskAnswer.Text("I couldn't find movies for “${words.ifEmpty { describe(q) }}”.", q)
         return AskAnswer.Mixed(
@@ -393,7 +438,7 @@ class LlmAskEngine(
                     steps.done("Read Hentai · this season")
                     shelves.firstOrNull()?.items.orEmpty().sortedByDescending { it.views }
                 } else {
-                    catalog.hentai().search(words).result().orEmpty().also { steps.done("Searched Hentai · $words") }
+                    hentaiSearch(q, steps)
                 }
             }
         }
@@ -408,6 +453,45 @@ class LlmAskEngine(
             hentai = picked.map { AskEpisode(it.id, it.title, 1, it.posterUrl ?: it.coverUrl) },
             steps = steps.list(), stepsSummary = cost, query = q,
         )
+    }
+
+    /**
+     * The site's search reads titles only ("mother son" finds nothing), so words that name one of its genre tags go
+     * to the tag filter (newest first when asked); the rest stay a title search, then each word on its own.
+     */
+    /** The site's tag names, read once per app run (a full extra request otherwise). */
+    @Volatile private var hentaiTags: List<String>? = null
+
+    private suspend fun hentaiSearch(q: AiQuery, steps: Steps): List<HentaiTitle> {
+        val tags = hentaiTags ?: try {
+            catalog.hentai().tags().result().orEmpty().map { it.name }.takeIf { it.isNotEmpty() }?.also { hentaiTags = it }
+        } catch (e: CatalogError) { null }.orEmpty()
+        fun tagFor(word: String): String? {
+            val w = word.lowercase()
+            val candidates = listOfNotNull(w, w.removeSuffix("s"), "${w}s", HENTAI_WORDS[w])
+            return tags.firstOrNull { t -> candidates.any { it.equals(t, ignoreCase = true) } }
+        }
+        val words = q.keywords + q.tags
+        val tagged = words.mapNotNull(::tagFor).distinct()
+        val rest = words.filter { tagFor(it) == null }
+        val order = if (q.sort == AiSort.NEWEST) HentaiOrder.UPLOADED else HentaiOrder.VIEWS
+        if (tagged.isNotEmpty()) {
+            val withWords = catalog.hentai().filtered(HentaiFilter(query = rest.joinToString(" ").ifEmpty { null }, includeTags = tagged.toSet(), order = order), 1)
+                .result()?.items.orEmpty()
+            val found = withWords.ifEmpty {
+                if (rest.isEmpty()) emptyList()
+                else catalog.hentai().filtered(HentaiFilter(includeTags = tagged.toSet(), order = order), 1).result()?.items.orEmpty()
+            }
+            steps.done("Searched Hentai · tag ${tagged.joinToString(", ")}" + if (rest.isNotEmpty() && withWords.isNotEmpty()) " · ${rest.joinToString(" ")}" else "")
+            if (found.isNotEmpty()) return found
+        }
+        val phrase = AiQueryBuilder.plainKeyword(q)
+        var found = catalog.hentai().search(phrase).result().orEmpty()
+        if (found.isEmpty() && words.size > 1) {
+            found = words.flatMap { catalog.hentai().search(it).result().orEmpty() }.distinctBy { it.id }
+        }
+        steps.done("Searched Hentai · $phrase")
+        return if (q.sort == AiSort.NEWEST) found.sortedByDescending { it.year } else found
     }
 
     // Playlists ------------------------------------------------------------------------------------------------------
@@ -480,6 +564,12 @@ class LlmAskEngine(
 
     private companion object {
         const val DEFAULT_PLAYLIST_MIN = 60
+        /** Everyday words for the site's tag names. */
+        val HENTAI_WORDS = mapOf(
+            "mother" to "milf", "mom" to "milf", "mommy" to "milf", "mature" to "milf", "tits" to "big boobs",
+            "boobs" to "big boobs", "breasts" to "big boobs", "tentacles" to "tentacle", "school" to "school girl",
+            "schoolgirl" to "school girl", "maid" to "maid", "nurse" to "nurse", "elf" to "elf", "succubus" to "succubus",
+        )
         const val MAX_WORKS_FOR_PLAYLIST = 8
         const val PLAYLIST_SLACK_MS = 10 * 60_000L
     }

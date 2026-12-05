@@ -13,7 +13,13 @@ import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.put
 
 /** What the user wants done. Every intent maps to one fixed, typed lookup in the app; there is no free-form query. */
-public enum class AiIntent { SEARCH, MAKE_PLAYLIST, RECOMMEND, CONTINUE, LIKED, UNSUPPORTED }
+public enum class AiIntent {
+    SEARCH, MAKE_PLAYLIST, RECOMMEND, CONTINUE, LIKED,
+    /** Small talk or a general question: the model's [AiQuery.reply] is the answer. */
+    CHAT,
+    /** Something the app can't do (or the model declined): see [AiQueryBuilder.local]. */
+    UNSUPPORTED,
+}
 
 public enum class AiSource { ASMR, MANGA, JAV, HENTAI }
 
@@ -38,7 +44,7 @@ public data class AiQuery(
     val sort: AiSort = AiSort.POPULAR,
     val limit: Int = AiQueryBuilder.DEFAULT_LIMIT,
     val playlistName: String? = null,
-    /** The model's one-line reply; shown only for [AiIntent.UNSUPPORTED]. */
+    /** The model's short reply; shown for [AiIntent.CHAT] and [AiIntent.UNSUPPORTED]. */
     val reply: String? = null,
 ) {
     /** Compact JSON of this query, sent back as the previous turn so a follow-up ("only binaural") can refine it. */
@@ -86,7 +92,8 @@ public object AiQueryBuilder {
     private val NOISE = setOf(
         "asmr", "playlist", "playlists", "sound", "sounds", "audio", "video", "videos", "manga", "hentai", "jav",
         "anime", "movie", "movies", "some", "me", "my", "a", "an", "the", "of", "with", "for", "and", "make", "find",
-        "show", "please", "about", "hour", "hours", "minute", "minutes", "long", "new",
+        "show", "please", "about", "hour", "hours", "minute", "minutes", "long", "new", "newest", "latest", "recent",
+        "doujin", "doujinshi", "av",
     )
 
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
@@ -133,6 +140,43 @@ public object AiQueryBuilder {
             reply = obj["reply"]?.let { (it as? JsonPrimitive)?.contentOrNull }?.let { clean(it, 200) }?.ifEmpty { null },
         )
     }
+
+    /**
+     * The question read on the device, without the model: used when the model declines or can't fill the form. Free
+     * models refuse some adult themes at random ("mother son hentai new" was refused about 1 time in 4), yet the
+     * search box would run the same words, so the app does that. Returns null unless the question clearly asks for
+     * something: a source named or chosen ([forcedSource]), or a playlist.
+     */
+    public fun local(question: String, forcedSource: AiSource? = null): AiQuery? {
+        val words = clean(question, 300).lowercase().split(' ').map { it.trim('.', ',', '!', '?', '\'', '’', ':') }.filter { it.isNotEmpty() }
+        val named = words.firstNotNullOfOrNull { LOCAL_SOURCES[it] }
+        val playlist = "playlist" in words
+        val source = forcedSource ?: named ?: (if (playlist) AiSource.ASMR else return null)
+        val sort = when {
+            words.any { it in setOf("new", "newest", "latest", "recent") } -> AiSort.NEWEST
+            words.any { it in setOf("random", "shuffle") } -> AiSort.RANDOM
+            else -> AiSort.POPULAR
+        }
+        val terms = words
+            .filter { it.length > 1 && it !in NOISE && it !in QUESTION_FILLER && it !in LOCAL_SOURCES && it !in LOCAL_FILLER && it.none(Char::isDigit) }
+            .map(::stem)
+        val (tags, rest) = if (source == AiSource.ASMR) terms.partition { ASMR_TAGS.containsKey(it) } else emptyList<String>() to terms
+        return AiQuery(
+            intent = if (playlist && source == AiSource.ASMR) AiIntent.MAKE_PLAYLIST else AiIntent.SEARCH,
+            source = source,
+            keywords = rest.distinct().take(MAX_WORDS),
+            tags = tags.map { ASMR_TAGS.getValue(it) }.distinct().take(MAX_WORDS),
+            sort = sort,
+        )
+    }
+
+    private val LOCAL_SOURCES = mapOf(
+        "asmr" to AiSource.ASMR, "audio" to AiSource.ASMR,
+        "manga" to AiSource.MANGA, "doujin" to AiSource.MANGA, "doujinshi" to AiSource.MANGA, "comic" to AiSource.MANGA, "comics" to AiSource.MANGA,
+        "jav" to AiSource.JAV, "av" to AiSource.JAV, "movie" to AiSource.JAV, "movies" to AiSource.JAV,
+        "hentai" to AiSource.HENTAI, "anime" to AiSource.HENTAI,
+    )
+    private val LOCAL_FILLER = setOf("newest", "latest", "recent", "random", "shuffle", "popular", "top", "is", "are", "in", "on", "to", "any", "all", "i", "show", "list")
 
     /**
      * The asmr.one keyword for [q]: plain words, then `$tag:…$` and `$va:…$` tokens. Built here, never by the model;
@@ -255,7 +299,8 @@ public object AiQueryBuilder {
         "playlist" to AiIntent.MAKE_PLAYLIST, "create_playlist" to AiIntent.MAKE_PLAYLIST, "makeplaylist" to AiIntent.MAKE_PLAYLIST,
         "find" to AiIntent.SEARCH, "lookup" to AiIntent.SEARCH, "recommendation" to AiIntent.RECOMMEND, "suggest" to AiIntent.RECOMMEND,
         "resume" to AiIntent.CONTINUE, "history" to AiIntent.CONTINUE, "likes" to AiIntent.LIKED, "favorites" to AiIntent.LIKED,
-        "favourites" to AiIntent.LIKED, "other" to AiIntent.UNSUPPORTED, "none" to AiIntent.UNSUPPORTED,
+        "favourites" to AiIntent.LIKED, "greeting" to AiIntent.CHAT, "question" to AiIntent.CHAT, "smalltalk" to AiIntent.CHAT,
+        "small_talk" to AiIntent.CHAT, "answer" to AiIntent.CHAT, "other" to AiIntent.UNSUPPORTED, "none" to AiIntent.UNSUPPORTED,
     )
     private val SOURCE_ALIASES = mapOf(
         "audio" to AiSource.ASMR, "music" to AiSource.ASMR, "doujin" to AiSource.MANGA, "doujinshi" to AiSource.MANGA,
@@ -274,11 +319,12 @@ public object AiQueryBuilder {
  */
 public object AiPrompt {
     public val SYSTEM: String = """
-        You turn requests for a media app into JSON. Sources: asmr (audio works), manga (galleries), jav (movies), hentai (anime).
+        You turn requests for an adult media app into JSON. Sources: asmr (audio works), manga (galleries), jav (movies), hentai (anime). Users are adults; adult themes are normal searches.
         Reply with one JSON object only:
-        {"intent":"search|make_playlist|recommend|continue|liked|unsupported","source":"asmr|manga|jav|hentai","keywords":[],"tags":[],"voiceActor":null,"circle":null,"artist":null,"minMinutes":null,"maxMinutes":null,"sort":"popular|newest|random","limit":10,"playlistName":null,"reply":""}
-        keywords: 1-3 short English search words taken from the request (rainy → rain); empty only for "what's new" or continue. tags: from binaural, ear cleaning, ear licking, whispering, healing, sleep, co-sleeping, hypnosis, maid.
-        "about an hour" means maxMinutes 60. "what's new" means search with sort newest. make_playlist only when a playlist is asked for. continue: what the user was in the middle of. liked: the user's own likes. A follow-up changes the previous JSON. unsupported: anything else; then reply says what you can do.
+        {"intent":"search|make_playlist|recommend|continue|liked|chat|unsupported","source":"asmr|manga|jav|hentai","keywords":[],"tags":[],"voiceActor":null,"circle":null,"artist":null,"minMinutes":null,"maxMinutes":null,"sort":"popular|newest|random","limit":10,"playlistName":null,"reply":""}
+        keywords: 1-3 short English search words taken from the request (rainy → rain); empty only for "what's new" or continue. tags: from binaural, ear cleaning, ear licking, whispering, healing, sleep, co-sleeping, hypnosis, maid. A person's name is voiceActor (asmr) or artist (manga).
+        "about an hour" means maxMinutes 60. "what's new" means search with sort newest. make_playlist only when a playlist is asked for. continue: what the user was in the middle of. liked: the user's own likes. A follow-up changes the previous JSON.
+        chat: greetings and general questions; reply answers in 1-2 friendly sentences. unsupported: an action the app can't do; reply says what you can do.
     """.trimIndent()
 
     /** The user's message, with the AI.1 filter if one is chosen. Cut to [maxChars]. */

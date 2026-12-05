@@ -33,6 +33,8 @@ class DataModule(context: Context) {
     val library: LibraryRepository = RoomLibraryRepository(database)
     val playlists: PlaylistRepository = RoomPlaylistRepository(database)
     val readerPrefs: ReaderPrefsRepository = RoomReaderPrefsRepository(database)
+    /** Ask Nekohub chats (AI.7). */
+    val askChats: app.echo.data.repository.AskChatRepository = app.echo.data.repository.RoomAskChatRepository(database)
     val apiKeys: ApiKeyStore = DataStoreApiKeyStore(EchoDataStores.secrets(context), AndroidKeystoreCipher())
 
     val queue = QueueStore(database)

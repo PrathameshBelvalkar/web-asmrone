@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.echo.android.AppContainer
 import app.echo.data.model.AssistantSettings
+import app.echo.data.repository.AskChatRepository
+import app.echo.data.repository.MemoryAskChatRepository
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -70,6 +72,7 @@ class AskNekohubViewModel(
     hasKey: Flow<Boolean>,
     profileName: Flow<String>,
     private val isOnline: () -> Boolean,
+    private val store: AskChatRepository = MemoryAskChatRepository(),
 ) : ViewModel() {
     constructor(container: AppContainer) : this(
         engine = container.askEngine,
@@ -77,6 +80,7 @@ class AskNekohubViewModel(
         hasKey = combine(container.settings.settings, container.apiKeys.keys) { s, keys -> s.assistant.provider in keys },
         profileName = container.profile.profile.map { it.name },
         isOnline = container::isOnline,
+        store = container.askChats,
     )
 
     private val session = MutableStateFlow(Session())
@@ -86,6 +90,13 @@ class AskNekohubViewModel(
 
     init {
         viewModelScope.launch { assistant.collect { keepChats = it.keepChats } }
+        // AI.7 lists what's on the device; the open chat keeps its live answers.
+        viewModelScope.launch {
+            store.chats.collect { stored ->
+                val chats = stored.map { AskChatCodec.decode(it) { nextId++ } }
+                session.update { it.copy(chats = chats) }
+            }
+        }
     }
 
     val state: StateFlow<AskUiState> = combine(session, hasKey, profileName) { s, key, name ->
@@ -195,11 +206,15 @@ class AskNekohubViewModel(
         session.update { it.copy(turns = chat.turns, chatId = chat.id, showingChats = false) }
     }
 
-    fun deleteChat(id: Long) = session.update { s ->
-        s.copy(chats = s.chats.filterNot { it.id == id }, chatId = s.chatId.takeUnless { it == id })
+    fun deleteChat(id: Long) {
+        session.update { s -> s.copy(chats = s.chats.filterNot { it.id == id }, chatId = s.chatId.takeUnless { it == id }) }
+        viewModelScope.launch { store.delete(id) }
     }
 
-    fun deleteAllChats() = session.update { it.copy(chats = emptyList(), chatId = null) }
+    fun deleteAllChats() {
+        session.update { it.copy(chats = emptyList(), chatId = null) }
+        viewModelScope.launch { store.deleteAll() }
+    }
 
     /** The sheet closed. With "Keep chats" off, the chat is forgotten. */
     fun onSheetClosed() {
@@ -230,7 +245,7 @@ class AskNekohubViewModel(
         val s = session.value
         val turns = s.turns.filterNot { it.answer is AskAnswer.Working }
         if (turns.isEmpty()) return
-        val id = s.chatId ?: nextId++
+        val id = s.chatId ?: System.currentTimeMillis()
         val chat = AskChat(
             id = id,
             title = turns.first().question,
@@ -240,6 +255,7 @@ class AskNekohubViewModel(
             turns = turns,
         )
         session.update { it.copy(chatId = id, chats = it.chats.filterNot { c -> c.id == id } + chat) }
+        if (keepChats) viewModelScope.launch { store.save(AskChatCodec.encode(chat)) }
     }
 
     private fun sectionsOf(turns: List<AskTurn>, filter: AskFilter): List<AskFilter> {

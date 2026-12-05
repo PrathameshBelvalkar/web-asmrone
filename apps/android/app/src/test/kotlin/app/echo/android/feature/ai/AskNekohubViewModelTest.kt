@@ -137,6 +137,36 @@ class AskNekohubViewModelTest {
         assertEquals("gsk_••••••••7f3Q", maskApiKey(groqKey))
     }
 
+    @Test
+    fun `chats are kept on the device and come back after a restart`() = runTest {
+        val store = app.echo.data.repository.MemoryAskChatRepository()
+        val first = AskNekohubViewModel(SampleAskEngine(stepDelayMs = 0), flowOf(AssistantSettings()), flowOf(true), flowOf("Pat"), { true }, store)
+        collect(first)
+        first.ask("Make me a sleep playlist with rain sounds")
+        val saved = store.chats.first().single()
+        assertEquals("Make me a sleep playlist with rain sounds", saved.title)
+
+        val again = AskNekohubViewModel(SampleAskEngine(stepDelayMs = 0), flowOf(AssistantSettings()), flowOf(true), flowOf("Pat"), { true }, store)
+        collect(again)
+        val chat = again.state.value.chats.single()
+        again.openChat(chat.id)
+        val answer = again.state.value.turns.single().answer as AskAnswer.Works
+        assertTrue(answer.canSave)
+        assertEquals(SampleTracks.size, answer.tracks.size)
+
+        again.deleteChat(chat.id)
+        assertTrue(store.chats.first().isEmpty())
+    }
+
+    @Test
+    fun `with keep chats off nothing is written`() = runTest {
+        val store = app.echo.data.repository.MemoryAskChatRepository()
+        val vm = AskNekohubViewModel(SampleAskEngine(stepDelayMs = 0), flowOf(AssistantSettings(keepChats = false)), flowOf(true), flowOf("Pat"), { true }, store)
+        collect(vm)
+        vm.ask("rain")
+        assertTrue(store.chats.first().isEmpty())
+    }
+
     private val testVerifier = AssistantKeyVerifier { _, key -> key == groqKey }
 
     @Test

@@ -17,6 +17,20 @@ import kotlin.test.assertTrue
 class AiQueryBuilderTest {
 
     @Test
+    fun `local reading needs a source or a playlist, and keeps the words`() {
+        val q = AiQueryBuilder.local("Mother son hentai new")!!
+        assertEquals(AiSource.HENTAI, q.source)
+        assertEquals(AiSort.NEWEST, q.sort)
+        assertEquals(listOf("mother", "son"), q.keywords)
+        assertEquals(AiIntent.MAKE_PLAYLIST, AiQueryBuilder.local("rainy sleep playlist")!!.intent)
+        assertEquals(listOf("Sleep Induction"), AiQueryBuilder.local("rainy sleep playlist")!!.tags)
+        assertEquals(AiSource.JAV, AiQueryBuilder.local("latest uncensored jav")!!.source)
+        assertEquals(null, AiQueryBuilder.local("how are you"))
+        assertEquals(AiSource.MANGA, AiQueryBuilder.local("how are you", AiSource.MANGA)!!.source)
+        assertEquals(AiIntent.CHAT, AiQueryBuilder.parse("""{"intent":"chat","reply":"Hi!"}""").intent)
+    }
+
+    @Test
     fun `asmr_one searches sound words in Japanese, tags stay tokens`() {
         val q = AiQueryBuilder.parse("""{"intent":"make_playlist","source":"asmr","keywords":["rain"],"tags":["binaural"]}""", null)
         assertEquals("雨音 \$tag:Binaural\$", AiQueryBuilder.asmrKeyword(q, tokens = true))

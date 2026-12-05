@@ -125,7 +125,8 @@ class AskCallbacks(
     val onOpenPlaylist: (Long?) -> Unit = {},
     val onOpenWork: (String) -> Unit = {},
     val onOpenGallery: (String) -> Unit = {},
-    val onSeeAllManga: () -> Unit = {},
+    /** AI.6 "See all": the words searched, empty when the answer listed what's new. */
+    val onSeeAllManga: (String) -> Unit = {},
     val onOpenHentai: (String) -> Unit = {},
     val onOpenMovie: (String) -> Unit = {},
     val onAddKey: () -> Unit = {},
@@ -668,7 +669,7 @@ private fun DraftAnswer(turnId: Long, a: AskAnswer.PlaylistDraft, callbacks: Ask
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(EchoSpacing.l)) {
             CoverImage(a.tracks.firstOrNull()?.cover, null, Modifier.size(64.dp), shape = MaterialTheme.shapes.medium)
             Column(Modifier.weight(1f)) {
-                Text(a.name, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(a.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(
                     tracksSummary(a.tracks), style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -751,7 +752,7 @@ private fun DraftAnswer(turnId: Long, a: AskAnswer.PlaylistDraft, callbacks: Ask
 private const val DRAFT_PREVIEW = 3
 
 private fun tracksSummary(tracks: List<AskTrack>): String =
-    "${tracks.size} tracks · ${formatDuration(tracks.sumOf { it.durationMs })}"
+    "${tracks.size} ${if (tracks.size == 1) "track" else "tracks"} · ${formatDuration(tracks.sumOf { it.durationMs })}"
 
 /** AI.5 Playlist created. */
 @Composable
@@ -766,7 +767,7 @@ private fun CreatedAnswer(turnId: Long, a: AskAnswer.PlaylistCreated, callbacks:
                     Icon(painterResource(EchoIcons.Check), null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(stringResource(R.string.ask_created_badge), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Text(a.name, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(a.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(tracksSummary(a.tracks), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
@@ -791,7 +792,7 @@ private fun MixedAnswer(turnId: Long, a: AskAnswer.Mixed, callbacks: AskCallback
                 Column(Modifier.weight(1f).clickable { callbacks.onOpenGallery(g.id) }, verticalArrangement = Arrangement.spacedBy(EchoSpacing.xs)) {
                     Box {
                         CoverImage(g.cover, g.title, Modifier.fillMaxWidth().aspectRatio(0.7f))
-                        CoverBadge("${g.pages}p", Modifier.align(Alignment.BottomStart).padding(EchoSpacing.s))
+                        if (g.pages > 0) CoverBadge("${g.pages}p", Modifier.align(Alignment.BottomStart).padding(EchoSpacing.s))
                     }
                     Text(g.title, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
@@ -801,7 +802,8 @@ private fun MixedAnswer(turnId: Long, a: AskAnswer.Mixed, callbacks: AskCallback
         if (a.mangaTotal > a.manga.size) {
             EchoButton(
                 stringResource(R.string.ask_see_all, a.mangaTotal, stringResource(R.string.ask_section_manga)),
-                callbacks.onSeeAllManga, style = ButtonStyle.Text, icon = EchoIcons.ArrowForward,
+                { callbacks.onSeeAllManga(a.query?.let(app.echo.core.ai.AiQueryBuilder::plainKeyword).orEmpty()) },
+                style = ButtonStyle.Text, icon = EchoIcons.ArrowForward,
             )
         }
     }

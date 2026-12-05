@@ -2,6 +2,7 @@ package app.echo.android.feature.ai
 
 import app.echo.core.ai.AiQuery
 import app.echo.data.model.Track
+import kotlinx.serialization.Serializable
 
 /** AI.1's filter chips: which sources a question is about. */
 enum class AskFilter { ALL, ASMR, MANGA, JAV, HENTAI }
@@ -10,6 +11,7 @@ enum class AskFilter { ALL, ASMR, MANGA, JAV, HENTAI }
 data class AskStep(val text: String, val done: Boolean)
 
 /** An ASMR work card in an answer (AI.3). */
+@Serializable
 data class AskWork(val id: String, val title: String, val subtitle: String, val cover: String? = null)
 
 /** A track of a playlist draft (AI.4). [track] is what gets saved and played; null only in previews. */
@@ -22,12 +24,15 @@ data class AskTrack(
 )
 
 /** A manga gallery card (AI.6). */
+@Serializable
 data class AskGallery(val id: String, val title: String, val pages: Int, val cover: String? = null)
 
 /** A hentai episode card (AI.6). */
+@Serializable
 data class AskEpisode(val titleId: String, val title: String, val episode: Int, val cover: String? = null)
 
 /** A JAV movie card. */
+@Serializable
 data class AskMovie(val id: String, val code: String, val title: String, val cover: String? = null)
 
 /** What Nekohub answered, one per question. */

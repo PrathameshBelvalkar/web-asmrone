@@ -97,6 +97,11 @@ class AppContainer(context: Context) {
     val readerPrefs: ReaderPrefsRepository = data.readerPrefs
     /** Ask Nekohub API keys, encrypted on the device (S.16–S.18). */
     val apiKeys: app.echo.data.secure.ApiKeyStore = data.apiKeys
+    /** A search to run when a section's Search opens (Ask Nekohub's "See all"); taken once. */
+    val pendingSearch = java.util.concurrent.ConcurrentHashMap<app.echo.data.model.Section, String>()
+
+    /** Ask Nekohub chats kept on the device (AI.7). */
+    val askChats: app.echo.data.repository.AskChatRepository = data.askChats
     /** S.17: checks a key before it is saved. */
     val keyVerifier: app.echo.android.feature.ai.AssistantKeyVerifier by lazy { app.echo.android.feature.ai.LlmKeyVerifier(::llmClient) }
 

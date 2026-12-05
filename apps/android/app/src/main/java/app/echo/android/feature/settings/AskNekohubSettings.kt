@@ -94,13 +94,18 @@ class AskNekohubSettingsViewModel(
     private val apiKeys: ApiKeyStore,
     private val verifier: AssistantKeyVerifier,
     private val listModels: suspend (AssistantProvider, String) -> List<String> = { _, _ -> emptyList() },
+    private val clearAllChats: suspend () -> Unit = {},
 ) : ViewModel() {
     constructor(container: AppContainer) : this(
         container.settings,
         container.apiKeys,
         container.keyVerifier,
         { p, key -> container.llmClient(p).models(key) },
+        { container.askChats.deleteAll() },
     )
+
+    /** S.16 Clear chats: every chat kept on the device. */
+    fun clearChats() = viewModelScope.launch { clearAllChats() }
 
     private val _liveModels = MutableStateFlow<Map<AssistantProvider, List<String>>>(emptyMap())
     /** S.19: the chat models each provider lists for the stored key, once loaded. */
@@ -175,7 +180,7 @@ fun AskNekohubSettingsRoute(shell: ShellActions) {
         onSaveKey = vm::saveKey,
         onKeyEdited = vm::resetKeyCheck,
         onRemoveKey = vm::removeKey,
-        onClearChats = {},
+        onClearChats = { vm.clearChats() },
         liveModels = live[s.provider],
         onModelsWanted = { vm.loadModels(s.provider) },
     )

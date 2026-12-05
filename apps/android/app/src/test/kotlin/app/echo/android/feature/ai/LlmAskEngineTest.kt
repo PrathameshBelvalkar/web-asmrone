@@ -131,4 +131,37 @@ class LlmAskEngineTest {
         e.answer("only binaural", AskFilter.ALL, listOf(AskTurn(1, "rain asmr", first))).toList()
         assertTrue(requests.single().contains("rain asmr"))
     }
+
+    @Test
+    fun `a model that declines an adult search still gets the search, read on the device`() = runTest {
+        val a = engine("""{"intent":"unsupported","reply":"I'm sorry, but I can't help with that."}""")
+            .answer("Mother son hentai new", AskFilter.ALL, emptyList()).toList().last()
+        assertTrue("got $a", a is AskAnswer.Mixed || (a is AskAnswer.Text && a.text.startsWith("I couldn't find")))
+        assertEquals(app.echo.core.ai.AiSource.HENTAI, a.query?.source)
+        assertEquals(listOf("mother", "son"), a.query?.keywords)
+    }
+
+    @Test
+    fun `small talk is answered with the model's reply`() = runTest {
+        val a = engine("""{"intent":"chat","reply":"Doing great! Want some rain sounds?"}""")
+            .answer("how are you", AskFilter.ALL, emptyList()).toList().last()
+        assertEquals("Doing great! Want some rain sounds?", (a as AskAnswer.Text).text)
+    }
+
+    @Test
+    fun `a used-up quota still answers a clear question, without the provider`() = runTest {
+        val a = engine("", status = 429).answer("rain asmr", AskFilter.ALL, emptyList()).toList().last()
+        assertTrue("got $a", a is AskAnswer.Works)
+        assertEquals("Read on this device", (a as AskAnswer.Works).stepsSummary)
+        val vague = engine("", status = 429).answer("hello there", AskFilter.ALL, emptyList()).toList().last()
+        assertTrue(vague is AskAnswer.Failed)
+    }
+
+    @Test
+    fun `a 30 minute playlist skips tracks far longer than that`() = runTest {
+        val works = engine("""{"intent":"make_playlist","source":"asmr","keywords":["rain"],"maxMinutes":30,"playlistName":"30 minute rain playlist"}""")
+            .answer("30 minute rain playlist", AskFilter.ALL, emptyList()).toList().last() as AskAnswer.Works
+        assertTrue(works.tracks.sumOf { it.durationMs } <= 40 * 60_000L)
+        assertEquals("Rain", works.playlistName)
+    }
 }
